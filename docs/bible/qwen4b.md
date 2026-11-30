@@ -5,7 +5,7 @@ checks, tell -> check -> keep, supervised training of small experts, pick on dev
 `docs/TRAINING_BIBLE.md` (Method A) and the method's history in `docs/V6_GEMMA.md` sections 4-8. Change anything
 below only with a new measurement, and write the measurement here.
 
-Owner's rules for this line: v6.0.1 is the recipe (v5 -> v6 -> v6.0.1); v7-v10 are retracted; no reinforcement
+Owner's rules for this line: v6.0.1 is the recipe (v5 -> v6 -> v6.0.1); v7-v10 are deleted; no reinforcement
 learning; one bible per base model.
 
 ## 1. The model

@@ -45,7 +45,7 @@ The owner's verdict: the work after v6.0.1 was not sound. **v7, v8, v9 and v10 a
 their code, docs, tests and results are removed, and `v5/`, `v6/`, `v6_0_1/` went back to the `v6.0.1` tag. Since
 then (2026-11-30, owner-approved) they carry only: the model switch (`v6_0_1/model.py`, Qwen3-4B), the system_design
 topic, the reusable router, the free-slot writer fix and GPU sampling for Qwen (see `docs/bible/qwen4b.md`).
-Nothing is lost: all of it is kept on the git branch **`retracted-post-v6.0.1`** (`git log retracted-post-v6.0.1`).
+**Deleted 2026-12-01 (owner):** the branch, its commits, results and model files (82 GB) are gone; nothing of v7-v10 is kept.
 Kept from after the tag, because they are about v6.0.1 itself: the license, the speed and answer-length test
 (`reports/speed_v6_0_1.py`, `results/speed_v6_0_1/`), the Reddit post and the README.
 
