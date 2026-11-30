@@ -9,7 +9,7 @@ Inspiration: Meral et al., "RL Post-Training in Diffusion Transformers Is Activa
 ([arXiv:2611.26627](https://arxiv.org/abs/2611.26627)). That paper uses one shared vector set on diffusion models.
 This project adapts it to a text LLM, with one vector per topic and a router (see the README).
 
-## Current state (2026-11-25)
+## Current state (updated 2026-11-28; the Qwen rows describe the earlier models)
 
 | Part | Status |
 |---|---|
@@ -19,10 +19,12 @@ This project adapts it to a text LLM, with one vector per topic and a router (se
 | Judge | Claude Haiku 5.5, one 5-criterion rubric per topic (`rl/judge_rubrics.py`) |
 | Current vectors | Run `qwen4b_haiku_v3`, all 8 topics trained together (`--interleave`), stopped at about half the planned updates. Picked steps in `checkpoints/rl_pilot/qwen4b_haiku_v3_test` |
 | Review | Full-length blind test on 86 prompts, PDF `data_review/reports/qwen4b_full_answers.pdf` |
-| **Shipped model** | **v4**: one GGUF (`hy_v3` MoE), stock llama.cpp and LM Studio, blind average 3.61 (normal 2.89). See Result 4 |
+| Earlier shipped model | **v4**: one GGUF (`hy_v3` MoE), stock llama.cpp and LM Studio, blind average 3.61 (normal 2.89). See Result 4 |
 | v3 | Control vectors + proxy, folder `v3/` (tag `v3-control-vectors`). Replaced by v4 as the main version; its vectors and router are v4's teacher |
 | **v5 (2026-11-26, branch `bonsai`)** | Bonsai-4B 1-bit, expert trained by RL straight into the GGUF (llama.cpp sampling). Engineering only so far: locked test 66.2% of prompts better than base, 2.42 vs 1.95, answers 268 vs 1,212 tokens. See Result 5 and [V5_BONSAI.md](V5_BONSAI.md) |
 | **v6 / v6.0.1 (2026-11-26, branch `bonsai`)** | Gemma 4 12B. v6.0 (the v5 RL method) gave no gain: the test had no room and the reward was noise. v6.0.1 replaces it with a headroom gate, yes/no behavior checks and supervised "tell, check, train". **Shipped 2026-11-27:** debugging, teaching, story trained; locked test: trained better on 81% / 98% / 62% of prompts. See Result 6, [V6_GEMMA.md](V6_GEMMA.md) and [paper_v6_0_1.md](../paper/paper_v6_0_1.md) |
+| **Shipped model (main)** | **v6.0.1 on Gemma 4 12B** (HF `mhndayesh/MoSV-Gemma-4-12B-v6.0.1`): teaching, debugging, story experts |
+| v7-v10 (2026-11-27 to 11-29) | **Retracted 2026-11-30** by the owner: removed from this branch, kept on branch `retracted-post-v6.0.1` (`../READ_FIRST.md`) |
 
 ## Result 1: training scores (Haiku, 256-token answers)
 

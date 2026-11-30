@@ -12,12 +12,15 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+from v6_0_1.model import TARGET  # the base model this process works on (Gemma by default; MOSV_MODEL=qwen4b = Qwen3-4B)
+
 ROOT = Path(__file__).resolve().parents[1]                           # the repo root
-DATA = ROOT / "data_review" / "v6_0_1"                               # private working files of this version
+DATA = TARGET.data                                                   # private working files of this version
 PROMPTS = ROOT / "data_review" / "v6"                                # the v6 prompt splits, reused unchanged
 RESULTS = ROOT / "results"                                           # numbers-only reports (tracked in git)
-RUNS = ROOT / "checkpoints" / "v6_0_1"                               # one folder per training run
-GGUF_DIR = Path("C:/llm/models/gemma4-12b/v6_0_1")                   # built GGUF files (7 GB each, outside the repo)
+RUNS = TARGET.runs                                                   # one folder per training run
+GGUF_DIR = TARGET.gguf_dir                                           # built GGUF files (7-8 GB each, outside the repo)
+TAG = TARGET.tag                                                     # prefix of this version's report files
 NONE_PROMPTS = ROOT / "data_review" / "router_v2" / "prompts.jsonl"  # everyday prompts that belong to no topic
 
 
@@ -64,9 +67,12 @@ def prompts(topic: str, split: str, count: int) -> list[dict]:
         part = {"train": "train", "dev": "val"}[split]   # the router_v2 file calls its held-out part "val"
         rows = [r for r in read_rows(NONE_PROMPTS) if r["label"] == "none" and r["split"] == part]
         return [{"id": r["id"], "topic": "none", "prompt": r["text"]} for r in rows[:count]]
-    if split == "test":                                  # the locked 300: locked_v6 refuses a file that differs from its lock
+    own_test = PROMPTS / topic / "test.jsonl"            # topics added after the lock (system_design) keep their own
+    if split == "test" and not own_test.exists():        # the locked 300: locked_v6 refuses a file that differs from its lock
         from reports.answer_v5 import locked_v6
         rows = [r for r in locked_v6() if r["behavior"] == topic]
+    elif split == "test":
+        rows = read_rows(own_test)
     else:
         rows = read_rows(PROMPTS / topic / f"{split}.jsonl")
     return [{"id": r["id"], "topic": topic, "prompt": r["prompt"]} for r in rows[:count]]

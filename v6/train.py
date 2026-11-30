@@ -58,9 +58,9 @@ def parse_args(argv=None):
     return p.parse_args(argv)
 
 
-def recommended_sampling() -> dict:
+def recommended_sampling(hf: Path = HF) -> dict:
     """The model's own generation_config, with every other llama.cpp sampler written out as off (critical rule)."""
-    g = json.loads((HF / "generation_config.json").read_text(encoding="utf-8"))
+    g = json.loads((hf / "generation_config.json").read_text(encoding="utf-8"))
     return {"temperature": float(g.get("temperature", 1.0)), "top_k": int(g.get("top_k", 0)),
             "top_p": float(g.get("top_p", 1.0)), "min_p": 0.0, "typical_p": 1.0, "repeat_penalty": 1.0,
             "presence_penalty": 0.0, "frequency_penalty": 0.0, "top_n_sigma": -1, "xtc_probability": 0.0,

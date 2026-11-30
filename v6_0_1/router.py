@@ -15,35 +15,98 @@ Differences from v6's router (train_gate in v6/train.py):
 
 from __future__ import annotations
 
+import json
 import random
+from pathlib import Path
 
 POSITIONS = 48      # token positions sampled from each text
 ANSWER_TOKENS = 96  # answer tokens read from each text (the prompt is always read in full)
 STEPS, LR = 500, 1e-2  # logistic-regression fit, the same as v6
 
 
-def collect(torch, model, tok, steer, items: list[tuple], rng: random.Random) -> tuple:
-    """Run each (class index, prompt, answer) text through the model and return the router inputs at sampled tokens.
+# One router per base model, reused by every run and grown when a topic is added (owner, 2026-11-30). It reads the
+# plain model's hidden states (expert strength is zero while it is fitted), so training experts never makes it stale.
+# Its class list is the run's class list: a topic the router knows but the run has no kept answers for gets an
+# all-zero expert, so its tokens are still told apart from the trained topics and pass through unchanged.
+
+
+def plan(saved_classes: list[str] | None, topics: list[str]) -> tuple[list[str], bool]:
+    """(classes for this run, must the router be fitted). Known classes keep their order; new topics go at the end."""
+    if not saved_classes:
+        return ["none", *topics], True
+    new = [t for t in topics if t not in saved_classes]
+    return [*saved_classes, *new], bool(new)
+
+
+def saved_classes(path: Path) -> list[str] | None:
+    if not path.exists():
+        return None
+    import torch
+    return torch.load(path, map_location="cpu")["classes"]
+
+
+def remember(path: Path, rows: list[dict]) -> list[dict]:
+    """Add these labeled texts to the model's router texts (no duplicates) and return all of them."""
+    seen, kept = set(), []
+    old = [json.loads(line) for line in path.open(encoding="utf-8")] if path.exists() else []
+    for r in old + [{"label": r["label"], "prompt": r["prompt"], "answer": r["answer"]} for r in rows]:
+        key = (r["label"], r["prompt"][:300], r["answer"][:300])
+        if key not in seen:
+            seen.add(key)
+            kept.append(r)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in kept), encoding="utf-8")
+    return kept
+
+
+def save(torch, path: Path, steer, model_name: str, report: dict) -> None:
+    torch.save({"classes": list(steer.classes), "layers": list(steer.layers), "model": model_name, "report": report,
+                "gate": {l: steer.gate[l].detach().cpu() for l in steer.layers}}, path)
+
+
+def load_into(torch, path: Path, steer, model_name: str) -> dict:
+    s = torch.load(path, map_location="cpu")
+    if s["model"] != model_name or list(s["layers"]) != list(steer.layers) or s["classes"] != list(steer.classes):
+        raise SystemExit(f"{path} was fitted for {s['model']} {s['classes']} at layers {s['layers']}: refit it")
+    for l in steer.layers:
+        steer.gate[l].copy_(s["gate"][l])
+    return s["report"]
+
+
+def tokens(tok, row: dict) -> tuple[list[int], list[int]]:
+    """(prompt tokens, answer tokens) of one labeled text.
+
+    v6.0.1 rows carry "prompt" and "answer" text; the prompt is chat-formatted exactly as at test time.
+    v7 rows carry ready-made "head" and "tail" token lists (any chat, with system message or earlier turns).
+    """
+    from v6.train import prompt_ids
+
+    if "head" in row:
+        return row["head"], row["tail"]
+    return prompt_ids(tok, [row["prompt"]])[0], tok.encode(row["answer"], add_special_tokens=False)
+
+
+def collect(torch, model, steer, items: list[tuple], rng: random.Random) -> tuple:
+    """Run each (class index, prompt tokens, answer tokens) text through the model; return the router inputs at
+    sampled tokens.
 
     Returns ({layer: features}, labels, is_answer_token). Expert strength is still zero here, so these are the base
     model's hidden states.
     """
-    from v6.steer import rms
-    from v6.train import prompt_ids, text_core
+    from v6.train import text_core
+    from v6_0_1.model import router_hooks
 
-    grabbed = {}  # layer -> hidden states of the text being read (filled by the hooks below)
-    hooks = [text_core(model).layers[l].pre_feedforward_layernorm.register_forward_pre_hook(
-        lambda _module, args, l=l: grabbed.__setitem__(l, args[0][0])) for l in steer.layers]
+    grabbed = {}  # layer -> the router's input for the text being read (filled by the hooks below)
+    hooks = router_hooks(text_core(model), steer, grabbed)
     xs, ys, in_answer = {l: [] for l in steer.layers}, [], []
     try:
         with torch.inference_mode():
-            for label, prompt, answer in items:
-                head = prompt_ids(tok, [prompt])[0]  # the chat-formatted prompt, exactly as at test time
-                full = head + tok.encode(answer, add_special_tokens=False)[:ANSWER_TOKENS]
+            for label, head, answer in items:
+                full = head + answer[:ANSWER_TOKENS]
                 text_core(model)(input_ids=torch.tensor([full], device="cuda:0"), use_cache=False)
                 pos = sorted(rng.sample(range(len(full)), min(POSITIONS, len(full))))
-                for l in steer.layers:  # the same scaling llama.cpp applies before the router matrix
-                    xs[l].append((rms(grabbed[l].float())[pos] * steer.width ** -0.5).half().cpu())
+                for l in steer.layers:  # already scaled the way llama.cpp scales it before the router matrix
+                    xs[l].append(grabbed[l][pos].half().cpu())
                 ys += [label] * len(pos)
                 in_answer += [p >= len(head) for p in pos]
     finally:
@@ -66,9 +129,9 @@ def fit(torch, model, tok, steer, rows: list[dict], per_class: int, seed: int) -
         rng.shuffle(texts)
         texts = texts[:per_class]
         cut = max(1, len(texts) // 6)
-        parts["check"] += [(index, r["prompt"], r["answer"]) for r in texts[:cut]]
-        parts["fit"] += [(index, r["prompt"], r["answer"]) for r in texts[cut:]]
-    data = {part: collect(torch, model, tok, steer, items, rng) for part, items in parts.items()}
+        parts["check"] += [(index, *tokens(tok, r)) for r in texts[:cut]]
+        parts["fit"] += [(index, *tokens(tok, r)) for r in texts[cut:]]
+    data = {part: collect(torch, model, steer, items, rng) for part, items in parts.items()}
 
     n, accuracy = len(steer.classes), {}
     for l in steer.layers:

@@ -65,7 +65,11 @@ async def check_one(client, gate: asyncio.Semaphore, row: dict) -> dict:
         if message.stop_reason != "end_turn":  # a refusal or a cut-off reply holds no complete verdict
             return {"error": f"stop_reason {message.stop_reason}"}
         verdict = json.loads(next(block.text for block in message.content if block.type == "text"))
-        return {"pass": {name: bool(verdict[name]) for name in questions(row["topic"])}}
+        usage = message.usage  # token counts, so a caller can add up what the checks cost (v8/reward.py)
+        tokens = {"input": usage.input_tokens or 0, "output": usage.output_tokens or 0,
+                  "cache_read": getattr(usage, "cache_read_input_tokens", 0) or 0,
+                  "cache_write": getattr(usage, "cache_creation_input_tokens", 0) or 0}
+        return {"pass": {name: bool(verdict[name]) for name in questions(row["topic"])}, "tokens": tokens}
     except anthropic.APIStatusError as error:      # the API answered with an error status, after the SDK's retries
         return {"error": f"HTTP {error.status_code}: {error.message}"}
     except anthropic.APIConnectionError as error:  # the network failed, after the SDK's retries

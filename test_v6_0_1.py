@@ -92,3 +92,50 @@ def test_compare_counts_a_tie_as_half_a_win():
     base = {"story": {"n": 2, "behavior": 0.5, "by_prompt": {"a": 0.5, "b": 0.5}}}
     new = {"story": {"n": 2, "behavior": 0.75, "by_prompt": {"a": 1.0, "b": 0.5}}}
     assert compare(base, new)["story"]["trained_wins_pct"] == 75.0
+
+
+def test_router_plan_reuses_known_topics_and_grows_for_new_ones():
+    from v6_0_1.router import plan
+
+    assert plan(None, ["debugging", "system_design"]) == (["none", "debugging", "system_design"], True)
+    assert plan(["none", "debugging", "system_design"], ["system_design"]) == (["none", "debugging", "system_design"], False)
+    assert plan(["none", "debugging"], ["debugging", "story"]) == (["none", "debugging", "story"], True)
+
+
+def test_router_texts_grow_without_duplicates(tmp_path):
+    from v6_0_1.router import remember
+
+    path = tmp_path / "router_texts.jsonl"
+    a = {"label": "debugging", "prompt": "p1", "answer": "a1"}
+    b = {"label": "none", "prompt": "p2", "answer": "a2"}
+    assert len(remember(path, [a, b])) == 2
+    assert len(remember(path, [a, {"label": "system_design", "prompt": "p3", "answer": "a3"}])) == 3
+
+
+def test_writer_never_gives_a_card_more_answers_than_its_slots(tmp_path, monkeypatch):
+    import threading
+    import time
+
+    from v6_0_1 import answers
+
+    busy, worst, lock = {}, {}, threading.Lock()
+
+    def fake_answer(ask, port, *rest):
+        with lock:
+            busy[port] = busy.get(port, 0) + 1
+            worst[port] = max(worst.get(port, 0), busy[port])
+        time.sleep(0.01 if port == answers.CARDS[0][1] else 0.002)  # one card is slower, as the display card is
+        with lock:
+            busy[port] -= 1
+        return {"answer": "x", "tokens": 1, "finish": "stop"}
+
+    class Proc:
+        terminate = wait = lambda self: None
+
+    monkeypatch.setattr(answers, "answer", fake_answer)
+    monkeypatch.setattr(answers, "start", lambda *a, **k: Proc())
+    monkeypatch.setattr(answers, "recommended_sampling", lambda *a: {})
+    monkeypatch.setattr(answers, "SLOTS", (2, 3))
+    rows = [{"id": f"p{i}", "topic": "none", "prompt": "q"} for i in range(60)]
+    assert answers.record(rows, {"plain": 1}, tmp_path / "m.gguf", tmp_path / "out.jsonl") == 0
+    assert worst[answers.CARDS[0][1]] <= 2 and worst[answers.CARDS[1][1]] <= 3

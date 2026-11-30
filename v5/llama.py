@@ -27,11 +27,12 @@ class Card:
 
 class Pool:
     def __init__(self, model: Path, cards: list[Card], log_dir: Path, top_k: int = 200, sampling: dict | None = None,
-                 kv: str = "f16"):
+                 kv: str = "f16", extra: tuple[str, ...] = ()):
         # top_k 200 (measured 2026-11-26, 32 answers x 700 tokens on one card): 610 tok/s vs 458 with the full
         # 151k-word vocabulary, which llama.cpp sorts on the CPU per token; words past the top 200 are ~0 mass.
         self.model, self.cards, self.log_dir, self.procs, self.top_k = model, cards, log_dir, [], top_k
         self.sampling, self.kv = sampling, kv  # sampling: the model's recommended settings (overrides the defaults)
+        self.extra = extra  # more llama-server flags, e.g. ("--cache-ram", "0")
 
     def start(self) -> float:
         t = time.time()
@@ -39,7 +40,7 @@ class Pool:
         for card in self.cards:
             cmd = [SERVER, "-m", str(self.model), "-dev", card.device, "-ngl", "99", "--port", str(card.port),
                    "-fa", "on", "-c", str(card.slots * card.slot_ctx), "-np", str(card.slots), "-b", "4096",
-                   "-ub", "1024", "--no-webui", "--no-jinja", "-ctk", self.kv, "-ctv", self.kv]  # raw token prompts: no chat parsing (it 500s on odd output)
+                   "-ub", "1024", "--no-webui", "--no-jinja", "-ctk", self.kv, "-ctv", self.kv, *self.extra]  # raw token prompts: no chat parsing (it 500s on odd output)
             log = (self.log_dir / f"llama_{card.device}.log").open("a", encoding="utf-8")
             self.procs.append(subprocess.Popen(cmd, stdout=log, stderr=subprocess.STDOUT))
         for card in self.cards:

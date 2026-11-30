@@ -1,0 +1,85 @@
+{
+ "settings": {
+  "per_topic": 300,
+  "copies": 2,
+  "router_per_class": 100,
+  "fresh": false,
+  "topics": [
+   "system_design",
+   "debugging"
+  ],
+  "keep_min": 0.75,
+  "failed_answers": 0
+ },
+ "trained": [
+  "system_design",
+  "debugging"
+ ],
+ "router_texts": {
+  "none": 600,
+  "system_design": 513,
+  "debugging": 474
+ },
+ "topics": {
+  "system_design": {
+   "prompts": 300,
+   "kept": 213,
+   "outcomes": {
+    "too few checks passed": 31,
+    "kept": 213,
+    "not better than plain": 23,
+    "guard failed": 33
+   },
+   "plain_behavior": 0.375,
+   "kept_behavior": 0.859,
+   "plain_tokens": 1922,
+   "kept_tokens": 1180,
+   "kept_variety": {
+    "speech_openings": 0.0,
+    "top_names": [
+     [
+      "Use",
+      0.089
+     ],
+     [
+      "Options",
+      0.07
+     ],
+     [
+      "Domain",
+      0.07
+     ]
+    ]
+   }
+  },
+  "debugging": {
+   "prompts": 300,
+   "kept": 174,
+   "outcomes": {
+    "too few checks passed": 126,
+    "kept": 174
+   },
+   "plain_behavior": 0.117,
+   "kept_behavior": 0.799,
+   "plain_tokens": 1423,
+   "kept_tokens": 819,
+   "kept_variety": {
+    "speech_openings": 0.0,
+    "top_names": [
+     [
+      "Cause",
+      0.874
+     ],
+     [
+      "Likely",
+      0.782
+     ],
+     [
+      "Version",
+      0.707
+     ]
+    ]
+   }
+  }
+ }
+}

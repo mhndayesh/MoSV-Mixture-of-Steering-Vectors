@@ -22,11 +22,12 @@ import os
 import sys
 from pathlib import Path
 
-from v6.train import BASE_GGUF, GGUF_PY
+from v6.train import GGUF_PY
 from v6.train import TOPICS as V6_TOPICS
 from v6_0_1 import answers, checks
 from v6_0_1.behaviors import BEHAVIORS, fingerprint
-from v6_0_1.files import DATA, GGUF_DIR, RESULTS, RUNS, claim, prompts, read_rows
+from v6_0_1.files import DATA, GGUF_DIR, RESULTS, RUNS, TAG, claim, prompts, read_rows
+from v6_0_1.model import TARGET
 
 EVAL = DATA / "eval"  # answers and verdicts of every evaluation
 
@@ -40,16 +41,16 @@ def build_gguf(checkpoint: Path, out: Path) -> list[str]:
     sys.path.insert(0, str(GGUF_PY))
     import torch
 
-    from moe import gemma_host
-    from v6.steer import GemmaSteer
+    from v6_0_1 import model
 
     saved = torch.load(checkpoint, weights_only=False)["steer"]
     layers = tuple(saved["layers"])
+    if layers != TARGET.layers:
+        raise SystemExit(f"{checkpoint} was trained at layers {layers}; the {TARGET.name} model uses {TARGET.layers}")
     width = saved["gate"][layers[0]].shape[1]  # the model's hidden size, read from the router matrix
-    steer = GemmaSteer(saved["classes"], width, layers, "cpu", ff=saved["ff"])
+    steer = model.make_steer(saved["classes"], width, "cpu", ff=saved["ff"])
     steer.load(saved)
-    out.parent.mkdir(parents=True, exist_ok=True)
-    gemma_host.build(BASE_GGUF, out, steer.gguf_layers(), saved["classes"], steer.ff)
+    model.build_gguf(steer, out)
     return saved["classes"]
 
 
@@ -99,7 +100,8 @@ def main(argv=None):
     claim(EVAL, fingerprint(), args.fresh)  # verdicts written under older questions must not be mixed with new ones
 
     count = 10**6 if args.split == "test" else args.per_topic
-    topics = V6_TOPICS if args.split == "test" else tuple(BEHAVIORS)  # the locked test keeps its math prompts
+    # The locked test keeps its math prompts; topics added after the lock (system_design) bring their own test.jsonl.
+    topics = (*V6_TOPICS, *[t for t in BEHAVIORS if t not in V6_TOPICS]) if args.split == "test" else tuple(BEHAVIORS)
     rows = [row for t in topics for row in prompts(t, args.split, count)]
     tag = f"{args.split}_{args.run}_{Path(args.checkpoint).stem}"
     gguf = GGUF_DIR / f"{args.run}_{Path(args.checkpoint).stem}.gguf"
@@ -107,7 +109,7 @@ def main(argv=None):
 
     plain = {"plain": 1}  # plain prompts only: no rules are given at test time
     base_file, new_file = EVAL / f"{args.split}_base.jsonl", EVAL / f"{tag}.jsonl"
-    failed = answers.record(rows, plain, BASE_GGUF, base_file) + answers.record(rows, plain, gguf, new_file)
+    failed = answers.record(rows, plain, TARGET.base_gguf, base_file) + answers.record(rows, plain, gguf, new_file)
     wanted = {r["id"] for r in rows}
     base_answers = [a for a in read_rows(base_file) if a["id"] in wanted]
     new_answers = [a for a in read_rows(new_file) if a["id"] in wanted]
@@ -121,7 +123,7 @@ def main(argv=None):
         print(f"{topic:19s} behavior {row['base']['behavior']:.2f} -> {row['trained']['behavior']:.2f} | "
               f"guard {row['base']['guard']:.2f} -> {row['trained']['guard']:.2f} | "
               f"tokens {row['base']['tokens']} -> {row['trained']['tokens']} | trained wins {row['trained_wins_pct']}%{note}", flush=True)
-    out = RESULTS / f"v6_0_1_eval_{tag}.json"
+    out = RESULTS / f"{TAG}_eval_{tag}.json"
     out.write_text(json.dumps(report, indent=1), encoding="utf-8")
     print(f"saved {out}", flush=True)
 

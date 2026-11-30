@@ -26,19 +26,19 @@ import json
 from collections import Counter, defaultdict
 from pathlib import Path
 
-from v6.train import BASE_GGUF
 from v6.train import TOPICS as V6_TOPICS  # all seven v6 topics, including the ones v6.0.1 does not train
 from v6_0_1 import answers, checks, variety
 from v6_0_1.behaviors import fingerprint
-from v6_0_1.files import DATA, RESULTS, claim, prompts, read_rows
+from v6_0_1.files import DATA, RESULTS, TAG, claim, prompts, read_rows
+from v6_0_1.model import TARGET
 
 ANSWERS = DATA / "build" / "answers.jsonl"  # every plain and told answer written by this stage
 CHECKS = DATA / "build" / "checks.jsonl"    # their yes/no verdicts
 TRAIN = DATA / "train.jsonl"                # the kept pairs: what train.py teaches
 ROUTER = DATA / "router.jsonl"              # labeled texts for fitting the router
 REJECTED = DATA / "rejected.jsonl"          # dropped prompts with the reason, for reading
-GATE = RESULTS / "v6_0_1_gate.json"
-REPORT = RESULTS / "v6_0_1_data.json"
+GATE = RESULTS / f"{TAG}_gate.json"
+REPORT = RESULTS / f"{TAG}_data.json"
 
 KEEP_MIN = 0.75  # a kept answer passes at least 3 of its 4 behavior checks
 
@@ -94,8 +94,8 @@ def main(argv=None):
     teach = [row for t in trained for row in prompts(t, "train", args.per_topic)]
     leave = [row for t in others for row in prompts(t, "train", args.router_per_class)]
 
-    failed = answers.record(teach, {"plain": 1, "told": args.copies}, BASE_GGUF, ANSWERS)
-    failed += answers.record(leave, {"plain": 1}, BASE_GGUF, ANSWERS)  # plain only: nothing is taught for these
+    failed = answers.record(teach, {"plain": 1, "told": args.copies}, TARGET.base_gguf, ANSWERS)
+    failed += answers.record(leave, {"plain": 1}, TARGET.base_gguf, ANSWERS)  # plain only: nothing is taught for these
 
     wanted, left = {r["id"] for r in teach}, {r["id"] for r in leave}
     written = read_rows(ANSWERS)

@@ -19,7 +19,7 @@ class Steer:
     def __init__(self, classes: list[str], width: int, device: str, ff: int = FF, seed: int = 0):
         g = torch.Generator().manual_seed(seed)
         n = len(classes) - 1  # trainable experts; expert 0 = none
-        self.classes, self.ff, self.width = list(classes), ff, width
+        self.classes, self.ff, self.width, self.layers = list(classes), ff, width, LAYERS
         self.gate = {l: torch.zeros(len(classes), width, device=device) for l in LAYERS}
         small = lambda *s: (torch.randn(*s, generator=g) * 0.02).to(device).requires_grad_()  # noqa: E731
         # down starts at zero, so a fresh Steer leaves the model exactly unchanged.
@@ -47,8 +47,10 @@ class Steer:
                 if not bool(mask.any()):
                     continue
                 h = x[mask]
-                hidden = torch.nn.functional.silu(h @ e["gate"][k - 1].T.half()) * (h @ e["up"][k - 1].T.half())
-                extra = extra.index_put((mask,), hidden @ e["down"][k - 1].T.half())
+                # the learner's own number format (fp16 for Bonsai, bf16 for Qwen3-4B)
+                part = lambda name: e[name][k - 1].T.to(h.dtype)  # noqa: E731
+                hidden = torch.nn.functional.silu(h @ part("gate")) * (h @ part("up"))
+                extra = extra.index_put((mask,), hidden @ part("down"))
             return output + extra
         return add_expert
 

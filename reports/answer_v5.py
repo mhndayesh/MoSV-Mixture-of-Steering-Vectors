@@ -94,9 +94,9 @@ def per_card(value: str) -> list[int]:
     return [int(v) for v in value.split(",")]
 
 
-def start(model: Path, card: str, port: int, slot_ctx: int, slots: int, kv: str = "f16") -> subprocess.Popen:
+def start(model: Path, card: str, port: int, slot_ctx: int, slots: int, kv: str = "f16", extra: tuple = ()) -> subprocess.Popen:
     cmd = [SERVER, "-m", str(model), "-dev", card, "-ngl", "99", "--port", str(port), "-fa", "on",
-           "-c", str(slot_ctx * slots), "-np", str(slots), "-b", "4096", "-ub", "1024", "-ctk", kv, "-ctv", kv]
+           "-c", str(slot_ctx * slots), "-np", str(slots), "-b", "4096", "-ub", "1024", "-ctk", kv, "-ctv", kv, *extra]
     proc = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     for _ in range(180):
         try:

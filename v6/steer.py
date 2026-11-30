@@ -32,7 +32,13 @@ class GemmaSteer:
         self.gate = {l: torch.zeros(len(classes), width, device=device) for l in layers}
         self.experts = {l: {"gate": rnd(n, ff, width), "up": rnd(n, ff, width), "down": rnd(n, width, ff),
                             "w2": torch.zeros(width, device=device, requires_grad=True)} for l in layers}
-        self.routed = {l: torch.zeros(len(classes), dtype=torch.long) for l in layers}
+        # routing counts stay on the card: reading them to the CPU inside the forward pass made the CPU wait for the
+        # GPU three times per pass, which left the GPU idle while the CPU queued the next work (v7 bench, 2026-11-27)
+        self.routed = {l: torch.zeros(len(classes), device=device) for l in layers}
+        # optional [batch, tokens] mask of real tokens: padding is then left out of the routing counts (padding all
+        # looks alike and goes to one class, which made one class look far too big; v7, 2026-11-27)
+        self.valid = None
+        self.off = False  # True: every expert is skipped, so the model is plain Gemma (v8 --beta reads it there)
         self.h = {}
         self.hooks = []
 
@@ -58,26 +64,29 @@ class GemmaSteer:
     def _add(self, layer):
         def add(_module, _inputs, m):
             h = self.h.pop(layer)
+            if self.off:
+                return rms(m)  # what the hook gives with every expert at strength 0
             pick = self.route(layer, h)
-            self.routed[layer] += torch.bincount(pick.flatten(), minlength=len(self.classes)).cpu()
+            real = self.valid if self.valid is not None and self.valid.shape == pick.shape else torch.ones_like(pick, dtype=torch.bool)
+            self.routed[layer] += torch.bincount(pick.flatten(), weights=real.flatten().float(), minlength=len(self.classes))
             e = self.experts[layer]
-            hn = rms(h)
+            x = rms(h)
             extra = torch.zeros_like(m)
             for k in range(1, len(self.classes)):
-                mask = pick == k
-                if not bool(mask.any()):
-                    continue
-                x = hn[mask]
+                # Every token goes through every expert (each is tiny: width x 128) and the routed one is kept.
+                # Same result as computing only the routed tokens, but nothing waits for the CPU to look at the
+                # routing first.
                 y = F.gelu(x @ e["gate"][k - 1].T.to(x.dtype), approximate="tanh") * (x @ e["up"][k - 1].T.to(x.dtype))
-                extra = extra.index_put((mask,), rms(y @ e["down"][k - 1].T.to(x.dtype)))
+                extra = torch.where((pick == k).unsqueeze(-1), rms(y @ e["down"][k - 1].T.to(x.dtype)), extra)
             return rms(m) + extra * e["w2"].to(m.dtype)
         return add
 
     def routed_share(self) -> dict:
         out = {}
         for layer, counts in self.routed.items():
-            total = max(int(counts.sum()), 1)
-            out[layer] = {c: round(int(v) / total, 4) for c, v in zip(self.classes, counts)}
+            counts_cpu = counts.cpu()
+            total = max(int(counts_cpu.sum()), 1)
+            out[layer] = {c: round(int(v) / total, 4) for c, v in zip(self.classes, counts_cpu)}
             counts.zero_()
         return out
 

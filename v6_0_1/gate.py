@@ -25,14 +25,14 @@ import json
 from collections import defaultdict
 
 from rl.api_judge import MODEL, load_api_key
-from v6.train import BASE_GGUF
 from v6_0_1 import answers, checks, variety
 from v6_0_1.behaviors import BEHAVIORS, fingerprint
-from v6_0_1.files import DATA, RESULTS, append_row, claim, prompts, read_rows
+from v6_0_1.files import DATA, RESULTS, TAG, append_row, claim, prompts, read_rows
+from v6_0_1.model import TARGET
 
 ANSWERS = DATA / "gate" / "answers.jsonl"  # plain, told and reference answers to the dev prompts
 CHECKS = DATA / "gate" / "checks.jsonl"    # the yes/no verdicts, two rounds
-REPORT = RESULTS / "v6_0_1_gate.json"
+REPORT = RESULTS / f"{TAG}_gate.json"
 
 # Thresholds. They are judgment calls: each comment says what the number protects against.
 # They only mean something with enough prompts. With 20 prompts per topic a single answer moves the guard by 5
@@ -128,11 +128,12 @@ def main(argv=None):
     p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     p.add_argument("--per-topic", type=int, default=DEFAULT_PROMPTS, help="dev prompts per topic")
     p.add_argument("--fresh", action="store_true", help="delete the cached gate answers first (needed after editing behaviors.py)")
+    p.add_argument("--topics", nargs="+", choices=sorted(BEHAVIORS), help="gate only these topics (default: every topic with rules)")
     args = p.parse_args(argv)
 
     claim(ANSWERS.parent, fingerprint(), args.fresh)  # refuses to reuse answers written under older rules
-    rows = [row for topic in BEHAVIORS for row in prompts(topic, "dev", args.per_topic)]
-    failed = answers.record(rows, {"plain": 1, "told": 1}, BASE_GGUF, ANSWERS)  # both cards, about 5 minutes
+    rows = [row for topic in args.topics or BEHAVIORS for row in prompts(topic, "dev", args.per_topic)]
+    failed = answers.record(rows, {"plain": 1, "told": 1}, TARGET.base_gguf, ANSWERS)  # both cards, about 5 minutes
     reference_answers(rows)
     written = read_rows(ANSWERS)
     first = checks.run(written, CHECKS, round_no=1)

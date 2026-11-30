@@ -76,24 +76,25 @@ BEHAVIORS = {
         ],
         "guards": ["Are the facts taught correct for this subject?"],
     },
-    # Code tasks and code reviews. The base model opens with paragraphs of plan and adds extras. Told, answers were
-    # half as long and scored +0.40. The last check keeps a short "why", because v5 showed that code with no
-    # explanation loses points.
-    "engineering": {
-        # Second version. The first one made answers a third as long and the correctness guard fell from 0.70 to
-        # 0.50, so "meet every requirement" now comes before "keep it simple".
-        "guide": """- Start with the code or the first concrete finding. Write at most two sentences before it.
-- Do exactly what was asked: keep the given names, signature and language, and meet every stated requirement, edge case and example.
-- Choose the simplest design that meets all of that. Add no extra features and no alternative versions. Simple does not mean incomplete.
-- Do not restart or second-guess yourself.
-- After the code, say briefly why the key parts work. For a review, point at specific lines or names and say what was wrong.""",
+    # System design (2026-11-30; replaces "engineering", whose data mixed code writing, code review and toy tasks and
+    # was deleted). Prompts: real design questions from Software Engineering Stack Exchange and the context of real
+    # architecture decision records (data_review/system_design_raw/README.md). The habit, whatever the technology:
+    # pin down the need and the scale, weigh options against those facts, pick the simplest one that fits, name the risk.
+    "system_design": {
+        # Second version. The first ("Start by restating the need...") made 52 of 60 told answers open with a heading
+        # copied from the rule ("Restating the need:", "Need and Context:"): a template the experts would learn.
+        "guide": """- Open with one or two plain sentences, not a heading or label, on what the system must do and the facts given (scale, load, team, existing parts). If a key fact is missing, name it and state the assumption you use. Do not title any part of the answer after these rules.
+- Give two or three realistic options, not just one.
+- For each option, name its main trade-off (cost, complexity, consistency, failure, running it) and tie it to the facts given.
+- Recommend one and say why it fits this scale and team. Prefer the simplest design that meets the need.
+- Name the main risk of your recommendation, and the sign that would make you change it later.""",
         "checks": [
-            "Does the code, or the first concrete finding, start within the first three sentences?",
-            "Does the answer keep to what was asked (given names, signature, language) without adding features or alternative versions nobody asked for?",
-            "Is the answer free of self-corrections and restarts, such as 'Wait', 'Actually' or a second full rewrite?",
-            "Does it briefly explain why: the key reasoning for the code, or for a review what was wrong at specific lines or names?",
+            "Before proposing a design, does the answer state the requirements or constraints from the request (scale, load, team, existing parts), or name a missing key fact and the assumption it makes?",
+            "Does the answer compare at least two realistic design options?",
+            "Is each option's trade-off tied to a specific fact from the request, not generic pros and cons?",
+            "Does the answer name a risk or failure point of the recommended design, or a sign that would justify changing it later?",
         ],
-        "guards": ["Does the code or review look correct for the stated task, with no claim that contradicts the code shown?"],
+        "guards": ["Does the answer give a clear recommendation that fits the stated situation, with no claim that contradicts the request?"],
     },
     # Stories. The base model opens on mood or weather and tells feelings in abstract words (lines "believable
     # characters" 2.8, "fresh detail" 3.0). Third version of the rules: the second ("first sentence = an action or a

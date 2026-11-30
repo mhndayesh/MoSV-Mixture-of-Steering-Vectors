@@ -14,6 +14,7 @@ Other stages call record(). Every answer is appended the moment it ends; a rerun
 from __future__ import annotations
 
 import json
+import queue
 import threading
 import time
 import zlib
@@ -24,8 +25,9 @@ from reports.answer_v5 import CARDS, answer, start  # the two cards with their p
 from v6.train import recommended_sampling          # reads the model's own generation_config.json (critical rule)
 from v6_0_1.behaviors import BEHAVIORS, guide
 from v6_0_1.files import append_row, read_rows
+from v6_0_1.model import TARGET
 
-SLOTS = (13, 16)   # parallel answers on Vulkan0 (it also drives the display) and on Vulkan1
+SLOTS = TARGET.slots  # parallel answers on Vulkan0 (it also drives the display) and on Vulkan1; Gemma: 13 and 16
 SLOT_CTX = 3072    # tokens one answer may use in total: prompt + rules + answer
 KV = "q8_0"        # KV cache type, the same as the baseline run
 MAX_NEW = 2048     # answer tokens at most (the baseline's cap)
@@ -48,21 +50,27 @@ def record(rows: list[dict], plan: dict[str, int], model: Path, out: Path, seed:
             for copy in range(copies) if (row["id"], variant, copy) not in done]
     if not todo:
         return 0
-    sampling = json.dumps(recommended_sampling())  # answer() takes the sampler settings as a JSON string
+    sampling = json.dumps(recommended_sampling(TARGET.hf))  # answer() takes the sampler settings as a JSON string
     ports = [port for (_, port), n in zip(CARDS, SLOTS) for _ in range(n)]  # one entry per slot: jobs spread by slot count
+    free = queue.Queue()  # the slots not writing right now. Picking the card by job number instead let one card queue
+    for port in ports:    # answers beyond its slots while the other card sat idle (gate 2026-11-30: 379 tok/s on two cards)
+        free.put(port)
     lock, failed, t0, count = threading.Lock(), [], time.time(), [0]
 
     def work(numbered: tuple) -> None:
-        n, (row, variant, copy) = numbered
+        _, (row, variant, copy) = numbered
         ask = {"id": row["id"], "source": row["topic"], "prompt": row["prompt"]}  # the row shape answer() expects
         rules = guide(row["topic"]) if variant == "told" else ""
+        port = free.get()
         try:
-            got = answer(ask, ports[n % len(ports)], MAX_NEW, sampling, job_seed(seed, row["id"], variant, copy), "off", rules)
+            got = answer(ask, port, MAX_NEW, sampling, job_seed(seed, row["id"], variant, copy), "off", rules)
         except Exception as error:  # noqa: BLE001 - one failed answer must not stop a long run: report it, a rerun retries it
             with lock:
                 failed.append((row["id"], variant, copy))
                 print(f"answer failed {row['id']} {variant} {copy}: {type(error).__name__}: {error}", flush=True)
             return
+        finally:
+            free.put(port)
         with lock:  # one writer at a time keeps the lines of the file whole
             append_row(out, {"id": row["id"], "topic": row["topic"], "variant": variant, "copy": copy,
                              "prompt": row["prompt"], "answer": got["answer"], "tokens": got["tokens"] or 0,
@@ -74,7 +82,7 @@ def record(rows: list[dict], plan: dict[str, int], model: Path, out: Path, seed:
     servers = []
     try:
         for (card, port), n in zip(CARDS, SLOTS):  # one llama-server per card, each with its own separate slots
-            servers.append(start(model, card, port, SLOT_CTX, n, KV))
+            servers.append(start(model, card, port, SLOT_CTX, n, KV, TARGET.server_flags))
         with ThreadPoolExecutor(len(ports)) as pool:  # one thread per slot: every slot always has an answer to write
             list(pool.map(work, enumerate(todo)))
     finally:

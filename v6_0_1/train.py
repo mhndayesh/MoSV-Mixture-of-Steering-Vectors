@@ -27,11 +27,12 @@ import random
 import time
 import zlib
 
-from v6.train import HF, LAYERS, Log  # the Gemma weights folder, the three steer layers, the JSON-lines logger
+from v6.train import Log  # the JSON-lines logger
 from v6_0_1.behaviors import guide
 from v6_0_1.files import DATA, RUNS, read_rows
+from v6_0_1.model import TARGET, make_steer, strength
 
-STOP = "<turn|>"     # Gemma 4's end-of-turn token: the last target of every answer, so the model learns where to stop
+STOP = TARGET.stop   # the model's end-of-turn token: the last target of every answer, so the model learns where to stop
 MIN_ROWS = 20        # a topic with fewer kept answers than this is not trained (its tokens go to "none")
 MAX_GRAD_NORM = 1.0  # gradient clipping, the same value as v6
 HEAD_CHUNK = 512     # positions sent through the 262k-word output layer at a time (keeps memory flat)
@@ -49,6 +50,7 @@ def parse_args(argv=None):
     p.add_argument("--eval-every", type=int, default=25, help="steps between held-out checks (a checkpoint is saved at each)")
     p.add_argument("--chunk-tokens", type=int, default=4096, help="rows x longest row per forward pass (v6 value: 12.5 GB peak)")
     p.add_argument("--router-per-class", type=int, default=150, help="texts per class used to fit the router")
+    p.add_argument("--refit-router", action="store_true", help="fit the model's router again even if it knows every topic")
     p.add_argument("--torch-hip", default="0", help="HIP 0 = Vulkan1, the card without the display")
     p.add_argument("--seed", type=int, default=0)
     return p.parse_args(argv)
@@ -61,12 +63,14 @@ def split(rows: list[dict], val_every: int = 10) -> tuple[list[dict], list[dict]
 
 
 def load_learner(torch):
-    """The frozen Gemma 4 12B in 4-bit, set up for training small add-on weights: (tokenizer, model, softcap, width)."""
+    """The frozen base model (4-bit when it would not fit one card in bf16), set up for training small add-on
+    weights: (tokenizer, model, softcap, width)."""
     from transformers import AutoModelForCausalLM, AutoTokenizer, BitsAndBytesConfig
 
-    tok = AutoTokenizer.from_pretrained(HF)
+    tok = AutoTokenizer.from_pretrained(TARGET.hf)
     quant = BitsAndBytesConfig(load_in_4bit=True, bnb_4bit_quant_type="nf4", bnb_4bit_compute_dtype=torch.bfloat16)
-    model = AutoModelForCausalLM.from_pretrained(HF, quantization_config=quant, device_map={"": 0}, dtype=torch.bfloat16)
+    four_bit = {"quantization_config": quant} if TARGET.four_bit else {}
+    model = AutoModelForCausalLM.from_pretrained(TARGET.hf, device_map={"": 0}, dtype=torch.bfloat16, **four_bit)
     for p in model.parameters():  # the base model never changes
         p.requires_grad_(False)
     model.gradient_checkpointing_enable(gradient_checkpointing_kwargs={"use_reentrant": False})
@@ -142,7 +146,6 @@ def main(argv=None):
 
     import v6.train
     v6.train.torch = torch  # the reused v6.train helpers expect the trainer's main() to have set this module global
-    from v6.steer import GemmaSteer
     from v6_0_1 import router
 
     log = Log(RUNS / args.run)
@@ -151,19 +154,26 @@ def main(argv=None):
     topics = [t for t, n in counts.items() if n >= MIN_ROWS]
     if not topics:
         raise SystemExit(f"no topic has {MIN_ROWS} kept answers in {DATA / 'train.jsonl'} (run build_data first): {counts}")
-    classes = ["none", *topics]  # class 0 = "none" = the all-zero expert
+    router_file, router_texts = RUNS / "router.pt", RUNS / "router_texts.jsonl"  # one router per base model, reused
+    classes, refit = router.plan(router.saved_classes(router_file), topics)  # class 0 = "none" = the all-zero expert
     train_rows, held_rows = split([r for r in rows if r["topic"] in topics])
     log.write("log.jsonl", event="start", args=vars(args), classes=classes, kept=counts,
-              train=len(train_rows), held_out=len(held_rows), layers=LAYERS)
+              train=len(train_rows), held_out=len(held_rows), layers=TARGET.layers, model=TARGET.name)
 
     tok, model, softcap, width = load_learner(torch)
-    steer = GemmaSteer(classes, width, LAYERS, "cuda:0", seed=args.seed)
-    steer.attach(model)  # hooks at the three layers; expert strength (w2) is 0, so the model is still unchanged
+    steer = make_steer(classes, width, "cuda:0", seed=args.seed)
+    steer.attach(model)  # hooks at the three layers; expert strength is 0, so the model is still unchanged
 
     t0 = time.time()
-    labeled = [{**r, "label": r["label"] if r["label"] in classes else "none"} for r in read_rows(DATA / "router.jsonl")]
-    log.write("log.jsonl", event="router", **router.fit(torch, model, tok, steer, labeled, args.router_per_class, args.seed),
-              seconds=round(time.time() - t0))
+    texts = router.remember(router_texts, read_rows(DATA / "router.jsonl"))  # every topic's texts so far, this build's added
+    if refit or args.refit_router:
+        labeled = [{**r, "label": r["label"] if r["label"] in classes else "none"} for r in texts]
+        report = router.fit(torch, model, tok, steer, labeled, args.router_per_class, args.seed)
+        router.save(torch, router_file, steer, TARGET.name, report)
+        log.write("log.jsonl", event="router", fitted=True, file=str(router_file), **report, seconds=round(time.time() - t0))
+    else:
+        log.write("log.jsonl", event="router", fitted=False, file=str(router_file),
+                  **router.load_into(torch, router_file, steer, TARGET.name))
 
     fits = lambda pair: len(pair[0]) + len(pair[1]) <= args.chunk_tokens  # noqa: E731 - a longer text cannot fit one pass
     train_pairs = [p for p in pairs(tok, train_rows) if fits(p)]
@@ -178,9 +188,10 @@ def main(argv=None):
     log.write("log.jsonl", event="levels", base_ce=round(base_ce, 4), teacher_ce=round(teacher_ce, 4),
               train_pairs=len(train_pairs), held_out_pairs=len(held_pairs))
 
-    w2s = [e["w2"] for e in steer.experts.values()]
+    w2s = [e["w2"] for e in steer.experts.values() if "w2" in e]  # Gemma's output scale; the Qwen3 layout has none
     rest = [t for t in steer.parameters() if all(t is not w for w in w2s)]
-    opt = torch.optim.AdamW([{"params": rest, "lr": args.lr}, {"params": w2s, "lr": args.w2_lr}], weight_decay=0.0)
+    groups = [{"params": rest, "lr": args.lr}] + ([{"params": w2s, "lr": args.w2_lr}] if w2s else [])
+    opt = torch.optim.AdamW(groups, weight_decay=0.0)
     best = {"step": 0, "val_ce": base_ce}
 
     def check_and_save(step: int) -> None:
@@ -191,8 +202,7 @@ def main(argv=None):
         if val < best["val_ce"]:
             best.update(step=step, val_ce=val)
         log.write("log.jsonl", event="eval", step=step, val_ce=round(val, 4), gap_closed=round(closed, 3),
-                  routed=steer.routed_share(),
-                  w2_per_dim={l: round(float(e["w2"].detach().norm()) / width ** 0.5, 4) for l, e in steer.experts.items()})
+                  routed=steer.routed_share(), **strength(steer))
 
     rng, step, order = random.Random(args.seed), 0, list(range(len(train_pairs)))
     for epoch in range(1, args.epochs + 1):
