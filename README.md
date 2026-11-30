@@ -4,7 +4,11 @@
 
 A frozen language model gets small **steering experts**, one per topic, and a router that picks one per token, or
 "none". The model's own weights never change: the experts are a few MB against several GB for the model, and the
-result ships as one GGUF that stock llama.cpp and LM Studio run. **Research only.**
+result ships as one GGUF that stock llama.cpp and LM Studio run.
+
+> [!WARNING]
+> **Experimental.** MoSV is a research project, not a product. The models are tested only on the prompts described
+> here, judged by one model (Claude Haiku), in English. Do not use them in production or for anything that matters.
 
 ## Models
 
@@ -14,7 +18,21 @@ result ships as one GGUF that stock llama.cpp and LM Studio run. **Research only
 | **MoSV-Gemma-4-12B v6.0.1** (2026-11-27) | Gemma 4 12B, Q4_K_M | teaching, debugging, story | teaching 0.58 → **0.97** (98%), debugging 0.17 → **0.44** (81%), story 0.73 → **0.81** (62%) | [MoSV-Gemma-4-12B-v6.0.1](https://huggingface.co/mhndayesh/MoSV-Gemma-4-12B-v6.0.1) |
 | Earlier: v3, v4 (Qwen3-4B), v5 (Bonsai-4B) | | 8 topics (v3/v4), engineering (v5) | see the model card | [mhndayesh/mosv](https://huggingface.co/mhndayesh/mosv) |
 
-Every model uses the same method (v6.0.1) and has its own **design bible** that locks every choice:
+### Experts in each model
+
+Each model also has a "none" slot (all zeros): prompts outside its topics are answered by the plain base model.
+
+| Model | Expert layers | Experts | What each expert teaches |
+|---|---|---|---|
+| **MoSV-Qwen3-4B v6.0.1** | 9, 18, 27 | **debugging** | start from what the bug report shows, likely cause first tied to a clue, how to confirm it, no invented names, fix only if the cause is confirmed |
+| | | **system design** | state the need and the facts, compare 2-3 options, tie trade-offs to the facts, pick the simplest that fits, name the risk |
+| **MoSV-Gemma-4-12B v6.0.1** | 12, 24, 36 | **teaching** | speak to the child directly at the right level, small steps, a worked example, check understanding |
+| | | **debugging** | same habits as above |
+| | | **story** | open on something specific, concrete details, show feelings through action, no moral at the end |
+| v5 (Bonsai-4B 1-bit) | 9, 18, 27 | **engineering** | engineering answers scored on the v5 rubric; answers 268 vs 1,212 tokens, no loops |
+| v4 / v3 (Qwen3-4B) | 9, 18, 27 | **8:** debugging, professional email, story, teaching, explanation, how-to guide, engineering, math solving | one rubric per topic (v3: one vector per topic, picked per prompt; v4: per token) |
+
+Each v6.0.1 model has a **design bible** that locks every choice:
 Qwen3-4B [docs/bible/qwen4b.md](docs/bible/qwen4b.md), Gemma 4 12B [docs/V6_GEMMA.md](docs/V6_GEMMA.md) sections 6-8.
 
 ### MoSV-Qwen3-4B v6.0.1
