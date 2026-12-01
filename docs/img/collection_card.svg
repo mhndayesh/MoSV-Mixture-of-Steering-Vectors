@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="520" viewBox="0 0 1200 520" role="img" aria-label="MoSV: Mixture of Steering Vectors, model collection on Hugging Face">
+  <rect width="1200" height="520" rx="28" fill="#1f2430"/>
+  <rect x="0" y="0" width="14" height="520" rx="7" fill="#ff9d2e"/>
+  <g font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif">
+    <text x="70" y="92" font-size="28" fill="#ffb454" font-weight="600">Model collection · by mhndayesh</text>
+    <text x="70" y="172" font-size="58" fill="#ffffff" font-weight="700">MoSV: Mixture of Steering Vectors</text>
+    <text x="70" y="244" font-size="32" fill="#c9d1d9">Frozen language models plus small experts, one per topic.</text>
+    <text x="70" y="292" font-size="32" fill="#c9d1d9">A router picks one per token; it adds a steering vector at three layers.</text>
+    <text x="70" y="340" font-size="32" fill="#c9d1d9">Trained supervised, on the model's own answers when told the rules.</text>
+    <text x="70" y="430" font-size="28" fill="#8b949e">Qwen3-4B Coder · Qwen3-4B v6.0.1 · Gemma 4 12B v6.0.1 · earlier models</text>
+    <text x="70" y="474" font-size="26" fill="#8b949e" font-family="ui-monospace, Consolas, monospace">huggingface.co/mhndayesh</text>
+  </g>
+</svg>

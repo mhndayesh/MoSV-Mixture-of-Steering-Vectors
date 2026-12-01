@@ -3,7 +3,7 @@
 **Models:** [Hugging Face collection](https://huggingface.co/collections/mhndayesh/mosv-mixture-of-steering-vectors-models-6b0741f6d2a1ae60f85f3dbb) · **Code:** [GitHub](https://github.com/mhndayesh/MoSV-Mixture-of-Steering-Vectors)
 
 <p align="center">
-  <a href="https://huggingface.co/collections/mhndayesh/mosv-mixture-of-steering-vectors-models-6b0741f6d2a1ae60f85f3dbb"><img src="https://cdn-thumbnails.huggingface.co/social-thumbnails/collections/mhndayesh/mosv-mixture-of-steering-vectors-models-6b0741f6d2a1ae60f85f3dbb.png" width="640" alt="MoSV collection on Hugging Face"></a>
+  <a href="https://huggingface.co/collections/mhndayesh/mosv-mixture-of-steering-vectors-models-6b0741f6d2a1ae60f85f3dbb"><img src="docs/img/collection_card.svg" width="720" alt="MoSV collection on Hugging Face"></a>
 </p>
 
 <table>
