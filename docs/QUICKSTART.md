@@ -2,7 +2,8 @@
 
 From nothing to one GGUF with your own experts. Follow it once with the small example in `examples/` (two topics: cooking
 and study plans), then put in your own files. Commands are the same on Windows and Linux; only native Windows with AMD
-cards is tested.
+cards is tested. On NVIDIA: install the CUDA builds of PyTorch and llama.cpp and use `cards = ["CUDA0"]`; you may have to change
+some code, and pull requests are welcome.
 
 You need: Python 3.12, one GPU with 12 GB or more for Qwen3-4B, about 20 GB of disk, and a llama.cpp `llama-server`.
 

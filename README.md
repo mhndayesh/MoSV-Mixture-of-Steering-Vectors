@@ -12,6 +12,11 @@ Studio run.
 > **Experimental.** MoSV is a research project, not a product. The models are tested only on the prompts described
 > here, judged by one model (Claude Haiku), in English. Do not use them in production or for anything that matters.
 
+> [!NOTE]
+> **Built and tested on AMD** (two RX 9070 XT, ROCm PyTorch on native Windows, llama.cpp with Vulkan). On **NVIDIA** it should
+> need little: a CUDA build of PyTorch and llama.cpp, and `cards = ["CUDA0"]` in `mosv.toml`. It is not tested there, so you may
+> have to change some code. If you get it running on NVIDIA or Linux, a pull request is welcome.
+
 ## What is in this repo
 
 | You want to | Use |
