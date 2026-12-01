@@ -37,7 +37,7 @@ flowchart LR
   R -->|topic B| B["expert B"]
   R -->|topic C| C["expert C"]
   R -->|anything else| N["none: adds zero"]
-  M --> S(("+"))
+  M --> S(("add"))
   A --> S
   B --> S
   C --> S
@@ -62,7 +62,7 @@ Here topic A is **debugging**, B is **performance** and C is **security**. Someo
 
 1. **Router:** most tokens of this text look like a bug report, so it picks the `debugging` expert. For "write me a birthday
    message" it picks `none`.
-2. **Expert:** for every token it adds a vector that pushes the answer toward the debugging habits.
+2. **Expert:** for every token sent to it, it adds a vector that pushes the answer toward the debugging habits.
 3. **Answer:** instead of one confident guess, the model is pushed to name the clue (large file, `OutOfMemoryError`, since 2.3),
    tie each possible cause to it, and say how to confirm it, such as "open the same file in 2.2 and compare memory".
 
