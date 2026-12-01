@@ -105,4 +105,16 @@ Or open it in LM Studio. The GGUF uses llama.cpp's `hy_v3` (Qwen3) or `gemma4` a
 
 ## Example run
 
-EXAMPLE_RUN
+These commands, from a clean clone on 2026-12-02 (Qwen3-4B, two RX 9070 XT, native Windows; training on one card): about
+6 minutes in all.
+
+| Step | Result |
+|---|---|
+| make_answers `--check` | 56 written in 2 min, 54 kept |
+| train | router 15 s, 12 steps, held-out loss 0.867 -> 0.415 (told the rules: 0.287) |
+| build | 4.30 GB |
+| compare, study plans (6 prompts) | habits 0.50 -> 1.00, guard 1.0 -> 1.0, tokens 1,167 -> 970 |
+| compare, cooking (6 prompts) | habits 0.75 -> 0.75, guard 1.0 -> 1.0, tokens 894 -> 542 |
+
+Cooking did not improve: the base model already shows most of those habits (0.75), so there was little to teach. That is
+worth checking before training a topic. Six prompts per topic only show that the steps work; use 40 or more for a result.
