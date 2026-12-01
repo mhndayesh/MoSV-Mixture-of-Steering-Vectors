@@ -17,13 +17,45 @@
   </tr>
 </table>
 
-A frozen language model gets small **steering experts**, one per topic, and a router that picks one per token, or
-"none". The model's own weights never change: the experts are a few MB against several GB for the model, and the
-result ships as one GGUF that stock llama.cpp and LM Studio run.
+MoSV teaches a language model **new habits** for chosen topics without changing the model. Small **experts** are added
+next to three of its layers, one expert per topic, and a **router** decides for every token which expert acts, or none.
+The result is one GGUF file that stock llama.cpp and LM Studio run.
 
 > [!WARNING]
 > **Experimental.** MoSV is a research project, not a product. The models are tested only on the prompts described
 > here, judged by one model (Claude Haiku), in English. Do not use them in production or for anything that matters.
+
+## How it works
+
+```
+                        +--> expert "debugging"   --+
+ token -> layer -> router --> expert "performance" --+--> added to the layer's output -> next layer
+                        +--> expert "security"    --+
+                        +--> "none" (adds nothing) -+
+```
+
+| Part | What it is | What it does |
+|---|---|---|
+| **Base model** | Qwen3-4B or Gemma 4 12B | stays frozen: not one of its weights changes |
+| **Expert** | a small gated network at each of three layers (Qwen: 9, 18, 27; Gemma: 12, 24, 36). In Qwen: 3 matrices of 128 x 2,560 per layer, 2.9 million numbers per topic, about 6 MB | computes a **steering vector** from the current token and adds it to the layer's output. It teaches *how to answer*, not new facts |
+| **Router** | one linear layer per expert layer | picks exactly one expert per token; "none" adds zero, so everything else is answered by the plain model |
+
+**Where the name comes from.** The first versions (v1-v3) added one fixed vector per topic. The experts replace that fixed
+vector with one computed for each token; "mixture" is the router choosing among them.
+
+## How the models are trained
+
+| Step | What happens | Example: MoSV-Qwen3-4B-Coder |
+|---|---|---|
+| 1. Write the habits | each topic gets a short list of rules, such as "say how to confirm each cause" | 3 topics |
+| 2. Make the answers | the **same base model** answers real questions while it is told the rules | 350 answers |
+| 3. Train the router | it learns from labeled texts which topic a token belongs to | 36,458 texts, 19 min |
+| 4. Train the experts | **supervised**: the model sees the question **without** the rules and learns to give the answer it gave **with** them. All experts in one run | 60 steps, 11 min, one 16 GB card |
+| 5. Test | plain questions nobody trained on, base and MoSV side by side, yes/no checks | 120 questions |
+
+In short: the model is told how to behave, its good answers are kept, and the experts learn to behave that way without
+being told. There is **no reinforcement learning** in the current models: it was used in v3-v6.0, gave no gain on strong
+models, and its reward was mostly judge noise.
 
 ## Models
 
@@ -57,8 +89,15 @@ Qwen3-4B [docs/bible/qwen4b.md](docs/bible/qwen4b.md), Gemma 4 12B [docs/V6_GEMM
 ### MoSV-Qwen3-4B-Coder
 
 `MoSV-Qwen3-4B-Coder-Q8_0.gguf` (4.30 GB): Qwen3-4B Q8_0 with 4 experts (none, debugging, performance, security) at layers
-9, 18 and 27. Made with the router pipeline ([docs/ROUTER_PIPELINE.md](docs/ROUTER_PIPELINE.md)) and direct training on 350
-answers (11 min). Same command and sampling as below. Model card with results and limits:
+9, 18 and 27. For engineering questions; it is not trained to write code better.
+
+| Topic (40 unseen questions each) | Behavior, base → MoSV | Better / worse / same | Soundness, base → MoSV | Answer tokens |
+|---|---|---|---|---|
+| **Debugging** | 0.09 → **0.59** | 39 / 0 / 1 | 0.97 → 1.00 | 1,533 → 912 |
+| **Performance** | 0.21 → **0.47** | 26 / 2 / 12 | 0.50 → 0.62 | 1,544 → 1,488 |
+| **Security** | 0.34 → **0.78** | 29 / 2 / 9 | 0.70 → 0.75 | 1,538 → 1,431 |
+
+No locked test was run, and untrained topics were not compared. Results and limits in full:
 [release/MoSV-Qwen3-4B-Coder/README.md](release/MoSV-Qwen3-4B-Coder/README.md).
 
 ### MoSV-Qwen3-4B v6.0.1
@@ -94,39 +133,28 @@ at the same token speed (llama-bench 60.0 vs 58.1 tok/s on one card). Model card
 [release/MoSV-Gemma-4-12B-v6.0.1/README.md](release/MoSV-Gemma-4-12B-v6.0.1/README.md), write-up
 [paper/paper_v6_0_1.md](paper/paper_v6_0_1.md), speed test [results/speed_v6_0_1/](results/speed_v6_0_1/README.md).
 
-## Training: the default method
-
-Train the experts directly on a file of finished answers, like fine-tuning a LoRA. One copy of the model, one card, no
-answer writing and no judge while training:
+## Train your own (Windows, PowerShell, ROCm venv)
 
 ```powershell
 $env:MOSV_MODEL = "qwen4b"                                # omit for Gemma 4 12B
-python -m v6_0_1.train --run <name>                       # the model's saved data
 python -m v6_0_1.train --run <name> --data data.jsonl     # any data: {"topic", "prompt", "answer"} per line
+python -m v6_0_1.evaluate --run <name> --checkpoint steer_XXXX.pt --split dev
 ```
 
-Step 1 fits the router on the data, step 2 trains the experts. On the released Qwen3-4B data (387 answers) with
-`--reuse-router` this takes 13 minutes and reproduces the released experts exactly. Add
-`--cards 2` (native Windows) only for a model that does not fit one card. The experts learn what the answers contain,
-so filter the data first; downloaded answers have not been tested yet.
+Step 1 of the run fits the router on the data, step 2 trains the experts. Each topic needs 20 answers or more. The experts
+learn what the answers contain, so filter the data first; answers from other sources are not tested yet.
 
-## How the released models were made (v6.0.1)
+- **More router data, in groups:** [docs/ROUTER_PIPELINE.md](docs/ROUTER_PIPELINE.md), from download to trained experts.
+- **Reuse a router:** `--reuse-router [FILE]` skips step 1. With the saved router and data, an earlier run reproduced all
+  5,898,240 expert numbers of MoSV-Qwen3-4B v6.0.1.
+- **Big model:** `--cards 2` splits the layers over two cards (native Windows only).
+- Testing a checkpoint needs a Claude API key file; its path is in `v6_0_1/checks.py`.
 
-Steps 1 and 2 are history: their code is archived on the owner's PC 2026-12-01; last in git at `8de5985`.
+### How v6.0.1 was made
 
-1. **Headroom gate:** write plain and "told" answers (the model given the topic's rules) on 60 dev prompts. Train a
-   topic only if told beats plain by at least 15 points, the correctness guard drops at most 10, and the yes/no
-   checker agrees with itself at least 85% of the time.
-2. **Tell, check, keep:** per train prompt, 1 plain and 2 told answers. Keep a told answer only if it finished,
-   passed every guard, passed at least 3 of 4 behavior checks and beat the plain answer.
-3. **Train:** supervised cross-entropy on the kept answers, with the *plain* prompt as input, so the experts learn to
-   behave as told without being told. Base model frozen; only the experts train.
-4. **Router:** one linear router per expert layer, fitted on the base model's hidden states; one router per base
-   model, reused by every run and refitted only when a new topic is added.
-5. **Pick on dev, test once** on prompts set aside before any training.
-
-Reinforcement learning (v3-v6.0) is not part of the method: on strong models it gave no gain over supervised
-training, and judge noise swamped the reward.
+Both v6.0.1 models also used a gate and a filter: a topic was trained only if telling the rules helped by at least 15
+points without hurting correctness, and an answer was kept only if it finished, passed every guard, passed 3 of 4
+checks and beat the plain answer. That code was archived on 2026-12-01 (last in git at `8de5985`).
 
 ## Repository map
 
@@ -144,22 +172,9 @@ training, and judge noise swamped the reward.
 | `docs/bible/` | One design bible per base model |
 | `test_v6_0_1.py`, `test_two_cards.py`, `test_branches.py`, `test_router_data.py`, `test_model_switch.py`, `test_v5.py` | Tests (`python -m pytest`) |
 
-Code of the earlier versions (v3 control vectors, v4 MoE distillation, the RL trainers) was removed from `main` on
-2026-12-01. It is kept at the git tag **`pre-cleanup-2026-12-01`**; the write-ups stay in `paper/` and `docs/`. The
-gate, the answer-writing pipeline, the one-model trainer and the last RL code followed the same day (last at `8de5985`).
-
-## Train and test (Windows, PowerShell, ROCm venv; testing needs both cards free)
-
-```powershell
-$env:MOSV_MODEL = "qwen4b"            # omit for Gemma 4 12B
-python -m v6_0_1.train --run <name>
-python -m v6_0_1.evaluate --run <name> --checkpoint steer_XXXX.pt --split dev
-python -m v6_0_1.evaluate --run <name> --checkpoint steer_XXXX.pt --split test     # once, for the picked checkpoint
-python reports/compare_pdf.py --eval-dir data_review/qwen4b/eval --tag test_<name>_steer_XXXX --topics debugging system_design --out results/<name>.pdf
-```
-
-Settings, data and measured speeds per model: the model's design bible. The Haiku key is read from
-`C:\projects\api\claude.txt`.
+Code of the earlier versions (v3 control vectors, v4 MoE distillation, the RL trainers) is at the git tag
+**`pre-cleanup-2026-12-01`**; the gate, answer-writing and one-model code is last at `8de5985`. The write-ups stay in `paper/`
+and `docs/`.
 
 ## Where the idea comes from
 
@@ -168,7 +183,7 @@ Kaan Oktay, Alec Helbling, Atakan Kara, Duen Horng Chau and Pinar Yanardag
 ([arXiv:2611.26627](https://arxiv.org/abs/2611.26627), project page <https://rl-is-steering.github.io>).
 The paper shows that fixed steering vectors added to a frozen diffusion transformer recover most of what RL
 fine-tuning gains. MoSV moves the idea to text LLMs, with one expert per topic and a per-token router, and trains
-the experts supervised on checked answers.
+the experts supervised on finished answers.
 
 ## Hardware rules (measured on this box)
 
