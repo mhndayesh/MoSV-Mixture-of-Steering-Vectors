@@ -21,7 +21,7 @@ from v6_0_1.files import append_row, read_rows
 
 MODEL = "claude-haiku-5-5"
 KEY_FILE_ENV = "STEERING_JUDGE_KEY_FILE"
-KEY_FILES = ("/mnt/c/projects/api/claude.txt", r"C:\projectspi\claude.txt")
+KEY_FILES = ("/mnt/c/projects/api/claude.txt", "C:/projects/api/claude.txt")
 KEY_PATTERN = re.compile(r"sk-ant-[A-Za-z0-9_\-]{20,}")
 
 SYSTEM = """You check one answer against a list of yes/no questions. You receive a user's request and ONE answer to it.

@@ -22,7 +22,7 @@ python -m router_data.label                  #    label the rest (24,175: 17 min
 python -m router_data.build                  # 3. join everything -> train.jsonl, held.jsonl
 $env:MOSV_MODEL = "qwen4b"
 python -m v6_0_1.train --run router_v1 --router-only --router-data data_review/router_data    # 4. the router
-python -m router_data.write_answers --per-group 400                                           # 5. the model writes the answers
+python -m router_data.write_answers --per-group 100                                           # 5. the model writes the answers
 python -m router_data.eval_answers --card Vulkan0                                             # 6. base answers to compare with, while the other card trains
 python -m v6_0_1.train --run NAME --data data_review/qwen4b/groups_train.jsonl --reuse-router checkpoints/qwen4b/router_v1/router.pt   # 7. the experts
 ```
@@ -65,6 +65,21 @@ Sources: Software Engineering, DBA, Information Security, Stack Overflow, Server
 
 ## Result
 
-First measurement (about a third of the labels, prompts only, 2026-12-02), tokens of unseen prompts sent to the right
-expert: none 99-100 %, debugging 97-98 %, performance 87-89 %, security 85-86 %. Weak: security questions from outside
-the security site, 64-65 %. The full run is still training; its numbers replace these.
+Router (`router_v1`, Qwen3-4B, 36,458 texts, 19 min), tokens of unseen text sent to the right expert (range over the
+three layers; 4,137 held-out texts):
+
+| | none | debugging | performance | security |
+|---|---|---|---|---|
+| Prompts | 99-100 % | 97-98 % | 83-87 % | 87-89 % |
+| Answers | 99-100 % | 99-100 % | 94-96 % | 62-67 % (only 8 answers) |
+
+Experts (`experts3`, 350 answers, 11 min, 10.2 GB, best step 50): held-out loss 1.205 -> 0.519 (the plain model told the
+rules: 0.433). On 120 prompts nobody trained on, base -> trained, plain prompts, yes/no checks (Haiku):
+
+| | Behavior | Guard | Better / worse | Mean tokens | Cut at 2,048 tokens |
+|---|---|---|---|---|---|
+| debugging (40) | 0.09 -> 0.59 | 0.97 -> 1.00 | 39 / 0 | 1,533 -> 912 | 0 -> 0 |
+| performance (40) | 0.21 -> 0.47 | 0.50 -> 0.62 | 26 / 2 | 1,544 -> 1,488 | 10 -> 1 |
+| security (40) | 0.34 -> 0.78 | 0.70 -> 0.75 | 29 / 2 | 1,538 -> 1,431 | 9 -> 1 |
+
+The checks ask for the taught habits; they do not test whether the facts are right. One judging round, no locked test yet.

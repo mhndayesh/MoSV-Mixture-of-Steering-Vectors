@@ -132,3 +132,7 @@ def test_everyday_texts_are_only_the_none_rows(tmp_path):
     path = tmp_path / "texts.jsonl"
     path.write_text("\n".join(json.dumps({"label": t, "prompt": t, "answer": "a"}) for t in ("none", "debugging")), encoding="utf-8")
     assert [r["label"] for r in everyday_texts(tmp_path / "missing.jsonl", path, topics=["debugging"])] == ["none"]
+
+
+def test_the_key_file_paths_are_plain_text():
+    assert all(p.isprintable() for p in checks.KEY_FILES)  # a "\a" in a path once became a control character

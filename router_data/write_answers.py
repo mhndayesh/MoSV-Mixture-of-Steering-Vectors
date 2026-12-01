@@ -1,6 +1,6 @@
 """Step 5: the model writes answers for the locked groups, told the group's rules -> data_review/<model>/groups_train.jsonl.
 
-    $env:MOSV_MODEL = "qwen4b"; python -m router_data.write_answers --per-group 400      # both cards, native Windows
+    $env:MOSV_MODEL = "qwen4b"; python -m router_data.write_answers --per-group 100      # both cards, native Windows
 Prompts: clearly labeled, not held out by the router, spread over the sources. An answer is kept if it finished by
 itself and is not a loop. The debugging answers of the model's saved train.jsonl are added unchanged (locked).
 """
@@ -39,7 +39,7 @@ def pick(per_group: int) -> list[dict]:
 
 def main(argv=None) -> None:
     p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    p.add_argument("--per-group", type=int, default=400)
+    p.add_argument("--per-group", type=int, default=100)
     p.add_argument("--show", action="store_true", help="print what would be written and stop")
     p.add_argument("--card", help="Vulkan0 or Vulkan1: write on that card only")
     args = p.parse_args(argv)
@@ -54,11 +54,13 @@ def main(argv=None) -> None:
     from v6_0_1 import answers
     out = DATA / "groups_answers.jsonl"
     failed = answers.record(rows, {"told": 1}, TARGET.base_gguf, out, card=args.card)
+    if failed:
+        raise SystemExit(f"{failed} answers failed: run again, it writes only the missing ones")
     wanted = {r["id"] for r in rows}
     kept = [{k: a[k] for k in ("id", "topic", "prompt", "answer")} for a in read(out) if a["id"] in wanted and a["finish"] == "stop"]
     kept += [{k: a[k] for k in ("id", "topic", "prompt", "answer")} for a in read(DATA / "train.jsonl") if a["topic"] == "debugging"]
     write(DATA / "groups_train.jsonl", kept)
-    print({t: sum(r["topic"] == t for r in kept) for t in (*GROUPS, "debugging")}, f"failed {failed} -> {DATA / 'groups_train.jsonl'}")
+    print({t: sum(r["topic"] == t for r in kept) for t in (*GROUPS, "debugging")}, f"-> {DATA / 'groups_train.jsonl'}")
 
 
 if __name__ == "__main__":
