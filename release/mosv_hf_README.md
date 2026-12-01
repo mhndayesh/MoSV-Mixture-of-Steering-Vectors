@@ -15,9 +15,10 @@ tags:
 
 # MoSV: Mixture of Steering Vectors (Qwen3-4B)
 
-> **Newest: [MoSV-Gemma-4-12B v6.0.1](https://huggingface.co/mhndayesh/MoSV-Gemma-4-12B-v6.0.1)** - Gemma 4 12B with debugging, teaching and story experts. On 300 locked test prompts it passes more behavior checks than base on 98% of teaching, 81% of debugging and 62% of story prompts. Write-up: [paper_v6_0_1.md](https://github.com/mhndayesh/mosv/blob/main/paper/paper_v6_0_1.md).
+> **Newest: [MoSV-Qwen3-4B-Coder](https://huggingface.co/mhndayesh/MoSV-Qwen3-4B-Coder)** - Qwen3-4B with debugging, performance and
+> security experts, trained supervised (no RL). **Also: [MoSV-Gemma-4-12B v6.0.1](https://huggingface.co/mhndayesh/MoSV-Gemma-4-12B-v6.0.1)** - Gemma 4 12B with debugging, teaching and story experts. On 300 locked test prompts it passes more behavior checks than base on 98% of teaching, 81% of debugging and 62% of story prompts. Write-up: [paper_v6_0_1.md](https://github.com/mhndayesh/MoSV-Mixture-of-Steering-Vectors/blob/main/paper/paper_v6_0_1.md).
 
-**GitHub:** [github.com/mhndayesh/mosv](https://github.com/mhndayesh/mosv): code, training pipeline, tests and
+**GitHub:** [GitHub](https://github.com/mhndayesh/MoSV-Mixture-of-Steering-Vectors): code, training pipeline, tests and
 write-ups (v3 to v6.0.1). A snapshot of that repo is also in this repo's [`code/`](./code) folder.
 
 Qwen3-4B-Instruct-2507 with task steering built in. Small steering vectors, trained by RL with Claude Haiku as the
@@ -73,7 +74,7 @@ each pair judged twice with the order swapped.
 | `MoSV-Qwen3-4B-F16.gguf` | v4, the model (arch `hy_v3`). sha256 `35d00caba382fb0e1a593faeb07429289957fc628a47245c7b51e9847e139ba8` |
 | `v3/vectors/steer-<topic>.gguf` | v3: the 8 vectors as llama.cpp control vectors (`--control-vector`, use with plain Qwen3-4B-Instruct-2507 F16) |
 | `v3/router_qwen4b.pt` | v3: the router head (reads the hidden state after layer 9); used by `v3/serve.py` in the GitHub repo |
-| `code/` | Snapshot of the [GitHub repo](https://github.com/mhndayesh/mosv) (v3 in `code/v3/`, v4 in `code/moe/`, papers in `code/paper/`). GitHub is the live copy |
+| `code/` | Snapshot of the [GitHub repo](https://github.com/mhndayesh/MoSV-Mixture-of-Steering-Vectors) (v3 in `code/v3/`, v4 in `code/moe/`, papers in `code/paper/`). GitHub is the live copy |
 
 ## Credit and license
 

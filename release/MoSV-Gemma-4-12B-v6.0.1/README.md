@@ -20,8 +20,8 @@ prompts, without being told.** One GGUF that stock llama.cpp and LM Studio run. 
 
 Part of **MoSV (Mixture of Steering Vectors)**: the base model stays frozen; small experts at three layers
 (12, 24, 36) are picked per token by a router, or "none", in which case the model answers as plain Gemma.
-Code and full write-up: [github.com/mhndayesh/mosv](https://github.com/mhndayesh/mosv) ·
-paper: [paper_v6_0_1.md](https://github.com/mhndayesh/mosv/blob/main/paper/paper_v6_0_1.md) ·
+Code and full write-up: [GitHub](https://github.com/mhndayesh/MoSV-Mixture-of-Steering-Vectors) ·
+paper: [paper_v6_0_1.md](https://github.com/mhndayesh/MoSV-Mixture-of-Steering-Vectors/blob/main/paper/paper_v6_0_1.md) ·
 earlier versions: [mhndayesh/mosv](https://huggingface.co/mhndayesh/mosv).
 
 ## What the experts do
@@ -73,7 +73,7 @@ same 10 prompts, recommended sampling, fixed seed, no prompt cache) shows that t
 
 On two cards (layer split), generation runs at 53.4 vs 53.1 tok/s and answers arrive 23% sooner. No answer was
 cut off (0 of 40 reached the limit). Full tables, every answer and raw logs:
-[results/speed_v6_0_1](https://github.com/mhndayesh/mosv/tree/main/results/speed_v6_0_1).
+[results/speed_v6_0_1](https://github.com/mhndayesh/MoSV-Mixture-of-Steering-Vectors/tree/main/results/speed_v6_0_1).
 
 ## Checked inside the GGUF
 

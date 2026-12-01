@@ -84,7 +84,7 @@ The dashed line is the ceiling (the model told the rules). Teaching and story ba
 - Engineering, which I did NOT train, got a bit worse (0.77 to 0.71). Probably some code tokens get routed to the debugging expert, so the router isn't perfect yet. That's the next thing to fix.
 - Done on a home setup with two RX 9070 XTs on Windows, which was its own adventure.
 
-Code, paper and all the numbers: [github.com/mhndayesh/mosv](https://github.com/mhndayesh/mosv)
+Code, paper and all the numbers: [GitHub](https://github.com/mhndayesh/MoSV-Mixture-of-Steering-Vectors)
 Model: [huggingface.co/mhndayesh/MoSV-Gemma-4-12B-v6.0.1](https://huggingface.co/mhndayesh/MoSV-Gemma-4-12B-v6.0.1)
 
 Happy to answer questions, and I'd love to hear if anyone has tried something similar on text models.

@@ -20,7 +20,7 @@ questions, without being told.** One GGUF that stock llama.cpp and LM Studio run
 
 Part of **MoSV (Mixture of Steering Vectors)**: the base model stays frozen; small experts at three layers (9, 18,
 27) are picked per token by a router, or "none", in which case the model answers as plain Qwen.
-Code, method and design bible: [github.com/mhndayesh/mosv](https://github.com/mhndayesh/mosv) ·
+Code, method and design bible: [GitHub](https://github.com/mhndayesh/MoSV-Mixture-of-Steering-Vectors) ·
 other models: [MoSV collection](https://huggingface.co/collections/mhndayesh/mosv-mixture-of-steering-vectors-models-6b0741f6d2a1ae60f85f3dbb).
 
 ## What the experts do
