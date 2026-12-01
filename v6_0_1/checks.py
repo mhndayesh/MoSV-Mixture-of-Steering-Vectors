@@ -3,8 +3,7 @@
 Why this replaces the v6 training judge: v6 showed Haiku four answers to one prompt and asked for 1-5 scores plus a
 ranking. On Gemma it could not repeat its own choice (same winner 25.5% of the time; chance is 25%). One answer per
 call is the form that did repeat (the single-answer scorer gave the same overall score to 88% of answers when run
-twice), and concrete yes/no questions leave less room for taste than a 1-5 scale. gate.py measures the repeat rate
-of these checks again before anything is trained.
+twice), and concrete yes/no questions leave less room for taste than a 1-5 scale. Measured repeat rate: 95 to 98 %.
 
 Other stages call run() and shares(). Nothing here starts a GPU job.
 """
@@ -13,11 +12,17 @@ from __future__ import annotations
 
 import asyncio
 import json
+import os
+import re
 from pathlib import Path
 
-from rl.api_judge import MODEL, load_api_key  # the same Haiku model and key file as every other judge in the repo
 from v6_0_1.behaviors import BEHAVIORS, questions
 from v6_0_1.files import append_row, read_rows
+
+MODEL = "claude-haiku-5-5"
+KEY_FILE_ENV = "STEERING_JUDGE_KEY_FILE"
+KEY_FILES = ("/mnt/c/projects/api/claude.txt", r"C:\projectspi\claude.txt")
+KEY_PATTERN = re.compile(r"sk-ant-[A-Za-z0-9_\-]{20,}")
 
 SYSTEM = """You check one answer against a list of yes/no questions. You receive a user's request and ONE answer to it.
 
@@ -33,6 +38,15 @@ Return only JSON matching the schema."""
 
 MAX_TOKENS = 200  # a verdict is one short JSON object of five or six booleans
 RETRIES = 4       # the SDK itself retries rate limits, server errors and network errors this many times, with backoff
+
+
+def load_api_key() -> str:
+    """The Haiku key, read from its file (never stored in the repo)."""
+    file = next((Path(p) for p in (os.environ.get(KEY_FILE_ENV), *KEY_FILES) if p and Path(p).is_file()), None)
+    match = KEY_PATTERN.search(file.read_text(encoding="utf-8-sig", errors="ignore")) if file else None
+    if match is None:
+        raise SystemExit("no Claude API key file found, or it holds no valid key")
+    return match.group(0)
 
 
 def key(row: dict) -> tuple:

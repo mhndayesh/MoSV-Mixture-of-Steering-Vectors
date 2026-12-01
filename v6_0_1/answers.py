@@ -22,8 +22,8 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from reports.answer_v5 import CARDS, answer, start  # the two cards with their ports, one streamed answer, server start
-from v6.train import recommended_sampling          # reads the model's own generation_config.json (critical rule)
-from v6_0_1.behaviors import BEHAVIORS, guide
+from v6_0_1.behaviors import guide, has_rules
+from v6_0_1.core import recommended_sampling  # reads the model's own generation_config.json (critical rule)
 from v6_0_1.files import append_row, read_rows
 from v6_0_1.model import TARGET
 
@@ -38,20 +38,22 @@ def job_seed(seed: int, row_id: str, variant: str, copy: int) -> int:
     return seed * 100003 + zlib.crc32(f"{row_id}|{variant}|{copy}".encode())
 
 
-def record(rows: list[dict], plan: dict[str, int], model: Path, out: Path, seed: int = 6) -> int:
+def record(rows: list[dict], plan: dict[str, int], model: Path, out: Path, seed: int = 6, card: str | None = None) -> int:
     """Answer every prompt in `rows` as the plan says and append the answers to `out`. Returns how many failed.
 
     plan maps a variant to a number of copies, e.g. {"plain": 1, "told": 2} = one plain answer and two told answers
-    per prompt. A topic with no rules (none, math_solving) cannot be told, so it only gets its plain answers.
+    per prompt. card = "Vulkan0" or "Vulkan1": write on that card only, so the other one can train meanwhile.
+    A topic with no rules (none, math_solving) cannot be told, so it only gets its plain answers.
     """
     done = {(r["id"], r["variant"], r["copy"]) for r in read_rows(out)}
     todo = [(row, variant, copy) for row in rows for variant, copies in plan.items()
-            if variant == "plain" or row["topic"] in BEHAVIORS
+            if variant == "plain" or has_rules(row["topic"])
             for copy in range(copies) if (row["id"], variant, copy) not in done]
     if not todo:
         return 0
     sampling = json.dumps(recommended_sampling(TARGET.hf))  # answer() takes the sampler settings as a JSON string
-    ports = [port for (_, port), n in zip(CARDS, SLOTS) for _ in range(n)]  # one entry per slot: jobs spread by slot count
+    use = [(c, port, n) for (c, port), n in zip(CARDS, SLOTS) if card in (None, c)]
+    ports = [port for _, port, n in use for _ in range(n)]  # one entry per slot: jobs spread by slot count
     free = queue.Queue()  # the slots not writing right now. Picking the card by job number instead let one card queue
     for port in ports:    # answers beyond its slots while the other card sat idle (gate 2026-11-30: 379 tok/s on two cards)
         free.put(port)
@@ -81,8 +83,8 @@ def record(rows: list[dict], plan: dict[str, int], model: Path, out: Path, seed:
 
     servers = []
     try:
-        for (card, port), n in zip(CARDS, SLOTS):  # one llama-server per card, each with its own separate slots
-            servers.append(start(model, card, port, SLOT_CTX, n, KV, TARGET.server_flags))
+        for name, port, n in use:  # one llama-server per card, each with its own separate slots
+            servers.append(start(model, name, port, SLOT_CTX, n, KV, TARGET.server_flags))
         with ThreadPoolExecutor(len(ports)) as pool:  # one thread per slot: every slot always has an answer to write
             list(pool.map(work, enumerate(todo)))
     finally:

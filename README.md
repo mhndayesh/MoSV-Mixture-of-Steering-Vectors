@@ -79,12 +79,14 @@ python -m v6_0_1.train --run <name>                       # the model's saved da
 python -m v6_0_1.train --run <name> --data data.jsonl     # any data: {"topic", "prompt", "answer"} per line
 ```
 
-On the released Qwen3-4B data (387 answers) this takes 13 minutes and reproduces the released experts exactly. Add
+Step 1 fits the router on the data, step 2 trains the experts. On the released Qwen3-4B data (387 answers) with
+`--reuse-router` this takes 13 minutes and reproduces the released experts exactly. Add
 `--cards 2` (native Windows) only for a model that does not fit one card. The experts learn what the answers contain,
-so filter the data first; downloaded answers have not been tested yet. Everything below is how the released models'
-data was made and how results are checked.
+so filter the data first; downloaded answers have not been tested yet.
 
 ## How the released models were made (v6.0.1)
+
+Steps 1 and 2 are history: their code is archived on the owner's PC 2026-12-01; last in git at `8de5985`.
 
 1. **Headroom gate:** write plain and "told" answers (the model given the topic's rules) on 60 dev prompts. Train a
    topic only if told beats plain by at least 15 points, the correctness guard drops at most 10, and the yes/no
@@ -104,29 +106,26 @@ training, and judge noise swamped the reward.
 
 | Path | Job |
 |---|---|
-| `v6_0_1/` | **The method:** `model.py` (base model per `MOSV_MODEL`), `behaviors.py` (rules and checks), `gate.py`, `build_data.py`, `checks.py`, `router.py`, `train.py`, `evaluate.py` |
+| `v6_0_1/` | **The method:** `model.py` (base model per `MOSV_MODEL`), `train.py` (the trainer), `core.py` (its shared pieces), `router.py`, `behaviors.py` and `checks.py` (test questions), `evaluate.py` |
 | `v6_0_1/two_cards.py` | Layer split over two cards for big models (`--cards 2`) |
-| `one_model/` | Experimental: one model object that writes and trains. Tested, not the default |
-| `v6/`, `v5/` | Expert layers (`steer.py`), llama.cpp writer (`v5/llama.py`), checks inside llama.cpp (`verify.py`) |
+| `v6/`, `v5/` | Expert layers (`steer.py`); `v6/verify.py` checks them inside llama.cpp |
+| `router_data/` | Router data pipeline: fetch, collect, label, build, answers ([docs/ROUTER_PIPELINE.md](docs/ROUTER_PIPELINE.md)) |
 | `moe/` | GGUF writing (`export.py`, `live_gguf.py`, `gemma_host.py`) |
-| `rl/api_judge.py` | Claude Haiku client used by the checks |
 | `reports/compare_pdf.py` | Side-by-side PDF of base and MoSV answers from an evaluation |
 | `reports/sort_design_data.py`, `rank_design_data.py` | Haiku filters that picked the system-design prompts |
 | `reports/speed_v6_0_1.py` | Controlled speed test, base vs MoSV |
-| `behaviors/prepare_v6.py` | Builds the v6 topic prompt sets |
 | `release/` | Hugging Face model cards |
 | `docs/bible/` | One design bible per base model |
-| `test_v6_0_1.py`, `test_two_cards.py`, `test_one_model.py`, `test_model_switch.py`, `test_v5.py` | Tests (`python -m pytest`) |
+| `test_v6_0_1.py`, `test_two_cards.py`, `test_branches.py`, `test_router_data.py`, `test_model_switch.py`, `test_v5.py` | Tests (`python -m pytest`) |
 
 Code of the earlier versions (v3 control vectors, v4 MoE distillation, the RL trainers) was removed from `main` on
-2026-12-01. It is kept at the git tag **`pre-cleanup-2026-12-01`**; the write-ups stay in `paper/` and `docs/`.
+2026-12-01. It is kept at the git tag **`pre-cleanup-2026-12-01`**; the write-ups stay in `paper/` and `docs/`. The
+gate, the answer-writing pipeline, the one-model trainer and the last RL code followed the same day (last at `8de5985`).
 
-## Run the full data-making pipeline (Windows, PowerShell, ROCm venv, both cards free)
+## Train and test (Windows, PowerShell, ROCm venv; testing needs both cards free)
 
 ```powershell
 $env:MOSV_MODEL = "qwen4b"            # omit for Gemma 4 12B
-python -m v6_0_1.gate --topics system_design debugging
-python -m v6_0_1.build_data --topics system_design debugging --per-topic 300 --copies 2 --router-per-class 100
 python -m v6_0_1.train --run <name>
 python -m v6_0_1.evaluate --run <name> --checkpoint steer_XXXX.pt --split dev
 python -m v6_0_1.evaluate --run <name> --checkpoint steer_XXXX.pt --split test     # once, for the picked checkpoint

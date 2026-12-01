@@ -10,7 +10,8 @@ learning; one bible per base model.
 
 > **Default training since 2026-12-01 (owner):** `python -m v6_0_1.train --run NAME [--data FILE]`, straight on finished
 > answers, no writing stage. Run `vectors_direct` on this bible's 387 answers: 13.2 min, held-out loss 0.4664, experts
-> identical to the released ones. The gate and build stages below describe how that data was made.
+> identical to the released ones. The gate and build stages below describe how that data was made;
+> their code is archived (last in git at `8de5985`).
 
 ## 1. The model
 
@@ -123,9 +124,7 @@ either direction on 43 prompts (one prompt = 0.023): within noise, no topic fall
 
 ```powershell
 $env:MOSV_MODEL = "qwen4b"
-python -m v6_0_1.gate --topics system_design debugging            # add --fresh after editing behaviors.py
-python -m v6_0_1.build_data --topics system_design debugging --per-topic 300 --copies 2 --router-per-class 100
-python -m v6_0_1.train --run <name>                                # reuses checkpoints/qwen4b/router.pt
+python -m v6_0_1.train --run <name> [--data FILE]                  # --reuse-router = checkpoints/qwen4b/router.pt
 python -m v6_0_1.evaluate --run <name> --checkpoint steer_XXXX.pt --split dev
 python -m v6_0_1.evaluate --run <name> --checkpoint steer_XXXX.pt --split test    # once, for the picked checkpoint
 ```
@@ -137,8 +136,8 @@ Side-by-side PDF of every test answer (base vs trained, each check's verdict):
 Released 2026-12-01: `MoSV-Qwen3-4B-v6.0.1-Q8_0.gguf` (= `qwen_sd_dbg_steer_0069.gguf`, 4,298,191,552 bytes) at
 `huggingface.co/mhndayesh/MoSV-Qwen3-4B-v6.0.1`, in the MoSV collection; card `release/MoSV-Qwen3-4B-v6.0.1/README.md`.
 
-Adding a topic: rules and checks in `behaviors.py`, prompts in `data_review/v6/<topic>/{train,dev,test}.jsonl`,
-gate it, build it, train: the router grows by itself.
+Adding a topic: put its finished answers in a data file and train with `--data`: the router is fitted on that data first. To test
+it, add checks in `behaviors.py` and prompts in `data_review/v6/<topic>/{dev,test}.jsonl`.
 
 ## 9. Open items
 

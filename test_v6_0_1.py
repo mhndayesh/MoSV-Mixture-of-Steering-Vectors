@@ -1,10 +1,10 @@
-"""Tests for the v6.0.1 rules that have branches: the gate verdict, the keep rule, the scoring math, the data split.
+"""Tests for the v6.0.1 rules that have branches: the scoring math, the data split, the router, the writer, the data file.
 
 Run (ai-training-rocm-windows venv, repo root):  python -m pytest test_v6_0_1.py -q
 No GPU and no API call: these only test the decisions, not the stages that produce their inputs.
 """
 
-from v6_0_1 import build_data, checks, gate
+from v6_0_1 import checks
 from v6_0_1.behaviors import BEHAVIORS, guide, questions
 from v6_0_1.evaluate import compare
 from v6_0_1.train import split
@@ -21,39 +21,6 @@ def test_every_topic_has_rules_four_checks_and_a_guard():
 def test_shares_counts_behavior_and_guard_separately():
     assert checks.shares({"b1": True, "b2": False, "b3": True, "b4": True, "g1": False}) == (0.75, 0.0)
     assert checks.shares({"b1": False, "b2": False, "b3": False, "b4": False, "g1": True}) == (0.0, 1.0)
-
-
-def test_gate_trains_only_when_told_helps_guard_holds_and_checker_repeats():
-    assert gate.verdict(0.40, 0.70, 0.90, 0.90, 0.95)[0] is True
-    assert gate.verdict(0.40, 0.50, 0.90, 0.90, 0.95)[0] is False  # telling adds too little: nothing to teach
-    assert gate.verdict(0.40, 0.70, 0.90, 0.70, 0.95)[0] is False  # telling breaks correctness
-    assert gate.verdict(0.40, 0.70, 0.90, 0.90, 0.60)[0] is False  # the checker does not repeat itself
-    assert gate.verdict(0.74, 0.89, 0.60, 0.55, 0.98)[0] is True   # exactly +15 points counts (0.89 - 0.74 is 0.1499.. in floats)
-    assert gate.verdict(0.40, 0.70, 0.75, 0.65, 0.95)[0] is True   # a guard drop of exactly 10 points is still inside the limit
-
-
-def test_repeat_rate_is_the_share_of_identical_answers():
-    one = [{"id": "a", "variant": "plain", "copy": 0, "topic": "story", "pass": {"b1": True, "b2": True}}]
-    two = [{"id": "a", "variant": "plain", "copy": 0, "topic": "story", "pass": {"b1": True, "b2": False}}]
-    assert gate.repeat_rate(one, two) == {"story": 0.5}
-
-
-def told(behavior, guard=1.0, finish="stop", tokens=100):
-    return {"behavior": behavior, "guard": guard, "finish": finish, "tokens": tokens, "answer": "text"}
-
-
-def test_choose_keeps_the_best_complete_safe_answer_that_beats_plain():
-    best, reason = build_data.choose(0.25, [told(0.75, tokens=300), told(1.0, tokens=200)])
-    assert reason == "kept" and best["behavior"] == 1.0
-    best, _ = build_data.choose(0.25, [told(1.0, tokens=300), told(1.0, tokens=120)])
-    assert best["tokens"] == 120  # same checks passed: the shorter answer wins
-
-
-def test_choose_drops_cut_off_unsafe_weak_or_no_better_answers():
-    assert build_data.choose(0.25, [told(1.0, finish="length")]) == (None, "cut off")
-    assert build_data.choose(0.25, [told(1.0, guard=0.0)]) == (None, "guard failed")
-    assert build_data.choose(0.25, [told(0.5)]) == (None, "too few checks passed")
-    assert build_data.choose(1.0, [told(1.0)]) == (None, "not better than plain")
 
 
 def test_split_is_stable_and_disjoint():
@@ -78,38 +45,10 @@ def test_claim_refuses_answers_written_under_other_rules(tmp_path):
     assert not (tmp_path / "answers.jsonl").exists()
 
 
-def test_variety_caps_speech_openings_and_repeated_names():
-    from v6_0_1 import variety
-
-    assert variety.names('"Run," Elias said. The night was long.') == {"Elias"}
-    rows = [{"answer": f'"Go," Elias said {i}.'} for i in range(5)] + [{"answer": f"Mara lifted the lid {i}."} for i in range(5)]
-    kept, dropped = variety.limit(rows)
-    assert len(dropped) == 3          # Elias may appear in at most 2 kept answers (10 rows: 5% rounds up to the minimum 2)
-    assert sum(variety.opens_with_speech(r["answer"]) for r in kept) == 2
-
-
 def test_compare_counts_a_tie_as_half_a_win():
     base = {"story": {"n": 2, "behavior": 0.5, "by_prompt": {"a": 0.5, "b": 0.5}}}
     new = {"story": {"n": 2, "behavior": 0.75, "by_prompt": {"a": 1.0, "b": 0.5}}}
     assert compare(base, new)["story"]["trained_wins_pct"] == 75.0
-
-
-def test_router_plan_reuses_known_topics_and_grows_for_new_ones():
-    from v6_0_1.router import plan
-
-    assert plan(None, ["debugging", "system_design"]) == (["none", "debugging", "system_design"], True)
-    assert plan(["none", "debugging", "system_design"], ["system_design"]) == (["none", "debugging", "system_design"], False)
-    assert plan(["none", "debugging"], ["debugging", "story"]) == (["none", "debugging", "story"], True)
-
-
-def test_router_texts_grow_without_duplicates(tmp_path):
-    from v6_0_1.router import remember
-
-    path = tmp_path / "router_texts.jsonl"
-    a = {"label": "debugging", "prompt": "p1", "answer": "a1"}
-    b = {"label": "none", "prompt": "p2", "answer": "a2"}
-    assert len(remember(path, [a, b])) == 2
-    assert len(remember(path, [a, {"label": "system_design", "prompt": "p3", "answer": "a3"}])) == 3
 
 
 def test_writer_never_gives_a_card_more_answers_than_its_slots(tmp_path, monkeypatch):
@@ -159,5 +98,37 @@ def test_training_takes_any_data_file_and_refuses_broken_rows(tmp_path):
 
 
 def test_only_topics_with_rules_get_a_teacher_level():
-    from v6_0_1.train import has_rules
-    assert has_rules("debugging") and has_rules("sd_security") and not has_rules("cooking")
+    from v6_0_1.behaviors import has_rules
+    assert has_rules("debugging") and has_rules("sd_security") and has_rules("security") and not has_rules("cooking")
+
+
+def test_every_topic_gets_held_out_prompts_and_copies_stay_together():
+    rows = [{"id": f"{t}{i // 2}", "topic": t} for t in ("big", "tiny") for i in range(200 if t == "big" else 6)]
+    train, held = split(rows)
+    assert {r["topic"] for r in held} == {"big", "tiny"}
+    assert not {r["id"] for r in train} & {r["id"] for r in held}  # two answers to one prompt are never on both sides
+
+
+def test_router_report_counts_prompt_and_answer_tokens_per_class():
+    import torch
+
+    from v6_0_1.router import report
+    got = report(["none", "a", "b"], torch.tensor([0, 1, 1, 2]), torch.tensor([0, 1, 1, 1]), torch.tensor([True, False, True, True]))
+    assert got == {"prompt": {"none": None, "a": 1.0, "b": None}, "answer": {"none": 1.0, "a": 0.5, "b": None}}
+
+
+def test_router_batches_stay_under_the_token_budget_and_lose_nothing():
+    from v6_0_1.router import BATCH_TOKENS, batches
+    texts = [(0, 1, [1] * n) for n in (10, 300, 3000, 4000, 4096, 4096)]
+    parts = list(batches(texts))
+    assert [t for p in parts for t in p] == texts
+    assert all(len(p) == 1 or len(p) * len(p[-1][2]) <= BATCH_TOKENS for p in parts)
+
+
+def test_everyday_texts_are_only_the_none_rows(tmp_path):
+    import json
+
+    from v6_0_1.router import everyday_texts
+    path = tmp_path / "texts.jsonl"
+    path.write_text("\n".join(json.dumps({"label": t, "prompt": t, "answer": "a"}) for t in ("none", "debugging")), encoding="utf-8")
+    assert [r["label"] for r in everyday_texts(tmp_path / "missing.jsonl", path, topics=["debugging"])] == ["none"]

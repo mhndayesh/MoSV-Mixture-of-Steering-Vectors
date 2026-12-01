@@ -22,7 +22,7 @@ from __future__ import annotations
 import json
 import zlib
 
-from v6_0_1.branches import BRANCHES
+from v6_0_1.branches import BRANCHES, GROUPS
 
 HEADER ="Follow these rules when you write your answer. Do not mention the rules."  # first line of every guide
 
@@ -100,7 +100,7 @@ BEHAVIORS = {
     },
     # Stories. The base model opens on mood or weather and tells feelings in abstract words (lines "believable
     # characters" 2.8, "fresh detail" 3.0). Third version of the rules: the second ("first sentence = an action or a
-    # line of speech") made nearly every story open with a quote and reuse names like Elias. variety.py also caps
+    # line of speech") made nearly every story open with a quote and reuse names like Elias. the archived variety.py also capped
     # speech openings and repeated names among the kept answers.
     "story": {
         "guide": """- Write the piece in the form that was asked: story, poem or script.
@@ -148,15 +148,20 @@ def fingerprint() -> str:
     return f"{zlib.crc32(json.dumps(BEHAVIORS, sort_keys=True).encode()):08x}"
 
 
-# System-design branches as full topics ("sd_databases", ...): the general rules, then the branch's own (branches.py).
+# System-design branches ("sd_databases", ...) and the two locked groups ("performance", "security") as full topics: the general rules, then the branch's own (branches.py).
 # Not part of BEHAVIORS, so the fingerprint and the released topics stay as they are.
-BRANCH_TOPICS = {f"sd_{name}": {**entry, "guide": f"{BEHAVIORS['system_design']['guide']}\n{entry['rules']}",
+BRANCH_TOPICS = {name: {**entry, "guide": f"{BEHAVIORS['system_design']['guide']}\n{entry['rules']}",
                                 "guards": BEHAVIORS["system_design"]["guards"]}
-                 for name, entry in BRANCHES.items()}
+                 for name, entry in [*((f"sd_{n}", e) for n, e in BRANCHES.items()), *GROUPS.items()]}
 
 
 def _entry(topic: str) -> dict:
     return BRANCH_TOPICS[topic] if topic in BRANCH_TOPICS else BEHAVIORS[topic]
+
+
+def has_rules(topic: str) -> bool:
+    """True when the topic has rules here, so the model can be told them."""
+    return topic in BEHAVIORS or topic in BRANCH_TOPICS
 
 
 def guide(topic: str) -> str:

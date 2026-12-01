@@ -9,7 +9,7 @@ Last updated: 2026-12-01. Version map: `docs/README.md`.
 | **Main released model** | **v6.0.1**, Gemma 4 12B, HF `mhndayesh/MoSV-Gemma-4-12B-v6.0.1` (teaching, debugging, story experts) |
 | **Method** | Headroom gate, yes/no behavior checks (Claude Haiku), supervised "tell, check, train". Doc: `docs/V6_GEMMA.md` sections 6-8, paper `paper/paper_v6_0_1.md` |
 | **Locked test** | Trained better than base on 81% (debugging) / 98% (teaching) / 62% (story) of prompts; debugging behavior 0.174 -> 0.442 |
-| **Code** | `v6_0_1/` (as tagged `v6.0.1`), with `v6/`, `v5/`, `moe/`, `rl/` |
+| **Code** | `v6_0_1/` (as tagged `v6.0.1`), with `v6/`, `v5/`, `moe/` |
 
 ## Training method: the default (owner, 2026-12-01)
 
@@ -27,14 +27,22 @@ python -m v6_0_1.train --run NAME --data my_data.jsonl --cards 2   # only for a 
   came out identical to the released ones (0 different). A new topic in a custom file also trains (router refits).
 - The experts learn what the answers contain: filter the data first. The saved 387 answers are the model's own (written
   under the topic's rules, checked by Haiku). **Downloaded answers are not tested yet with this model.**
+- Many experts in one run: tested with 8 (debugging + 7 system-design, 282 answers, 2026-12-01): 10.4 GB peak, every
+  held-out topic's loss fell, exported and answered in llama.cpp. Needs 20+ answers per topic.
+- **Step 1 of every run is the router** (owner, 2026-12-02): fitted on the run's own data, whole answers, checked on
+  held-out prompts; then the experts train. `--reuse-router` takes the saved router instead (repeats a released run).
+  Measured on unseen prompts (small test): none 99 %, debugging 94-99 %, but the six branches only 21-75 % of tokens.
+- **Router data pipeline (locked 2026-12-02):** `docs/ROUTER_PIPELINE.md`; classes none, debugging, performance, security.
 - `--cards 2` (`v6_0_1/two_cards.py`): whole layers on each card, hand-offs through the CPU, native Windows only, never
   tensor parallel. Test: 3 steps, losses 1.1082 / 1.1088 / 0.9521, the same as one card; 6.9 + 4.0 GB. It is for fit, not speed.
-- **Tested, not the default:** reinforcement learning (v5, v6.0); writing answers inside every run (`build_data.py`,
-  kept as a way to make data once); the one-model writer in `one_model/` (experimental: 485 tok/s on real answers, one card).
+- **Archived 2026-12-01 (owner), out of git:** the RL trainers (v5, v6.0), the gate and answer-writing pipeline
+  (`gate.py`, `build_data.py`), the one-model writer (`one_model/`) and the v5/v6 prompt builders. Local copy:
+  `archive/old_training_2026-12-01/`; last in git at `8de5985` (`git checkout 8de5985 -- <path>`).
+- Testing a checkpoint stays: `evaluate.py` with `checks.py` and `answers.py`.
 
 ## The recipe behind the released models (owner, 2026-11-30): v5 -> v6 -> v6.0.1
 
-The architecture, rules, checks and tests below still hold. Only the way to train changed: see the default above.
+History: how the released models' data was made. The gate and tell-check-keep code is archived (see above).
 
 "Version 5, version 6, version 6.0.1 was the best. Version 6.0.1 was the peak of the project, the final polished
 version." What the released models were made with:
@@ -57,8 +65,8 @@ training).
 
 ## Repo cleaned on 2026-12-01 (owner)
 
-`main` keeps only the v6.0.1 method (`v6_0_1/`) and what it imports (`v5/`, `v6/`, `moe/` GGUF writing,
-`rl/api_judge.py`), plus the data-picking and report scripts. Removed: v3, v4 training, the RL trainers, old reports
+`main` keeps only direct training and testing (`v6_0_1/`) and what they import (`v5/`, `v6/`, `moe/` GGUF writing),
+plus the data-picking and report scripts. Removed: v3, v4 training, the RL trainers, old reports
 and tests (57 files). All of it is at git tag **`pre-cleanup-2026-12-01`**:
 `git checkout pre-cleanup-2026-12-01 -- <path>` brings a file back.
 

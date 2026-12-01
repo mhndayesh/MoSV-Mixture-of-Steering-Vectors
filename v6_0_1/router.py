@@ -1,41 +1,28 @@
-"""The router: which expert each token goes to. One small linear layer per steer layer, fitted once before training.
+"""The router: which expert each token goes to. One small linear layer per steer layer.
 
-In llama.cpp's gemma4 MoE layer every token picks the expert with the largest score, where
-    scores = rms(h) / sqrt(width) @ router matrix          (h = the hidden state entering the feed-forward block)
-Class 0 is "none": its expert is all zeros, so a token routed there passes through unchanged. That is how the
-shipped model stays the plain model on everything that is not a trained topic.
+Step 1 of every training run (owner, 2026-12-02): it is fitted on the run's own data before the experts train, and
+checked on the held-out prompts, which neither the router nor the experts ever see. Class 0 is "none": its expert is
+all zeros, so a token routed there passes through unchanged. That is how the model stays the plain model on
+everything that is not a trained topic.
 
-Differences from v6's router (train_gate in v6/train.py):
-  - the classes come from the gate: "none" plus only the topics being trained. math_solving and any skipped topic
-    are labeled "none", so they keep the base behavior;
-  - the texts are answers build_data.py already recorded, so nothing has to be generated here;
-  - a trained topic is shown its plain answers AND its kept told answers, because after training the model's own
-    words will look like the told ones.
+It reads tokens from the prompt and the WHOLE answer. Reading only the first 96 answer tokens (until 2026-12-02) got
+95-97 % of unseen none / debugging / system-design tokens right; the whole answer gets over 99 %. With --router-data
+it also learns from thousands of labeled prompts (docs/ROUTER_PIPELINE.md).
 """
 
 from __future__ import annotations
 
+import hashlib
 import json
+import math
 import random
 from pathlib import Path
 
-POSITIONS = 48      # token positions sampled from each text
-ANSWER_TOKENS = 96  # answer tokens read from each text (the prompt is always read in full)
-STEPS, LR = 500, 1e-2  # logistic-regression fit, the same as v6
+from v6_0_1.core import prompt_ids, text_core
 
-
-# One router per base model, reused by every run and grown when a topic is added (owner, 2026-11-30). It reads the
-# plain model's hidden states (expert strength is zero while it is fitted), so training experts never makes it stale.
-# Its class list is the run's class list: a topic the router knows but the run has no kept answers for gets an
-# all-zero expert, so its tokens are still told apart from the trained topics and pass through unchanged.
-
-
-def plan(saved_classes: list[str] | None, topics: list[str]) -> tuple[list[str], bool]:
-    """(classes for this run, must the router be fitted). Known classes keep their order; new topics go at the end."""
-    if not saved_classes:
-        return ["none", *topics], True
-    new = [t for t in topics if t not in saved_classes]
-    return [*saved_classes, *new], bool(new)
+POSITIONS = {False: 16, True: 128}  # token positions sampled from a text without / with an answer
+MAX_TOKENS, BATCH_TOKENS = 4096, 12000  # longest text read; texts x longest text in one forward pass
+EPOCHS, MIN_STEPS, STEP_TOKENS, LR, L2 = 12, 600, 8192, 3e-3, 1e-4
 
 
 def saved_classes(path: Path) -> list[str] | None:
@@ -45,18 +32,14 @@ def saved_classes(path: Path) -> list[str] | None:
     return torch.load(path, map_location="cpu")["classes"]
 
 
-def remember(path: Path, rows: list[dict]) -> list[dict]:
-    """Add these labeled texts to the model's router texts (no duplicates) and return all of them."""
-    seen, kept = set(), []
-    old = [json.loads(line) for line in path.open(encoding="utf-8")] if path.exists() else []
-    for r in old + [{"label": r["label"], "prompt": r["prompt"], "answer": r["answer"]} for r in rows]:
-        key = (r["label"], r["prompt"][:300], r["answer"][:300])
-        if key not in seen:
-            seen.add(key)
-            kept.append(r)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in kept), encoding="utf-8")
-    return kept
+def everyday_texts(*paths: Path, topics: list[str]) -> list[dict]:
+    """Texts that belong to no topic of this run (class "none"), from the first of `paths` that exists."""
+    path = next((p for p in paths if p.exists()), None)
+    if path is None:
+        raise SystemExit(f"router: no everyday texts for class 'none' (looked in {', '.join(map(str, paths))})")
+    rows = [json.loads(line) for line in path.open(encoding="utf-8") if line.strip()]
+    return [{**r, "id": hashlib.sha256(r["prompt"].encode()).hexdigest()[:16]} for r in rows
+            if r["label"] == "none" and r["label"] not in topics]
 
 
 def save(torch, path: Path, steer, model_name: str, report: dict) -> None:
@@ -74,80 +57,98 @@ def load_into(torch, path: Path, steer, model_name: str) -> dict:
 
 
 def tokens(tok, row: dict) -> tuple[list[int], list[int]]:
-    """(prompt tokens, answer tokens) of one labeled text.
+    """(prompt tokens, answer tokens) of one labeled text; the prompt is chat-formatted exactly as at test time."""
+    return prompt_ids(tok, [row["prompt"]])[0], tok.encode(row.get("answer") or "", add_special_tokens=False)
 
-    v6.0.1 rows carry "prompt" and "answer" text; the prompt is chat-formatted exactly as at test time.
-    v7 rows carry ready-made "head" and "tail" token lists (any chat, with system message or earlier turns).
-    """
-    from v6.train import prompt_ids
 
-    if "head" in row:
-        return row["head"], row["tail"]
-    return prompt_ids(tok, [row["prompt"]])[0], tok.encode(row["answer"], add_special_tokens=False)
+class Done(Exception):
+    """Raised by a hook once the last needed layer has run: the rest of the forward pass is not needed."""
 
 
 def collect(torch, model, steer, items: list[tuple], rng: random.Random) -> tuple:
-    """Run each (class index, prompt tokens, answer tokens) text through the model; return the router inputs at
-    sampled tokens.
+    """Run the (class index, prompt tokens, answer tokens) texts through the model in batches; return the router inputs
+    at sampled tokens: ({layer: features}, labels, is_answer_token).
 
-    Returns ({layer: features}, labels, is_answer_token). Expert strength is still zero here, so these are the base
-    model's hidden states.
+    Expert strength is still zero here, so these are the base model's hidden states.
     """
-    from v6.train import text_core
     from v6_0_1.model import router_hooks
 
-    grabbed = {}  # layer -> the router's input for the text being read (filled by the hooks below)
-    hooks = router_hooks(text_core(model), steer, grabbed)
+    def stop(*_):
+        raise Done
+
+    core, grabbed = text_core(model), {}
+    hooks = [*router_hooks(core, steer, grabbed), core.layers[max(steer.layers) + 1].register_forward_pre_hook(stop)]
     xs, ys, in_answer = {l: [] for l in steer.layers}, [], []
+    texts = sorted(((label, len(head), (head + answer)[:MAX_TOKENS]) for label, head, answer in items), key=lambda t: len(t[2]))
     try:
-        with torch.inference_mode():
-            for label, head, answer in items:
-                full = head + answer[:ANSWER_TOKENS]
-                text_core(model)(input_ids=torch.tensor([full], device="cuda:0"), use_cache=False)
-                pos = sorted(rng.sample(range(len(full)), min(POSITIONS, len(full))))
+        for batch in batches(texts):
+            width = max(len(full) for _, _, full in batch)
+            ids = torch.zeros(len(batch), width, dtype=torch.long)
+            mask = torch.zeros(len(batch), width, dtype=torch.long)
+            for j, (_, _, full) in enumerate(batch):
+                ids[j, :len(full)], mask[j, :len(full)] = torch.tensor(full), 1
+            with torch.inference_mode():
+                try:
+                    core(input_ids=ids.to("cuda:0"), attention_mask=mask.to("cuda:0"), use_cache=False)
+                except Done:
+                    pass
+            for j, (label, head, full) in enumerate(batch):
+                pos = sorted(rng.sample(range(len(full)), min(POSITIONS[len(full) > head], len(full))))
                 for l in steer.layers:  # already scaled the way llama.cpp scales it before the router matrix
-                    xs[l].append(grabbed[l][pos].half().cpu())
+                    xs[l].append(grabbed[l][j, pos].half().cpu())
                 ys += [label] * len(pos)
-                in_answer += [p >= len(head) for p in pos]
+                in_answer += [p >= head for p in pos]
     finally:
         for h in hooks:
             h.remove()
     return {l: torch.cat(v) for l, v in xs.items()}, torch.tensor(ys), torch.tensor(in_answer)
 
 
-def fit(torch, model, tok, steer, rows: list[dict], per_class: int, seed: int) -> dict:
-    """Fit steer.gate from labeled texts ({"label", "prompt", "answer"}); returns held-out accuracy per layer.
+def batches(texts: list[tuple]):
+    """Groups of texts (sorted by length) whose padded size stays under BATCH_TOKENS."""
+    part = []
+    for text in texts:
+        if part and len(text[2]) * (len(part) + 1) > BATCH_TOKENS:
+            yield part
+            part = []
+        part.append(text)
+    if part:
+        yield part
 
-    One text in six of every class is held out and never used for fitting; accuracy is measured on those.
-    """
+
+def fit(torch, model, tok, steer, rows: list[dict], held: list[dict], seed: int) -> dict:
+    """Fit steer.gate from labeled texts ({"label", "prompt", "answer" (may be missing)}); returns its accuracy on
+    `held`, per layer. Nothing is cut to equal sizes: every class counts the same in the loss."""
     rng = random.Random(seed)
-    parts = {"fit": [], "check": []}
-    for index, name in enumerate(steer.classes):
-        texts = [r for r in rows if r["label"] == name]
-        if not texts:
-            raise SystemExit(f"router: no texts for class '{name}' (run build_data first)")
-        rng.shuffle(texts)
-        texts = texts[:per_class]
-        cut = max(1, len(texts) // 6)
-        parts["check"] += [(index, *tokens(tok, r)) for r in texts[:cut]]
-        parts["fit"] += [(index, *tokens(tok, r)) for r in texts[cut:]]
-    data = {part: collect(torch, model, steer, items, rng) for part, items in parts.items()}
+    torch.manual_seed(seed)
+    if missing := set(steer.classes) - {r["label"] for r in rows}:
+        raise SystemExit(f"router: no texts for {sorted(missing)}")
+    item = lambda r: (steer.classes.index(r["label"]), *tokens(tok, r))  # noqa: E731
+    xs, y, _ = collect(torch, model, steer, [item(r) for r in rows], rng)
+    xc, yc, in_answer = collect(torch, model, steer, [item(r) for r in held], rng)
 
-    n, accuracy = len(steer.classes), {}
+    n, y, accuracy = len(steer.classes), y.cuda(), {}
+    weight = (len(y) / (n * torch.bincount(y, minlength=n).clamp_min(1))).float()  # every class counts the same
+    steps = math.ceil(len(y) / STEP_TOKENS)
     for l in steer.layers:
-        x, y = data["fit"][0][l].cuda().float(), data["fit"][1].cuda()
+        x = xs.pop(l).cuda()
         w = torch.zeros(n, steer.width, device="cuda", requires_grad=True)
-        weight = (len(y) / (n * torch.bincount(y, minlength=n).clamp_min(1))).float()  # every class counts the same
         opt = torch.optim.Adam([w], lr=LR)
-        for _ in range(STEPS):
-            loss = torch.nn.functional.cross_entropy(x @ w.T, y, weight=weight)
-            opt.zero_grad()
-            loss.backward()
-            opt.step()
+        for _ in range(max(EPOCHS, math.ceil(MIN_STEPS / steps))):
+            order = torch.randperm(len(y), device="cuda")
+            for part in order.split(STEP_TOKENS):
+                loss = torch.nn.functional.cross_entropy(x[part].float() @ w.T, y[part], weight=weight) + L2 * (w ** 2).sum()
+                opt.zero_grad()
+                loss.backward()
+                opt.step()
         steer.gate[l].copy_(w.detach().cpu())  # through the CPU: the layer may be on another card (two_cards.py); this matrix is written into the GGUF as the layer's router
-        xc, yc, ac = data["check"][0][l].cuda().float(), data["check"][1], data["check"][2]
-        pred = (xc @ w.detach().T).argmax(-1).cpu()
-        accuracy[l] = {"all": round(float((pred == yc).float().mean()), 4),                      # every sampled token
-                       "answer_tokens": round(float((pred[ac] == yc[ac]).float().mean()), 4),    # tokens of the answer only
-                       "none_kept_none": round(float((pred[yc == 0] == 0).float().mean()), 4)}   # "leave alone" tokens left alone
-    return {"texts": {part: len(items) for part, items in parts.items()}, "held_out_accuracy": accuracy}
+        accuracy[l] = report(steer.classes, (xc[l].cuda().float() @ w.detach().T).argmax(-1).cpu(), yc, in_answer)
+        del x
+    return {"texts": {"fit": len(rows), "held_out": len(held)}, "held_out_accuracy": accuracy}
+
+
+def report(classes: list[str], picked, wanted, in_answer) -> dict:
+    """Share of held-out tokens sent to the right expert, per class: in prompts and in answers (None = no such text)."""
+    share = lambda keep: round(float((picked[keep] == wanted[keep]).float().mean()), 4) if bool(keep.any()) else None  # noqa: E731
+    return {part: {name: share(inside & (wanted == k)) for k, name in enumerate(classes)}
+            for part, inside in (("prompt", ~in_answer), ("answer", in_answer))}

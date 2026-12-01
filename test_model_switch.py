@@ -24,10 +24,10 @@ def test_the_default_model_is_still_gemma_with_the_shipped_locations():
 
 
 def test_mosv_model_selects_qwen_before_any_stage_is_imported():
-    code = "from v6_0_1 import answers, files, gate, model, train; "            "print(model.TARGET.name, files.TAG, files.DATA.name, answers.SLOTS, train.STOP, gate.REPORT.name)"
+    code = "from v6_0_1 import answers, files, model, train; "            "print(model.TARGET.name, files.TAG, files.DATA.name, answers.SLOTS, train.STOP)"
     env = {**os.environ, "MOSV_MODEL": "qwen4b"}
     out = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, cwd=ROOT, env=env)
-    assert out.stdout.split() == ["qwen4b", "qwen4b", "qwen4b", "(24,", "32)", "<|im_end|>", "qwen4b_gate.json"], out.stderr[-600:]
+    assert out.stdout.split() == ["qwen4b", "qwen4b", "qwen4b", "(24,", "32)", "<|im_end|>"], out.stderr[-600:]
 
 
 def test_an_unknown_model_name_is_refused():
@@ -79,3 +79,28 @@ def test_strength_reads_the_part_that_starts_at_zero():
 
     steer = Steer(["none", "story"], 16, "cpu", ff=8)
     assert set(strength(steer)) == {"down_per_dim"} and set(strength(steer)["down_per_dim"].values()) == {0.0}
+
+
+def test_eight_experts_train_apart_and_export_in_order():
+    from v5.steer import LAYERS, Steer
+
+    topics = [f"t{i}" for i in range(8)]
+    steer, toy = Steer(["none", *topics], 16, "cpu", ff=4), Toy(16)
+    steer.attach(toy)
+    layer = LAYERS[0]
+    steer.gate[layer][:] = torch.eye(9, 16)               # a token whose largest feature is k goes to class k
+    with torch.no_grad():
+        for k in range(8):
+            steer.experts[layer]["down"][k].fill_(k + 1.0)
+    x = torch.full((1, 9, 16), 0.1)
+    x[0, range(9), range(9)] = 5.0                        # one token for every class
+    for k in range(9):
+        for p in steer.parameters():
+            p.grad = None
+        toy.model.layers[layer].mlp(x[:, k:k + 1]).sum().backward()
+        moved = [i for i in range(8) if bool(steer.experts[layer]["down"].grad is not None
+                                             and steer.experts[layer]["down"].grad[i].any())]
+        assert moved == ([] if k == 0 else [k - 1])       # only the routed expert learns from a token
+    part = steer.to_moe()["layers"][layer]
+    assert part["gate_inp"].shape == (9, 16) and part["down_exps"].shape == (9, 16, 4)
+    assert [float(part["down_exps"][i].max()) for i in range(9)] == [float(i) for i in range(9)]

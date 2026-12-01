@@ -6,7 +6,7 @@ and in the GGUF, and how many answers a card writes at once.
 
     gemma    Gemma 4 12B: the shipped v6.0.1 run. The default, so every old command behaves as before.
     qwen4b   Qwen3-4B Instruct, experts on layers 9 / 18 / 27. Chosen by setting MOSV_MODEL=qwen4b before any stage,
-             e.g. PowerShell: $env:MOSV_MODEL = "qwen4b"; python -m v6_0_1.gate
+             e.g. PowerShell: $env:MOSV_MODEL = "qwen4b"; python -m v6_0_1.train --run NAME
 
 The choice is read once, when this module is first imported: one process works on one model.
 """
@@ -78,13 +78,13 @@ def make_steer(classes: list[str], width: int, device: str, ff: int | None = Non
 
 
 def router_hooks(core, steer, grabbed: dict) -> list:
-    """Hooks that put each steer layer's router input, for the text being read, into grabbed[layer].
+    """Hooks that put each steer layer's router input, for the batch being read (texts x positions x width), into grabbed[layer].
 
     The router must see exactly what llama.cpp feeds its gate matrix. Gemma: the hidden state entering the
     feed-forward block, RMS-normalised and divided by sqrt(width). Qwen3 (hy_v3): the normed MLP input, as it is.
     """
     def keep(layer, change):
-        return lambda _module, args: grabbed.__setitem__(layer, change(args[0][0].float()))
+        return lambda _module, args: grabbed.__setitem__(layer, change(args[0].float()))
 
     if TARGET.name == "gemma":
         from v6.steer import rms

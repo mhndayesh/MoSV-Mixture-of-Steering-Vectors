@@ -31,7 +31,7 @@ PORT, TOP = 8195, 20
 
 
 def server(model: Path, device: str, log: Path) -> subprocess.Popen:
-    from v5.llama import SERVER
+    from reports.answer_v5 import SERVER
     cmd = [SERVER, "-m", str(model), "-dev", device, "-ngl", "99", "--port", str(PORT), "-fa", "on", "-c", "4096",
            "-np", "1", "--no-webui", "--no-jinja", "-ctk", "q8_0", "-ctv", "q8_0"]
     proc = subprocess.Popen(cmd, stdout=log.open("a", encoding="utf-8"), stderr=subprocess.STDOUT)
@@ -74,13 +74,15 @@ def main(argv=None):
     p.add_argument("--llama-card", default="Vulkan0")
     args = p.parse_args(argv)
     os.environ["HIP_VISIBLE_DEVICES"] = os.environ["CUDA_VISIBLE_DEVICES"] = args.torch_hip
-    from v6.train import BASE_GGUF, GGUF_DIR, GGUF_PY, HF, LAYERS, TOPICS, logits, prompt_ids, read, text_core
+    from v6_0_1.core import GGUF_PY, V6_TOPICS, logits, prompt_ids, text_core
+    from v6_0_1.files import read_rows
+    from v6_0_1.model import TARGETS
+    gemma = TARGETS["gemma"]
+    BASE_GGUF, GGUF_DIR, HF, LAYERS = gemma.base_gguf, gemma.gguf_dir, gemma.hf, gemma.layers
     sys.path.insert(0, str(GGUF_PY))
     import torch
     from transformers import AutoModelForCausalLM, AutoTokenizer, BitsAndBytesConfig
 
-    import v6.train
-    v6.train.torch = torch  # v6.train.logits uses the module global that the trainer's main() sets
     from moe import gemma_host
     from v6.steer import GemmaSteer
 
@@ -88,8 +90,8 @@ def main(argv=None):
     saved = torch.load(folder / args.checkpoint, weights_only=False)
     classes = saved["steer"]["classes"]  # read from the checkpoint: v6 has 7 topics, v6.0.1 only the trained ones
     tok = AutoTokenizer.from_pretrained(HF)
-    rows = [{**r, "topic": t} for t in TOPICS for r in read(ROOT / "data_review" / "v6" / t / "dev.jsonl")[: args.per_topic]]
-    everyday = [r for r in read(ROOT / "data_review" / "router_v2" / "prompts.jsonl") if r["label"] == "none" and r["split"] == "val"]
+    rows = [{**r, "topic": t} for t in V6_TOPICS for r in read_rows(ROOT / "data_review" / "v6" / t / "dev.jsonl")[: args.per_topic]]
+    everyday = [r for r in read_rows(ROOT / "data_review" / "router_v2" / "prompts.jsonl") if r["label"] == "none" and r["split"] == "val"]
     rows += [{"prompt": r["text"], "topic": "none (everyday)"} for r in everyday[: args.per_topic]]  # should stay untouched
     prompts = prompt_ids(tok, [r["prompt"] for r in rows])
 

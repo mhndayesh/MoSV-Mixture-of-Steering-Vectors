@@ -4,7 +4,8 @@ Updated 2026-12-01. Start with `../READ_FIRST.md` (where we stopped). Old and fa
 (reasons in `../archive/FAILED_IDEAS.md`, every move in `../archive/MANIFEST.tsv`).
 
 Code: `main` keeps only the v6.0.1 method and what it imports (cleaned 2026-12-01). The code of v1-v5 and the RL
-trainers is at git tag `pre-cleanup-2026-12-01`; the docs below still describe it.
+trainers is at git tag `pre-cleanup-2026-12-01`; the gate, answer-writing and one-model code is last at `8de5985`.
+The docs below still describe them.
 
 ## Versions
 

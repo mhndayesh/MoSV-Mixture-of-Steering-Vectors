@@ -8,7 +8,7 @@ The rules in short form: [TRAINING_BIBLE.md](TRAINING_BIBLE.md). Version write-u
 [V6_GEMMA.md](V6_GEMMA.md) (Gemma 4 12B: what went wrong and v6.0.1). Status and decisions: [PROGRESS.md](PROGRESS.md).
 
 **Default training since 2026-12-01 (owner):** section 2's step 6 alone, on any file of finished answers (`--data`).
-Steps 4-5 are one way to make such a file; they are not part of every training run.
+Steps 1, 4 and 5 are history: their code is archived (last in git at `8de5985`).
 
 ## 1. The idea in six lines
 
@@ -334,10 +334,10 @@ Before claiming a result:
 
 | Need | Look in |
 |---|---|
-| Prompt building and locks | `behaviors/prepare_v5.py`, `behaviors/prepare_v6.py`, `results/locked_v6.json` |
-| Baseline answers and the 1-5 scorer | `reports/answer_v5.py`, `reports/score_v5.py`, `rl/judge_rubrics.py` |
-| Behaviors, checker, gate, data, training, evaluation | `v6_0_1/` (one file per stage) |
+| Prompt locks | `results/locked_v6.json` |
+| Baseline answers | `reports/answer_v5.py` |
+| Behaviors, checker, training, evaluation | `v6_0_1/` (one file per stage) |
 | Expert layout and GGUF writing | `v6/steer.py`, `moe/gemma_host.py` (Gemma 4); `moe/export.py`, `moe/live_gguf.py` (hy_v3) |
-| RL trainers | `v5/train.py` (Bonsai), `v6/train.py` (Gemma), `rl/` (judge, batching, v3 pilot) |
-| Engine agreement check | `v6/verify.py`, `v5/verify.py` |
+| Engine agreement check | `v6/verify.py` |
+| Archived code (RL, gate, answer writing, prompt builders) | git `8de5985`, git tag `pre-cleanup-2026-12-01` |
 | Hardware rules | [PROGRESS.md](PROGRESS.md), "Hardware rules"; `README.md` |

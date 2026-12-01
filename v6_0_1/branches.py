@@ -93,3 +93,32 @@ BRANCHES = {
         ],
     },
 }
+
+# The two locked groups (owner, 2026-12-02; docs/ROUTER_PIPELINE.md): the six branches above, merged. Told like the
+# branches: the general system-design rules first, then these.
+GROUPS = {
+    "performance": {
+        "rules": """- Say what limits or breaks the system first (load, data size, a slow step, two writers at once) and the fact in the request that points there. If it was not measured, call it a guess.
+- Name the concrete parts: tables, keys, calls or messages, and what each one is for. Say which part owns which data.
+- Say which data must stay correct, and what keeps it so when something is repeated, late or crashes. A check followed by a separate write is not safe.
+- Say what to measure to confirm the choice, and what the choice costs (stale data, memory, money or complexity).""",
+        "checks": [
+            "Does the answer name what limits or breaks the system first and tie it to a specific fact in the request?",
+            "Does the answer name concrete tables, keys, calls or messages of the recommended design and what at least one of them is for?",
+            "Does the answer say which specific data must stay correct and what keeps it so under a repeat, delay, crash or simultaneous write?",
+            "Does the answer say what to measure to confirm the choice, or what the choice costs?",
+        ],
+    },
+    "security": {
+        "rules": """- Say who could misuse or break the system (an outsider, another user, an insider, a failed deploy) and what exactly they could reach or damage.
+- For each important permission, identity or safety check, say which component enforces it. Give each part only the access it needs.
+- Prefer standard, proven mechanisms over home-made ones. If a change goes to production, say how it is rolled out and undone.
+- Say what stays exposed even after your design, and which signal shows that something is wrong.""",
+        "checks": [
+            "Does the answer name who or what could misuse or break the system and what specifically they could reach or damage?",
+            "Does the answer say which component enforces the main permission, identity or safety check?",
+            "Does the answer limit a named part to the access it needs, or say how a change is rolled out and undone?",
+            "Does the answer name something that stays exposed, or a signal that shows something is wrong?",
+        ],
+    },
+}

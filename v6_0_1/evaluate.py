@@ -22,10 +22,9 @@ import os
 import sys
 from pathlib import Path
 
-from v6.train import GGUF_PY
-from v6.train import TOPICS as V6_TOPICS
 from v6_0_1 import answers, checks
 from v6_0_1.behaviors import BEHAVIORS, fingerprint
+from v6_0_1.core import GGUF_PY, V6_TOPICS
 from v6_0_1.files import DATA, GGUF_DIR, RESULTS, RUNS, TAG, claim, prompts, read_rows
 from v6_0_1.model import TARGET
 

@@ -1,4 +1,7 @@
-# System-design branches - LOCKED by the owner 2026-12-01
+# System-design branches - REPLACED on 2026-12-02
+
+The owner merged the six branches into two groups, `performance` and `security`: the router could not tell six apart
+(61-63 % of unseen tokens). Now: [ROUTER_PIPELINE.md](ROUTER_PIPELINE.md). Below is the history.
 
 Six branches under `system_design`, plus `general` (the parent). Definitions used for labeling live in
 `reports/label_design_branches.py` (`BRANCHES`); this file holds the decision and why.

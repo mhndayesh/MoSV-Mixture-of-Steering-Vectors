@@ -99,7 +99,7 @@ def load(path, first_share: float, **kwargs):
     """Load a causal language model over both cards. Returns it with the hand-offs installed."""
     from accelerate.hooks import remove_hook_from_submodules
     from transformers import AutoConfig, AutoModelForCausalLM
-    from v6.train import text_core
+    from v6_0_1.core import text_core
 
     refuse_wsl()
     if torch.cuda.device_count() < 2:
