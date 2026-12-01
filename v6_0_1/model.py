@@ -1,6 +1,6 @@
-"""Which base model the v6.0.1 stages work on, and everything that differs between base models.
+"""Which base model the code works on, and everything that differs between base models.
 
-The method (gate, tell-check-keep, supervised training, evaluation) is the same for every model. What differs is
+The method is the same for every model. What differs is
 kept here, in one place: file locations, the steer layers, the end-of-turn token, how the experts sit in the model
 and in the GGUF, and how many answers a card writes at once.
 
@@ -17,7 +17,8 @@ import os
 from dataclasses import dataclass
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[1]
+from v6_0_1.config import CONFIG, ROOT
+
 ENV = "MOSV_MODEL"
 
 
@@ -35,24 +36,39 @@ class Target:
     slots: tuple[int, int]   # parallel answers on Vulkan0 (it also drives the display) and on Vulkan1
     four_bit: bool           # load the learner in 4-bit (needed when the bf16 model does not fit one 16 GB card)
     server_flags: tuple = ()  # extra llama-server flags for the writer
+    family: str = "gemma4"   # "gemma4" or "qwen3": how the experts sit in the model and in the GGUF
 
 
+def built_in(name: str, tag: str, family: str, folder: str, gguf: str, layers: tuple, stop: str, slots: tuple, four_bit: bool,
+             server_flags: tuple = ()) -> Target:
+    """A model the code knows. Its files come from [models.<name>] in mosv.toml, or models/<folder>/ in the repo."""
+    section = CONFIG.get("models", {}).get(name, {})
+    place = lambda key, default: ROOT / Path(section.get(key, default))  # noqa: E731
+    return Target(name, tag, place("hf", f"models/{folder}/hf"), place("base_gguf", f"models/{folder}/{gguf}"),
+                  place("gguf_dir", f"models/{folder}/mosv"), ROOT / "data_review" / tag, ROOT / "checkpoints" / tag,
+                  layers, stop, tuple(CONFIG.get("writer", {}).get("slots", slots)), four_bit, server_flags, family)
+
+
+def own(name: str, s: dict) -> Target:
+    """A model described in full under [models.<name>] in mosv.toml."""
+    missing = [k for k in ("family", "hf", "base_gguf", "gguf_dir", "layers", "stop") if k not in s]
+    if missing or s["family"] not in FAMILIES:
+        raise SystemExit(f"mosv.toml [models.{name}]: needs {missing or 'family = one of ' + str(FAMILIES)}")
+    return Target(name, name, ROOT / s["hf"], ROOT / s["base_gguf"], ROOT / s["gguf_dir"], ROOT / "data_review" / name,
+                  ROOT / "checkpoints" / name, tuple(s["layers"]), s["stop"],
+                  tuple(s.get("slots", CONFIG.get("writer", {}).get("slots", (8, 8)))), bool(s.get("four_bit", False)),
+                  tuple(s.get("server_flags", ())), s["family"])
+
+
+FAMILIES = ("qwen3", "gemma4")
 TARGETS = {
-    "gemma": Target("gemma", "v6_0_1", Path("C:/llm/models/gemma4-12b/hf"),
-                    Path("C:/llm/models/gemma4-12b/gemma-4-12b-it-Q4_K_M.gguf"), Path("C:/llm/models/gemma4-12b/v6_0_1"),
-                    ROOT / "data_review" / "v6_0_1", ROOT / "checkpoints" / "v6_0_1", (12, 24, 36), "<turn|>", (13, 16), True),
-    # Speed (2026-11-30): a Q8_0 writer (4.3 GB, not the 8 GB F16) leaves room for more parallel answers. 3,072
-    # tokens of q8_0 KV cost about 0.23 GB per slot (36 layers x 2,048 values per token); the display card already
-    # holds 3.4 GB: 24 slots = about 13 GB on it, 32 = about 12 GB on the other. The learner is bf16: in v6.0.1 it
-    # trains alone, after the writing is done, so it has the whole card.
-    "qwen4b": Target("qwen4b", "qwen4b", Path("C:/llm/models/qwen3-4b-steer/hf"),
-                     Path("C:/llm/models/qwen3-4b-steer/Qwen3-4B-Instruct-2507-Q8_0.gguf"), Path("C:/llm/models/qwen3-4b-steer/qwen4b"),
-                     ROOT / "data_review" / "qwen4b", ROOT / "checkpoints" / "qwen4b", (9, 18, 27), "<|im_end|>", (24, 32), False,
-                     # -bs = sampling on the GPU. With both cards writing at once, CPU sampling copied every slot's
-                     # 152k-word scores to the host each step and halved both cards: 500 -> 786 tok/s measured
-                     # 2026-11-30 (alone: 507 and 618). Checked: temperature varies, greedy repeats, a seed repeats.
-                     ("-bs",)),
+    "gemma": built_in("gemma", "v6_0_1", "gemma4", "gemma4-12b", "gemma-4-12b-it-Q4_K_M.gguf", (12, 24, 36), "<turn|>", (13, 16), True),
+    # Speed (2026-11-30, two 16 GB cards): 24 + 32 slots of 3,072 tokens with a q8_0 KV cache next to the 4.3 GB Q8_0 file.
+    # -bs = sampling on the GPU: CPU sampling halved both cards when they wrote at once (500 -> 786 tok/s).
+    "qwen4b": built_in("qwen4b", "qwen4b", "qwen3", "qwen3-4b", "Qwen3-4B-Instruct-2507-Q8_0.gguf", (9, 18, 27), "<|im_end|>",
+                       (24, 32), False, ("-bs",)),
 }
+TARGETS |= {name: own(name, s) for name, s in CONFIG.get("models", {}).items() if name not in TARGETS}
 
 
 def pick(name: str | None) -> Target:
@@ -67,14 +83,13 @@ TARGET = pick(os.environ.get(ENV))
 def make_steer(classes: list[str], width: int, device: str, ff: int | None = None, seed: int = 0):
     """The experts for this model, laid out exactly as its GGUF runs them (training = shipping)."""
     size = {} if ff is None else {"ff": ff}
-    if TARGET.name == "gemma":
+    if TARGET.family == "gemma4":
         from v6.steer import GemmaSteer
 
         return GemmaSteer(classes, width, TARGET.layers, device, seed=seed, **size)
-    from v5.steer import LAYERS, Steer  # Qwen3 layout (llama.cpp arch hy_v3): out = mlp(x) + expert_k(x)
+    from v5.steer import Steer  # Qwen3 layout (llama.cpp arch hy_v3): out = mlp(x) + expert_k(x)
 
-    assert LAYERS == TARGET.layers, "v5.steer.LAYERS and the qwen4b target must name the same layers"
-    return Steer(classes, width, device, seed=seed, **size)
+    return Steer(classes, width, device, seed=seed, layers=TARGET.layers, **size)
 
 
 def router_hooks(core, steer, grabbed: dict) -> list:
@@ -86,7 +101,7 @@ def router_hooks(core, steer, grabbed: dict) -> list:
     def keep(layer, change):
         return lambda _module, args: grabbed.__setitem__(layer, change(args[0].float()))
 
-    if TARGET.name == "gemma":
+    if TARGET.family == "gemma4":
         from v6.steer import rms
 
         return [core.layers[l].pre_feedforward_layernorm.register_forward_pre_hook(
@@ -97,7 +112,7 @@ def router_hooks(core, steer, grabbed: dict) -> list:
 def build_gguf(steer, out: Path) -> None:
     """Write the shippable model: the base GGUF plus the router and experts of `steer`. CPU only; needs gguf-py."""
     out.parent.mkdir(parents=True, exist_ok=True)
-    if TARGET.name == "gemma":
+    if TARGET.family == "gemma4":
         from moe import gemma_host
 
         gemma_host.build(TARGET.base_gguf, out, steer.gguf_layers(), steer.classes, steer.ff)

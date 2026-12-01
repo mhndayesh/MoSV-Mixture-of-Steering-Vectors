@@ -16,10 +16,9 @@ import argparse
 import asyncio
 import hashlib
 import json
-import re
 from pathlib import Path
 
-from sort_design_data import CONCURRENCY, KEY_FILE, MODEL, RAW, items
+from sort_design_data import CONCURRENCY, MODEL, RAW, items, load_api_key
 
 OUT = RAW / "branches.jsonl"
 REPEAT = RAW / "branches_repeat.jsonl"
@@ -84,7 +83,7 @@ async def label_one(client, gate, item: dict) -> dict:
 
 async def label(todo: list[dict], out: Path) -> None:
     from anthropic import AsyncAnthropic
-    key = re.search(r"sk-ant-[A-Za-z0-9_\-]+", KEY_FILE.read_text(encoding="utf-8-sig", errors="ignore")).group(0)
+    key = load_api_key()
     client, gate, failed = AsyncAnthropic(api_key=key, max_retries=6, timeout=300), asyncio.Semaphore(CONCURRENCY), 0
     with out.open("a", encoding="utf-8") as f:
         for n, done in enumerate(asyncio.as_completed([label_one(client, gate, it) for it in todo]), 1):

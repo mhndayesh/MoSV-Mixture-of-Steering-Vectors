@@ -31,8 +31,8 @@ PORT, TOP = 8195, 20
 
 
 def server(model: Path, device: str, log: Path) -> subprocess.Popen:
-    from reports.answer_v5 import SERVER
-    cmd = [SERVER, "-m", str(model), "-dev", device, "-ngl", "99", "--port", str(PORT), "-fa", "on", "-c", "4096",
+    from v6_0_1.llama import SERVER
+    cmd = [str(SERVER), "-m", str(model), "-dev", device, "-ngl", "99", "--port", str(PORT), "-fa", "on", "-c", "4096",
            "-np", "1", "--no-webui", "--no-jinja", "-ctk", "q8_0", "-ctv", "q8_0"]
     proc = subprocess.Popen(cmd, stdout=log.open("a", encoding="utf-8"), stderr=subprocess.STDOUT)
     for _ in range(600):
@@ -74,12 +74,12 @@ def main(argv=None):
     p.add_argument("--llama-card", default="Vulkan0")
     args = p.parse_args(argv)
     os.environ["HIP_VISIBLE_DEVICES"] = os.environ["CUDA_VISIBLE_DEVICES"] = args.torch_hip
-    from v6_0_1.core import GGUF_PY, V6_TOPICS, logits, prompt_ids, text_core
+    from v6_0_1.core import V6_TOPICS, logits, prompt_ids, text_core, use_gguf_py
     from v6_0_1.files import read_rows
     from v6_0_1.model import TARGETS
     gemma = TARGETS["gemma"]
     BASE_GGUF, GGUF_DIR, HF, LAYERS = gemma.base_gguf, gemma.gguf_dir, gemma.hf, gemma.layers
-    sys.path.insert(0, str(GGUF_PY))
+    use_gguf_py()
     import torch
     from transformers import AutoModelForCausalLM, AutoTokenizer, BitsAndBytesConfig
 

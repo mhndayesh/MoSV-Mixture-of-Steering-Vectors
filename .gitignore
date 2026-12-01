@@ -25,3 +25,13 @@ venv/
 .env.*
 .claude/settings.local.json
 .compiler-runtime/
+
+# This machine (copy mosv.example.toml)
+mosv.toml
+models/
+
+# The example data is ours
+!examples/*.jsonl
+data/
+topics.toml
+!examples/topics.toml

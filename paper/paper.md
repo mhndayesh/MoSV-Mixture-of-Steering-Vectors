@@ -1,5 +1,8 @@
 # Teaching a small model how to work, not what to know
 
+> **History.** This page describes an earlier stage of the project. Files it names that are not on `main` are at the git tag
+> `pre-cleanup-2026-12-01` or commit `8de5985`. To make a model today: [QUICKSTART.md](../docs/QUICKSTART.md).
+
 *RL-trained steering vectors with a router, on a frozen Qwen3-4B*
 
 > **At a glance.** A frozen Qwen3-4B gets 8 tiny vectors (about 30 KB each), one per task, and a router that picks

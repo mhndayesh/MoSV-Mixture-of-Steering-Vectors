@@ -9,6 +9,7 @@ from __future__ import annotations
 import gzip
 import hashlib
 import json
+import shutil
 import subprocess
 import time
 import urllib.parse
@@ -16,7 +17,7 @@ import urllib.request
 
 from router_data.files import RAW
 
-SEVEN_ZIP = "C:/Program Files/7-Zip/7z.exe"
+SEVEN_ZIP = shutil.which("7z") or "C:/Program Files/7-Zip/7z.exe"
 DBA = ("https://huggingface.co/datasets/HuggingFaceTB/stackexchange_2025_md/resolve/refs%2Fconvert%2Fparquet/dba.stackexchange.com/train/0000.parquet",
        "4a4bb6faf3532cfbddf28aa2dbf00ad64c8a122fe83939c3f94be97a5e1f8c0d")
 SECURITY = ("https://archive.org/download/stackexchange/security.stackexchange.com.7z", "cc6de9272d9a9edcecdbbfd4f85a8b9e")

@@ -6,11 +6,19 @@ Taken unchanged from the old RL code (v6/train.py, rl/policy.py; archived 2026-1
 from __future__ import annotations
 
 import json
+import sys
 import time
 from pathlib import Path
 
-GGUF_PY = Path("C:/llm/tools/llama.cpp/gguf-py")
+from v6_0_1.config import CONFIG, path
+
 V6_TOPICS = ("story", "teaching", "debugging", "math_solving", "explanation", "professional_email", "engineering")  # the locked 300 prompts
+
+
+def use_gguf_py() -> None:
+    """Make the gguf package importable: the folder named in mosv.toml, or the installed one (pip install gguf)."""
+    if CONFIG.get("tools", {}).get("gguf_py"):
+        sys.path.insert(0, str(path("tools", "gguf_py", "")))
 
 
 def recommended_sampling(hf: Path) -> dict:

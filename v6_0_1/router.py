@@ -37,7 +37,7 @@ def everyday_texts(*paths: Path, topics: list[str]) -> list[dict]:
     path = next((p for p in paths if p.exists()), None)
     if path is None:
         raise SystemExit(f"router: no everyday texts for class 'none' (looked in {', '.join(map(str, paths))})")
-    rows = [json.loads(line) for line in path.open(encoding="utf-8") if line.strip()]
+    rows = [{"label": "none", **json.loads(line)} for line in path.open(encoding="utf-8") if line.strip()]
     return [{**r, "id": hashlib.sha256(r["prompt"].encode()).hexdigest()[:16]} for r in rows
             if r["label"] == "none" and r["label"] not in topics]
 

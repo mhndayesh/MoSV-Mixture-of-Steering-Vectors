@@ -9,7 +9,7 @@ from __future__ import annotations
 import asyncio
 import json
 
-from sort_design_data import CONCURRENCY, KEY_FILE, MODEL, RAW, items
+from sort_design_data import CONCURRENCY, MODEL, RAW, items, load_api_key
 
 OUT = RAW / "ranked.jsonl"
 POINTS = ("situation", "detail", "tradeoff")
@@ -39,14 +39,12 @@ async def rank_one(client, gate, it: dict) -> dict:
 
 
 async def main() -> None:
-    import re
-
     from anthropic import AsyncAnthropic
     kept = {json.loads(l)["id"] for l in (RAW / "sorted.jsonl").open(encoding="utf-8") if '"suitable": true' in l}
     done = {json.loads(l)["id"] for l in OUT.open(encoding="utf-8") if '"error"' not in l} if OUT.exists() else set()
     todo = [it for it in items() if it["id"] in kept and it["id"] not in done]
     print(f"{len(kept)} kept by pass 1, {len(done)} ranked, {len(todo)} to go", flush=True)
-    key = re.search(r"sk-ant-[A-Za-z0-9_\-]+", KEY_FILE.read_text(encoding="utf-8-sig", errors="ignore")).group(0)
+    key = load_api_key()
     client, gate = AsyncAnthropic(api_key=key, max_retries=6, timeout=300), asyncio.Semaphore(CONCURRENCY)
     with OUT.open("a", encoding="utf-8") as f:
         for n, fut in enumerate(asyncio.as_completed([rank_one(client, gate, it) for it in todo]), 1):

@@ -1,29 +1,37 @@
 # MoSV: Mixture of Steering Vectors
 
-**Models:** [Hugging Face collection](https://huggingface.co/collections/mhndayesh/mosv-mixture-of-steering-vectors-models-6b0741f6d2a1ae60f85f3dbb) · **Code:** [GitHub](https://github.com/mhndayesh/MoSV-Mixture-of-Steering-Vectors)
+**A method, and the code for it, to teach a language model new habits without changing the model.** Small experts, one per
+topic, are added next to three of its layers; a router decides for every token which expert acts, or none. You write down
+the habits, the model's own answers become the training data, and the result is one GGUF that stock llama.cpp and LM
+Studio run.
 
-<p align="center">
-  <a href="https://huggingface.co/collections/mhndayesh/mosv-mixture-of-steering-vectors-models-6b0741f6d2a1ae60f85f3dbb"><img src="docs/img/collection_card.svg" width="720" alt="MoSV collection on Hugging Face"></a>
-</p>
-
-<table>
-  <tr>
-    <td><a href="https://huggingface.co/mhndayesh/MoSV-Qwen3-4B-Coder"><img src="https://cdn-thumbnails.huggingface.co/social-thumbnails/models/mhndayesh/MoSV-Qwen3-4B-Coder.png" width="400" alt="mhndayesh/MoSV-Qwen3-4B-Coder on Hugging Face"></a></td>
-    <td><a href="https://huggingface.co/mhndayesh/MoSV-Gemma-4-12B-v6.0.1"><img src="https://cdn-thumbnails.huggingface.co/social-thumbnails/models/mhndayesh/MoSV-Gemma-4-12B-v6.0.1.png" width="400" alt="mhndayesh/MoSV-Gemma-4-12B-v6.0.1 on Hugging Face"></a></td>
-  </tr>
-  <tr>
-    <td><a href="https://huggingface.co/mhndayesh/MoSV-Qwen3-4B-v6.0.1"><img src="https://cdn-thumbnails.huggingface.co/social-thumbnails/models/mhndayesh/MoSV-Qwen3-4B-v6.0.1.png" width="400" alt="mhndayesh/MoSV-Qwen3-4B-v6.0.1 on Hugging Face"></a></td>
-    <td><a href="https://huggingface.co/mhndayesh/mosv"><img src="https://cdn-thumbnails.huggingface.co/social-thumbnails/models/mhndayesh/mosv.png" width="400" alt="mhndayesh/mosv on Hugging Face"></a></td>
-  </tr>
-</table>
-
-MoSV teaches a language model **new habits** for chosen topics without changing the model. Small **experts** are added
-next to three of its layers, one expert per topic, and a **router** decides for every token which expert acts, or none.
-The result is one GGUF file that stock llama.cpp and LM Studio run.
+**[Make your own model](docs/QUICKSTART.md)** · [How it works](#how-it-works) · [Models made with it](#models-made-with-it) ·
+[Paper](paper/paper_v6_0_1.md) · [Hugging Face collection](https://huggingface.co/collections/mhndayesh/mosv-mixture-of-steering-vectors-models-6b0741f6d2a1ae60f85f3dbb)
 
 > [!WARNING]
 > **Experimental.** MoSV is a research project, not a product. The models are tested only on the prompts described
 > here, judged by one model (Claude Haiku), in English. Do not use them in production or for anything that matters.
+
+## What is in this repo
+
+| You want to | Use |
+|---|---|
+| understand the idea | [How it works](#how-it-works), then [the paper](paper/paper_v6_0_1.md) |
+| make a model with your own topics | [docs/QUICKSTART.md](docs/QUICKSTART.md): 9 steps, with a small example to run first |
+| train a router on a lot of data | [docs/ROUTER_PIPELINE.md](docs/ROUTER_PIPELINE.md) |
+| see what worked, what failed and why | [docs/README.md](docs/README.md): the research history |
+
+```
+topics.toml + prompts -> make_answers -> train (router, then experts) -> build -> compare -> your GGUF
+```
+
+```
+export MOSV_MODEL=qwen4b
+python -m v6_0_1.make_answers --prompts examples/prompts_train.jsonl --out data/answers.jsonl --check
+python -m v6_0_1.train        --run my_first --data data/answers.jsonl --none examples/everyday.jsonl
+python -m v6_0_1.build        --run my_first --out data/my_model.gguf
+python -m v6_0_1.compare      --model data/my_model.gguf --prompts examples/prompts_test.jsonl --out data/report --check
+```
 
 ## How it works
 
@@ -66,7 +74,7 @@ Here topic A is **debugging**, B is **performance** and C is **security**. Someo
 3. **Answer:** instead of one confident guess, the model is pushed to name the clue (large file, `OutOfMemoryError`, since 2.3),
    tie each possible cause to it, and say how to confirm it, such as "open the same file in 2.2 and compare memory".
 
-*This shows the idea; it is not a real output. Measured results are under [Models](#models). The habits are learned partly,
+*This shows the idea; it is not a real output. Measured results are under [Models made with it](#models-made-with-it). The habits are learned partly,
 not always: the base model showed them in 9 % of the debugging checks, this model in 59 %.*
 
 ## How the models are trained
@@ -86,7 +94,25 @@ In short: the model is told how to behave, its usable answers are kept, and the 
 being told. There is **no reinforcement learning** in the current models: it was used in v3-v6.0, gave no gain on strong
 models, and its reward was mostly judge noise.
 
-## Models
+## Models made with it
+
+These show what the method does. The code makes them, and can make yours.
+
+<p align="center">
+  <a href="https://huggingface.co/collections/mhndayesh/mosv-mixture-of-steering-vectors-models-6b0741f6d2a1ae60f85f3dbb"><img src="docs/img/collection_card.svg" width="720" alt="MoSV collection on Hugging Face"></a>
+</p>
+
+<table>
+  <tr>
+    <td><a href="https://huggingface.co/mhndayesh/MoSV-Qwen3-4B-Coder"><img src="https://cdn-thumbnails.huggingface.co/social-thumbnails/models/mhndayesh/MoSV-Qwen3-4B-Coder.png" width="400" alt="mhndayesh/MoSV-Qwen3-4B-Coder on Hugging Face"></a></td>
+    <td><a href="https://huggingface.co/mhndayesh/MoSV-Gemma-4-12B-v6.0.1"><img src="https://cdn-thumbnails.huggingface.co/social-thumbnails/models/mhndayesh/MoSV-Gemma-4-12B-v6.0.1.png" width="400" alt="mhndayesh/MoSV-Gemma-4-12B-v6.0.1 on Hugging Face"></a></td>
+  </tr>
+  <tr>
+    <td><a href="https://huggingface.co/mhndayesh/MoSV-Qwen3-4B-v6.0.1"><img src="https://cdn-thumbnails.huggingface.co/social-thumbnails/models/mhndayesh/MoSV-Qwen3-4B-v6.0.1.png" width="400" alt="mhndayesh/MoSV-Qwen3-4B-v6.0.1 on Hugging Face"></a></td>
+    <td><a href="https://huggingface.co/mhndayesh/mosv"><img src="https://cdn-thumbnails.huggingface.co/social-thumbnails/models/mhndayesh/mosv.png" width="400" alt="mhndayesh/mosv on Hugging Face"></a></td>
+  </tr>
+</table>
+
 
 | Model | Base | Experts (trained topics) | Locked test, behavior base → MoSV (MoSV better on) | Download |
 |---|---|---|---|---|
@@ -115,95 +141,30 @@ Each model also has a "none" slot (all zeros): prompts outside its topics are an
 Each v6.0.1 model has a **design bible** that locks every choice:
 Qwen3-4B [docs/bible/qwen4b.md](docs/bible/qwen4b.md), Gemma 4 12B [docs/V6_GEMMA.md](docs/V6_GEMMA.md) sections 6-8.
 
-### MoSV-Qwen3-4B-Coder
+Results in full, limits and how to run each one: [Coder](release/MoSV-Qwen3-4B-Coder/README.md) ·
+[Qwen3-4B v6.0.1](release/MoSV-Qwen3-4B-v6.0.1/README.md) · [Gemma 4 12B v6.0.1](release/MoSV-Gemma-4-12B-v6.0.1/README.md).
+The Coder's numbers come from 40 unseen questions per topic; its locked test was not run.
 
-`MoSV-Qwen3-4B-Coder-Q8_0.gguf` (4.30 GB): Qwen3-4B Q8_0 with 4 experts (none, debugging, performance, security) at layers
-9, 18 and 27. For engineering questions; it is not trained to write code better.
-
-| Topic (40 unseen questions each) | Behavior, base → MoSV | Better / worse / same | Soundness, base → MoSV | Answer tokens |
-|---|---|---|---|---|
-| **Debugging** | 0.09 → **0.59** | 39 / 0 / 1 | 0.97 → 1.00 | 1,533 → 912 |
-| **Performance** | 0.21 → **0.47** | 26 / 2 / 12 | 0.50 → 0.62 | 1,544 → 1,488 |
-| **Security** | 0.34 → **0.78** | 29 / 2 / 9 | 0.70 → 0.75 | 1,538 → 1,431 |
-
-No locked test was run, and untrained topics were not compared. Results and limits in full:
-[release/MoSV-Qwen3-4B-Coder/README.md](release/MoSV-Qwen3-4B-Coder/README.md).
-
-### MoSV-Qwen3-4B v6.0.1
-
-`MoSV-Qwen3-4B-v6.0.1-Q8_0.gguf` (4.30 GB): Qwen3-4B Q8_0 with 3 experts (none, debugging, system design) at layers
-9, 18 and 27, top-1 per token, as llama.cpp's `hy_v3` architecture.
-
-```
-llama-server -m MoSV-Qwen3-4B-v6.0.1-Q8_0.gguf -ngl 99 -fa on --jinja
-```
-
-Qwen's sampling: temperature 0.7, top_k 20, top_p 0.8, min_p 0. Test set (no rules in the prompt, answered by the GGUF
-in llama.cpp, each answer judged alone by Claude Haiku with yes/no checks):
-
-| Topic | Prompts | Behavior, base → MoSV | Correctness, base → MoSV | Answer tokens | MoSV better on |
-|---|---|---|---|---|---|
-| **Debugging** | 43 | 0.11 → **0.63** | 1.00 → 1.00 | 1,438 → 839 | **97.7%** |
-| **System design** | 60 | 0.41 → **0.68** | 0.70 → 0.78 | 1,772 → 1,042 | **79.2%** |
-| Explanation (not trained) | 43 | 0.26 → 0.23 | 0.58 → 0.77 | 734 → 713 | 41.9% |
-| Teaching (not trained) | 43 | 0.80 → 0.81 | 0.47 → 0.40 | 942 → 923 | 50.0% |
-| Story (not trained) | 43 | 0.35 → 0.40 | 0.93 → 0.93 | 1,045 → 1,002 | 54.7% |
-| Email (not trained) | 43 | 0.50 → 0.44 | 0.98 → 0.98 | 456 → 441 | 41.9% |
-
-Every test answer of the two trained topics, base and MoSV side by side with each check's verdict:
-[results/qwen4b_test_answers.pdf](results/qwen4b_test_answers.pdf). Model card:
-[release/MoSV-Qwen3-4B-v6.0.1/README.md](release/MoSV-Qwen3-4B-v6.0.1/README.md).
-
-### MoSV-Gemma-4-12B v6.0.1
-
-`MoSV-Gemma-4-12B-v6.0.1-Q4_K_M.gguf` (7.16 GB): Gemma 4 12B with 4 experts (none, debugging, story, teaching) at
-layers 12, 24 and 36. Gemma's sampling: temperature 1.0, top_k 64, top_p 0.95, thinking off. Answers are 25% shorter
-at the same token speed (llama-bench 60.0 vs 58.1 tok/s on one card). Model card:
-[release/MoSV-Gemma-4-12B-v6.0.1/README.md](release/MoSV-Gemma-4-12B-v6.0.1/README.md), write-up
-[paper/paper_v6_0_1.md](paper/paper_v6_0_1.md), speed test [results/speed_v6_0_1/](results/speed_v6_0_1/README.md).
-
-## Train your own (Windows, PowerShell, ROCm venv)
-
-```powershell
-$env:MOSV_MODEL = "qwen4b"                                # omit for Gemma 4 12B
-python -m v6_0_1.train --run <name> --data data.jsonl     # any data: {"topic", "prompt", "answer"} per line
-python -m v6_0_1.evaluate --run <name> --checkpoint steer_XXXX.pt --split dev
-```
-
-Step 1 of the run fits the router on the data, step 2 trains the experts. Each topic needs 20 answers or more. The experts
-learn what the answers contain, so filter the data first; answers from other sources are not tested yet.
-
-- **More router data, in groups:** [docs/ROUTER_PIPELINE.md](docs/ROUTER_PIPELINE.md), from download to trained experts.
-- **Reuse a router:** `--reuse-router [FILE]` skips step 1. With the saved router and data, an earlier run reproduced all
-  5,898,240 expert numbers of MoSV-Qwen3-4B v6.0.1.
-- **Big model:** `--cards 2` splits the layers over two cards (native Windows only).
-- Testing a checkpoint needs a Claude API key file; its path is in `v6_0_1/checks.py`.
-
-### How v6.0.1 was made
-
-Both v6.0.1 models also used a gate and a filter: a topic was trained only if telling the rules helped by at least 15
-points without hurting correctness, and an answer was kept only if it finished, passed every guard, passed 3 of 4
-checks and beat the plain answer. That code was archived on 2026-12-01 (last in git at `8de5985`).
-
-## Repository map
+## The code
 
 | Path | Job |
 |---|---|
-| `v6_0_1/` | **The method:** `model.py` (base model per `MOSV_MODEL`), `train.py` (the trainer), `core.py` (its shared pieces), `router.py`, `behaviors.py` and `checks.py` (test questions), `evaluate.py` |
-| `v6_0_1/two_cards.py` | Layer split over two cards for big models (`--cards 2`) |
-| `v6/`, `v5/` | Expert layers (`steer.py`); `v6/verify.py` checks them inside llama.cpp |
-| `router_data/` | Router data pipeline: fetch, collect, label, build, answers ([docs/ROUTER_PIPELINE.md](docs/ROUTER_PIPELINE.md)) |
-| `moe/` | GGUF writing (`export.py`, `live_gguf.py`, `gemma_host.py`) |
-| `reports/compare_pdf.py` | Side-by-side PDF of base and MoSV answers from an evaluation |
-| `reports/sort_design_data.py`, `rank_design_data.py` | Haiku filters that picked the system-design prompts |
-| `reports/speed_v6_0_1.py` | Controlled speed test, base vs MoSV |
-| `release/` | Hugging Face model cards |
-| `docs/bible/` | One design bible per base model |
-| `test_v6_0_1.py`, `test_two_cards.py`, `test_branches.py`, `test_router_data.py`, `test_model_switch.py`, `test_v5.py` | Tests (`python -m pytest`) |
+| `mosv.example.toml`, `examples/` | settings to copy; a small example with two topics |
+| `v6_0_1/topics.py`, `behaviors.py`, `branches.py` | what is taught: your topics; the topics of the released models |
+| `v6_0_1/make_answers.py`, `answers.py`, `llama.py` | the model writes the training answers with llama.cpp |
+| `v6_0_1/train.py`, `router.py`, `core.py`, `two_cards.py` | the trainer: router first, then all experts in one run |
+| `v6_0_1/build.py`, `moe/` | the GGUF: base model plus router and experts |
+| `v6_0_1/compare.py`, `checks.py` | base and MoSV side by side, yes/no checks |
+| `v6_0_1/model.py`, `config.py`; `v5/steer.py`, `v6/steer.py` | the supported models; the experts for Qwen3 and for Gemma 4 |
+| `router_data/` | the large router pipeline (fetch, collect, label, build) |
+| `v6_0_1/evaluate.py`, `v6/verify.py`, `reports/`, `results/` | how the released models were tested, and the numbers (needs private data) |
+| `release/` | the Hugging Face model cards |
+| `test_*.py` | tests: `python -m pytest` |
 
-Code of the earlier versions (v3 control vectors, v4 MoE distillation, the RL trainers) is at the git tag
-**`pre-cleanup-2026-12-01`**; the gate, answer-writing and one-model code is last at `8de5985`. The write-ups stay in `paper/`
-and `docs/`.
+The folder names are version numbers of the research: `v6_0_1/` is the current method, `v5/` and `v6/` now hold only the two
+expert layouts. Code of methods that were dropped (RL trainers, the gate, distillation) is in git: tag
+`pre-cleanup-2026-12-01` and commit `8de5985`. The training prompts of the released models are research data and are not in
+the repo.
 
 ## Where the idea comes from
 
@@ -214,7 +175,7 @@ The paper shows that fixed steering vectors added to a frozen diffusion transfor
 fine-tuning gains. MoSV moves the idea to text LLMs, with one expert per topic and a per-token router, and trains
 the experts supervised on finished answers.
 
-## Hardware rules (measured on this box)
+## Hardware notes (two 16 GB AMD cards, native Windows)
 
 - **One model copy per card. Never tensor parallel.**
 - Prefer the second card (no display).

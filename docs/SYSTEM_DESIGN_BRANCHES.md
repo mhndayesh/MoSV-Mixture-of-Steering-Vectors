@@ -1,5 +1,8 @@
 # System-design branches - REPLACED on 2026-12-02
 
+> **History.** This page describes an earlier stage of the project. Files it names that are not on `main` are at the git tag
+> `pre-cleanup-2026-12-01` or commit `8de5985`. To make a model today: [QUICKSTART.md](QUICKSTART.md).
+
 The owner merged the six branches into two groups, `performance` and `security`: the router could not tell six apart
 (61-63 % of unseen tokens). Now: [ROUTER_PIPELINE.md](ROUTER_PIPELINE.md). Below is the history.
 

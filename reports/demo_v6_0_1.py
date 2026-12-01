@@ -1,7 +1,7 @@
 """Use the shipped v6.0.1 GGUF the way a user would: llama-server with its chat template, plain chat requests.
 
 Run (gguf-tools or ai-training venv, repo root, both cards free):
-    python reports/demo_v6_0_1.py --model C:/llm/models/gemma4-12b/v6_0_1/MoSV-Gemma-4-12B-v6.0.1-Q4_K_M.gguf
+    python reports/demo_v6_0_1.py --model MoSV-Gemma-4-12B-v6.0.1-Q4_K_M.gguf
 The base GGUF runs on one card and the trained GGUF on the other, at the same time, with the same hand-written
 prompts (none of them from the datasets), the model's recommended sampling, thinking off and a fixed seed.
 Writes results/v6_0_1_demo.md: each prompt with both answers, one after the other.
@@ -12,14 +12,18 @@ from __future__ import annotations
 import argparse
 import json
 import subprocess
+import sys
 import time
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-SERVER = "C:/llm/tq-vulkan/build/bin/llama-server.exe"
-BASE = Path("C:/llm/models/gemma4-12b/gemma-4-12b-it-Q4_K_M.gguf")
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from v6_0_1.llama import SERVER  # noqa: E402
+from v6_0_1.model import TARGETS  # noqa: E402
+
+BASE = TARGETS["gemma"].base_gguf
 SAMPLING = {"temperature": 1.0, "top_k": 64, "top_p": 0.95, "min_p": 0.0, "seed": 7}  # Gemma's own settings
 PROMPTS = [  # (what it tests, prompt): written by hand for this demo
     ("teaching (trained)", "Teach fractions (Mathematics) to a Primary 3 student."),
@@ -36,7 +40,7 @@ SERVER_FLAGS = ["-ngl", "99", "-sm", "layer", "-fa", "on", "-c", "8192", "-np", 
 
 def start(model: Path, card: str, port: int, log: Path | None = None) -> subprocess.Popen:
     """Start llama-server; with `log`, its stdout and stderr go to that file (kept as a reference)."""
-    cmd = [SERVER, "-m", str(model), "-dev", card, "--port", str(port), *SERVER_FLAGS]
+    cmd = [str(SERVER), "-m", str(model), "-dev", card, "--port", str(port), *SERVER_FLAGS]
     out = open(log, "w", encoding="utf-8") if log else subprocess.DEVNULL
     proc = subprocess.Popen(cmd, stdout=out, stderr=subprocess.STDOUT if log else subprocess.DEVNULL)
     for _ in range(600):

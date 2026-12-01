@@ -1,5 +1,8 @@
 # v6 on Gemma 4 12B: what went wrong, what is right, and v6.0.1
 
+> **History.** This page describes an earlier stage of the project. Files it names that are not on `main` are at the git tag
+> `pre-cleanup-2026-12-01` or commit `8de5985`. To make a model today: [QUICKSTART.md](QUICKSTART.md).
+
 Branch `bonsai`, 2026-11-26. Code: `v6/` (the RL version that gave no gain) and `v6_0_1/` (the corrected version).
 The reusable recipe, the data structure, the data rules and the training methods are in [REFERENCE.md](REFERENCE.md).
 

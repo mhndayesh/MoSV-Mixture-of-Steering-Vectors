@@ -1,4 +1,4 @@
-"""Write answers with llama.cpp on both cards, in one of two ways:
+"""Write answers with llama.cpp on the cards named in mosv.toml, in one of two ways:
 
   plain  the user's prompt alone: how the model answers by itself, and how the trained model is tested;
   told   the same prompt with the topic's rules (behaviors.guide) in a system message: the teacher's answers.
@@ -6,7 +6,7 @@
 Settings are the locked baseline's, on purpose, so every number in v6.0.1 compares with the 3.43 baseline:
 the model's recommended sampling with every sampler written out, thinking off, a q8_0 KV cache, 2,048 new tokens
 at most, 13 parallel answers on the display card and 16 on the other. The server start, the streaming request and
-the loop stop rule are reused from reports/answer_v5.py, not copied.
+the loop stop rule are in llama.py.
 
 Other stages call record(). Every answer is appended the moment it ends; a rerun skips what is already written.
 """
@@ -21,10 +21,10 @@ import zlib
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-from reports.answer_v5 import CARDS, answer, start  # the two cards with their ports, one streamed answer, server start
 from v6_0_1.behaviors import guide, has_rules
 from v6_0_1.core import recommended_sampling  # reads the model's own generation_config.json (critical rule)
 from v6_0_1.files import append_row, read_rows
+from v6_0_1.llama import CARDS, answer, start
 from v6_0_1.model import TARGET
 
 SLOTS = TARGET.slots  # parallel answers on Vulkan0 (it also drives the display) and on Vulkan1; Gemma: 13 and 16

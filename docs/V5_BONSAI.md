@@ -1,5 +1,8 @@
 # v5: MoSV on Bonsai-4B (1-bit), trained straight into the GGUF with llama.cpp sampling
 
+> **History.** This page describes an earlier stage of the project. Files it names that are not on `main` are at the git tag
+> `pre-cleanup-2026-12-01` or commit `8de5985`. To make a model today: [QUICKSTART.md](QUICKSTART.md).
+
 Branch `bonsai` (forked from v4). Code: `v5/` (trainer), `behaviors/prepare_v5.py` (data), `reports/answer_v5.py`,
 `reports/score_v5.py`, `reports/compare_v5.py`, `moe/live_gguf.py`. Status 2026-11-26: **engineering topic done.**
 

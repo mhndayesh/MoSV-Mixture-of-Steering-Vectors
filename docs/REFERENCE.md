@@ -1,5 +1,8 @@
 # MoSV reference: recipe, data, and training methods
 
+> **History.** This page describes an earlier stage of the project. Files it names that are not on `main` are at the git tag
+> `pre-cleanup-2026-12-01` or commit `8de5985`. To make a model today: [QUICKSTART.md](QUICKSTART.md).
+
 The reusable part of this project in one place: how to take a new model from zero to a tested result, what every
 data file looks like, the rules for making data, why the training data is built the way it is, and which training
 methods worked. Numbers are measured on this box unless marked "estimate" or "not built".

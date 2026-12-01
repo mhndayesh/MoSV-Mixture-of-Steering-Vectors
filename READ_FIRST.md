@@ -1,4 +1,6 @@
-# READ FIRST, before touching anything (llm_steering_rl)
+# Maintainer notes
+
+Notes for the person maintaining this repo. New here? Read [README.md](README.md) and [docs/QUICKSTART.md](docs/QUICKSTART.md).
 
 Last updated: 2026-12-01. Version map: `docs/README.md`.
 

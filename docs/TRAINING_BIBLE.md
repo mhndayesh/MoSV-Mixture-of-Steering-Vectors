@@ -1,5 +1,8 @@
 # The MoSV training bible
 
+> **History.** This page describes an earlier stage of the project. Files it names that are not on `main` are at the git tag
+> `pre-cleanup-2026-12-01` or commit `8de5985`. To make a model today: [QUICKSTART.md](QUICKSTART.md).
+
 The rules for training this architecture, distilled from every version of the project: v3 and v4 (Qwen3-4B), v5
 (Bonsai-4B 1-bit) and v6 / v6.0.1 (Gemma 4 12B). Each rule is the corrected one: where an early method failed, the
 rule says what replaced it and the measurement that decided it.

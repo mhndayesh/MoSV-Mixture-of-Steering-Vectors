@@ -35,7 +35,7 @@ from demo_v6_0_1 import BASE, SERVER, SERVER_FLAGS, start  # same server setup a
 
 ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / "results" / "speed_v6_0_1"
-MOSV = Path("C:/llm/models/gemma4-12b/v6_0_1/MoSV-Gemma-4-12B-v6.0.1-Q4_K_M.gguf")
+MOSV = TARGETS["gemma"].gguf_dir / "MoSV-Gemma-4-12B-v6.0.1-Q4_K_M.gguf"
 BENCH = Path(SERVER).with_name("llama-bench.exe")
 PORT = 8311
 MODELS = {"base": BASE, "mosv": MOSV}

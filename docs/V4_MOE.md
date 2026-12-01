@@ -1,5 +1,8 @@
 # v4: the steering as a real MoE layer that stock llama.cpp runs (branch `v4-moe`)
 
+> **History.** This page describes an earlier stage of the project. Files it names that are not on `main` are at the git tag
+> `pre-cleanup-2026-12-01` or commit `8de5985`. To make a model today: [QUICKSTART.md](QUICKSTART.md).
+
 Goal (owner, 2026-11-25): one GGUF that llama.cpp runs with no custom code and no proxy, by reusing an MoE
 architecture llama.cpp already has. v3 (tag `v3-control-vectors`) stays as it is.
 
@@ -70,7 +73,7 @@ v4 keeps v3's quality; the differences are within Haiku's run-to-run noise.
 **LM Studio:** its active engine (llama.cpp ROCm runtime 2.80.1) includes `hy_v3`. Running that engine's own
 `llama-server.exe` on the v4 GGUF gives steered answers whose openings match stock llama.cpp v4 (92-221 chars).
 Installed 2026-11-25 as a hardlink (no second 8 GB copy) at
-`C:\Users\mhnda\.lmstudio\models\local\MoSV-Qwen3-4B\MoSV-Qwen3-4B-F16.gguf`; `lms ls` lists it as
+`~\.lmstudio\models\local\MoSV-Qwen3-4B\MoSV-Qwen3-4B-F16.gguf`; `lms ls` lists it as
 `mosv-qwen3-4b`, arch `hy_v3`, 4.0B, 8.10 GB. Needs an LM Studio runtime that includes `hy_v3`.
 
 ## How it maps onto MoE, and what is custom

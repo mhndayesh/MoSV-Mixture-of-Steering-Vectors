@@ -1,4 +1,9 @@
-# Router data pipeline - LOCKED by the owner 2026-12-02
+# Router data pipeline
+
+A full worked example: the router of MoSV-Qwen3-4B-Coder (classes locked 2026-12-02). To use your own groups, change
+`router_data/groups.py` and `sources.py`, or only write `train.jsonl` and `held.jsonl` (`{"label", "prompt"}`, optional `"answer"`) in
+a folder and train with `--router-data FOLDER`. Parts of this example's data (the old design pool, bug reports, everyday
+prompts) are research data that is not in the repo; `fetch` gets the public part.
 
 The router sends every token to one of four classes. It is trained first, then the experts.
 
@@ -12,7 +17,7 @@ The router sends every token to one of four classes. It is trained first, then t
 Database questions: choosing, modelling, querying or scaling data is `performance`; access, auditing, backup or
 administering the server is `security`. The definition Haiku gets is `router_data/groups.py`, the only copy.
 
-## Run it, start to end (PowerShell, repo root, `ai-training-rocm-windows` venv)
+## Run it, start to end (PowerShell, repo root)
 
 ```powershell
 python -m router_data.fetch                  # 0. download the public sources (about 700 MB, skipped if there)

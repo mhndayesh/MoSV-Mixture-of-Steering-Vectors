@@ -19,15 +19,14 @@ def test_the_default_model_is_still_gemma_with_the_shipped_locations():
 
     assert TARGET is TARGETS["gemma"] and TARGET.four_bit and TARGET.layers == (12, 24, 36) and TARGET.stop == "<turn|>"
     assert files.DATA == ROOT / "data_review" / "v6_0_1" and files.RUNS == ROOT / "checkpoints" / "v6_0_1"
-    assert files.GGUF_DIR == Path("C:/llm/models/gemma4-12b/v6_0_1") and files.TAG == "v6_0_1"
-    assert TARGET.slots == (13, 16)
+    assert files.GGUF_DIR == TARGET.gguf_dir and files.TAG == "v6_0_1"
 
 
 def test_mosv_model_selects_qwen_before_any_stage_is_imported():
-    code = "from v6_0_1 import answers, files, model, train; "            "print(model.TARGET.name, files.TAG, files.DATA.name, answers.SLOTS, train.STOP)"
+    code = "from v6_0_1 import answers, files, model, train; "            "print(model.TARGET.name, files.TAG, files.DATA.name, train.STOP)"
     env = {**os.environ, "MOSV_MODEL": "qwen4b"}
     out = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, cwd=ROOT, env=env)
-    assert out.stdout.split() == ["qwen4b", "qwen4b", "qwen4b", "(24,", "32)", "<|im_end|>"], out.stderr[-600:]
+    assert out.stdout.split() == ["qwen4b", "qwen4b", "qwen4b", "<|im_end|>"], out.stderr[-600:]
 
 
 def test_an_unknown_model_name_is_refused():

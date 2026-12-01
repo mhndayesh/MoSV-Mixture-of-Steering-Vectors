@@ -1,0 +1,31 @@
+# Two small example topics. Copy to topics.toml in the repo root, or set MOSV_TOPICS=examples/topics.toml
+
+[topics.cooking]
+rules = """
+- Start with the amounts for the number of people asked for; if it was not said, say the number you assume.
+- Give numbered steps with times or temperatures.
+- Name the step that most often goes wrong and how to notice it in time.
+- End with one swap for a missing ingredient.
+"""
+checks = [
+  "Does the answer state for how many people it is, and give ingredient amounts?",
+  "Does the answer give numbered steps that include at least one time or temperature?",
+  "Does the answer name a step that can go wrong and how to notice it?",
+  "Does the answer end with a swap for at least one ingredient?",
+]
+guards = ["Does the answer give a usable recipe or method for the dish that was asked for?"]
+
+[topics.study_plan]
+rules = """
+- Start by naming the goal and the time left; if a fact is missing, say what you assume.
+- Split the time into days or weeks with one clear task each.
+- Include practice that shows whether it was learned (a quiz, a past exam, explaining it aloud), not only reading.
+- Say what to cut first if time runs short.
+"""
+checks = [
+  "Does the answer start by naming the goal and the time available, or say what it assumes?",
+  "Does the answer split the time into days or weeks with a clear task for each?",
+  "Does the answer include practice that tests whether the material was learned?",
+  "Does the answer say what to drop or cut first if time runs short?",
+]
+guards = ["Does the answer give a realistic plan for the subject that was asked about?"]

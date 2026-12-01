@@ -1,0 +1,32 @@
+# Copy to mosv.toml (not in git) and edit. Use forward slashes on Windows. Relative paths start at the repo root.
+
+[tools]
+llama_server = "llama.cpp/build/bin/llama-server"   # add .exe on Windows; needs a llama.cpp with hy_v3 / gemma4 MoE support
+# gguf_py = "llama.cpp/gguf-py"                     # optional: instead of "pip install gguf"
+# api_key_file = "secrets/claude.txt"               # optional: instead of the ANTHROPIC_API_KEY variable (Haiku checks only)
+
+[writer]                                            # where llama-server writes answers: one server per card
+cards = ["Vulkan0"]                                 # llama.cpp device names (llama-server --list-devices): Vulkan0, CUDA0, ROCm0, Metal
+ports = [8101]
+slots = [8]                                         # parallel answers per card; each needs about 3,072 tokens of context
+
+# The models. MOSV_MODEL picks one. "gemma" and "qwen4b" are built in: give their files here.
+[models.qwen4b]
+hf = "models/qwen3-4b/hf"                                       # hf download Qwen/Qwen3-4B-Instruct-2507 --local-dir models/qwen3-4b/hf
+base_gguf = "models/qwen3-4b/Qwen3-4B-Instruct-2507-Q8_0.gguf"  # any Qwen3-4B-Instruct-2507 GGUF (architecture qwen3)
+gguf_dir = "models/qwen3-4b/mosv"                               # built models go here
+
+[models.gemma]
+hf = "models/gemma4-12b/hf"
+base_gguf = "models/gemma4-12b/gemma-4-12b-it-Q4_K_M.gguf"
+gguf_dir = "models/gemma4-12b/mosv"
+
+# Another size of a supported family (qwen3 or gemma4). Not tested: start with three layers at 1/4, 1/2 and 3/4 of the depth.
+# [models.my_qwen]
+# family = "qwen3"
+# hf = "models/my_qwen/hf"
+# base_gguf = "models/my_qwen/model.gguf"
+# gguf_dir = "models/my_qwen/mosv"
+# layers = [7, 14, 21]
+# stop = "<|im_end|>"
+# four_bit = false

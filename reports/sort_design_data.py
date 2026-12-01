@@ -12,12 +12,15 @@ import asyncio
 import html
 import json
 import re
+import sys
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from v6_0_1.checks import load_api_key  # noqa: E402
 
 RAW = Path(__file__).resolve().parents[1] / "data_review" / "system_design_raw"
 OUT = RAW / "sorted.jsonl"
 MODEL = "claude-haiku-5-5"
-KEY_FILE = Path("C:/projects/api/claude.txt")
 CONCURRENCY = 24
 SYS_TAGS = re.compile(r"architect|microservice|scalab|distributed|event-sourcing|cqrs|message-queue|messaging|caching|"
                       r"load-balanc|high-availab|replication|sharding|cloud|event-driven|kafka|queue|system-design|fault-toler")
@@ -78,7 +81,7 @@ async def main() -> None:
     done = {json.loads(l)["id"] for l in OUT.open(encoding="utf-8") if '"error"' not in l} if OUT.exists() else set()
     todo = [it for it in items() if it["id"] not in done]
     print(f"{len(done)} already sorted, {len(todo)} to go", flush=True)
-    key = re.search(r"sk-ant-[A-Za-z0-9_\-]+", KEY_FILE.read_text(encoding="utf-8-sig", errors="ignore")).group(0)
+    key = load_api_key()
     client, gate = AsyncAnthropic(api_key=key, max_retries=6, timeout=300), asyncio.Semaphore(CONCURRENCY)
     with OUT.open("a", encoding="utf-8") as f:
         for n, fut in enumerate(asyncio.as_completed([sort_one(client, gate, it) for it in todo]), 1):

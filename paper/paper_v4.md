@@ -1,5 +1,8 @@
 # Mixture of Steering Vectors (MoSV): token-by-token task steering inside Qwen3-4B
 
+> **History.** This page describes an earlier stage of the project. Files it names that are not on `main` are at the git tag
+> `pre-cleanup-2026-12-01` or commit `8de5985`. To make a model today: [QUICKSTART.md](../docs/QUICKSTART.md).
+
 *v4 of the steering project: a router inside the model picks one task vector, or none, for every token, in one GGUF
 that stock llama.cpp and LM Studio run*
 

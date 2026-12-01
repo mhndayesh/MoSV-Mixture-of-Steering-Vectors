@@ -17,11 +17,11 @@ import re
 from pathlib import Path
 
 from v6_0_1.behaviors import BEHAVIORS, questions
+from v6_0_1.config import CONFIG, ROOT
 from v6_0_1.files import append_row, read_rows
 
 MODEL = "claude-haiku-5-5"
 KEY_FILE_ENV = "STEERING_JUDGE_KEY_FILE"
-KEY_FILES = ("/mnt/c/projects/api/claude.txt", "C:/projects/api/claude.txt")
 KEY_PATTERN = re.compile(r"sk-ant-[A-Za-z0-9_\-]{20,}")
 
 SYSTEM = """You check one answer against a list of yes/no questions. You receive a user's request and ONE answer to it.
@@ -41,11 +41,14 @@ RETRIES = 4       # the SDK itself retries rate limits, server errors and networ
 
 
 def load_api_key() -> str:
-    """The Haiku key, read from its file (never stored in the repo)."""
-    file = next((Path(p) for p in (os.environ.get(KEY_FILE_ENV), *KEY_FILES) if p and Path(p).is_file()), None)
+    """The Claude API key: ANTHROPIC_API_KEY, or the file named in mosv.toml (never stored in the repo)."""
+    if os.environ.get("ANTHROPIC_API_KEY"):
+        return os.environ["ANTHROPIC_API_KEY"]
+    names = (os.environ.get(KEY_FILE_ENV), CONFIG.get("tools", {}).get("api_key_file"))
+    file = next((ROOT / p for p in names if p and (ROOT / p).is_file()), None)
     match = KEY_PATTERN.search(file.read_text(encoding="utf-8-sig", errors="ignore")) if file else None
     if match is None:
-        raise SystemExit("no Claude API key file found, or it holds no valid key")
+        raise SystemExit("no Claude API key: set ANTHROPIC_API_KEY, or [tools] api_key_file in mosv.toml")
     return match.group(0)
 
 

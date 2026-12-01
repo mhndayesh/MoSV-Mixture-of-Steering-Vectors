@@ -19,12 +19,11 @@ from __future__ import annotations
 import argparse
 import json
 import os
-import sys
 from pathlib import Path
 
 from v6_0_1 import answers, checks
 from v6_0_1.behaviors import BEHAVIORS, fingerprint
-from v6_0_1.core import GGUF_PY, V6_TOPICS
+from v6_0_1.core import V6_TOPICS, use_gguf_py
 from v6_0_1.files import DATA, GGUF_DIR, RESULTS, RUNS, TAG, claim, prompts, read_rows
 from v6_0_1.model import TARGET
 
@@ -37,7 +36,7 @@ def build_gguf(checkpoint: Path, out: Path) -> list[str]:
     Runs on the CPU. Base tensors are copied unchanged, so the file works in stock llama.cpp and LM Studio.
     """
     os.environ.setdefault("HIP_VISIBLE_DEVICES", "-1")  # keep PyTorch off the cards: llama.cpp needs their memory
-    sys.path.insert(0, str(GGUF_PY))
+    use_gguf_py()
     import torch
 
     from v6_0_1 import model

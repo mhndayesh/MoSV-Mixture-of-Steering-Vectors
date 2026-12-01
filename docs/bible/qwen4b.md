@@ -1,5 +1,8 @@
 # Design bible: Qwen3-4B (MoSV, v6.0.1 method) - LOCKED 2026-11-30
 
+> **History.** This page describes an earlier stage of the project. Files it names that are not on `main` are at the git tag
+> `pre-cleanup-2026-12-01` or commit `8de5985`. To make a model today: [QUICKSTART.md](../QUICKSTART.md).
+
 This file locks every choice for Qwen3-4B. The method is v6.0.1's, unchanged: headroom gate, yes/no behavior
 checks, tell -> check -> keep, supervised training of small experts, pick on dev, test once. The general laws are in
 `docs/TRAINING_BIBLE.md` (Method A) and the method's history in `docs/V6_GEMMA.md` sections 4-8. Change anything

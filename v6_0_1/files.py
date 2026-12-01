@@ -58,6 +58,14 @@ def claim(folder: Path, stamp: str, fresh: bool) -> None:
     marker.write_text(stamp, encoding="utf-8")
 
 
+def locked_v6() -> list[dict]:
+    lock = json.loads((RESULTS / "locked_v6.json").read_text(encoding="utf-8"))
+    rows = read_rows(PROMPTS / "test.jsonl")
+    if [[r["id"], r["behavior"]] for r in rows] != lock["ids"]:
+        raise SystemExit("data_review/v6/test.jsonl does not match results/locked_v6.json")
+    return [{**r, "source": r["behavior"]} for r in rows]
+
+
 def prompts(topic: str, split: str, count: int) -> list[dict]:
     """The first `count` prompts of one topic and split ("train", "dev" or "test"), as {"id", "topic", "prompt"}.
 
@@ -69,7 +77,6 @@ def prompts(topic: str, split: str, count: int) -> list[dict]:
         return [{"id": r["id"], "topic": "none", "prompt": r["text"]} for r in rows[:count]]
     own_test = PROMPTS / topic / "test.jsonl"            # topics added after the lock (system_design) keep their own
     if split == "test" and not own_test.exists():        # the locked 300: locked_v6 refuses a file that differs from its lock
-        from reports.answer_v5 import locked_v6
         rows = [r for r in locked_v6() if r["behavior"] == topic]
     elif split == "test":
         rows = read_rows(own_test)

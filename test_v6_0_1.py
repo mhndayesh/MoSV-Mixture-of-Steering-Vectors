@@ -134,5 +134,15 @@ def test_everyday_texts_are_only_the_none_rows(tmp_path):
     assert [r["label"] for r in everyday_texts(tmp_path / "missing.jsonl", path, topics=["debugging"])] == ["none"]
 
 
-def test_the_key_file_paths_are_plain_text():
-    assert all(p.isprintable() for p in checks.KEY_FILES)  # a "\a" in a path once became a control character
+def test_the_key_comes_from_the_environment_or_the_configured_file(tmp_path, monkeypatch):
+    import pytest
+    for name in ("ANTHROPIC_API_KEY", checks.KEY_FILE_ENV):
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setattr(checks, "CONFIG", {})
+    with pytest.raises(SystemExit, match="ANTHROPIC_API_KEY"):
+        checks.load_api_key()
+    (tmp_path / "key.txt").write_text("my key: sk-ant-" + "x" * 30, encoding="utf-8")
+    monkeypatch.setattr(checks, "CONFIG", {"tools": {"api_key_file": str(tmp_path / "key.txt")}})
+    assert checks.load_api_key() == "sk-ant-" + "x" * 30
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "from-env")
+    assert checks.load_api_key() == "from-env"

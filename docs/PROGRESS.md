@@ -1,5 +1,8 @@
 # Progress log
 
+> **History.** This page describes an earlier stage of the project. Files it names that are not on `main` are at the git tag
+> `pre-cleanup-2026-12-01` or commit `8de5985`. To make a model today: [QUICKSTART.md](QUICKSTART.md).
+
 Goal: replace LoRA with tiny steering vectors inside a frozen model, trained by RL, with one router choosing at
 most one vector per request. Research only. Failed ideas, old runs and their verdicts are in
 [`../archive/FAILED_IDEAS.md`](../archive/FAILED_IDEAS.md). The reusable recipe, data structure, data rules and training

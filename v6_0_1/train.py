@@ -4,7 +4,7 @@ This is the project's default training method (owner, 2026-12-01). One command, 
 answer writing, no judge, no llama.cpp: read the data, forward, loss, backward, step.
 
     python -m v6_0_1.train --run NAME                          # the model's own saved data (data_review/<model>/train.jsonl)
-    python -m v6_0_1.train --run NAME --data my_data.jsonl     # any data: one {"topic", "prompt", "answer"} per line
+    python -m v6_0_1.train --run NAME --data my_data.jsonl --none everyday.jsonl     # any data: one {"topic", "prompt", "answer"} per line
     python -m v6_0_1.train --run NAME --data my_data.jsonl --router-data data_review/router_data    # the full pipeline
     python -m v6_0_1.train --run NAME --router-only --router-data data_review/router_data           # the router alone
 
@@ -60,6 +60,8 @@ def parse_args(argv=None):
     p.add_argument("--w2-lr", type=float, default=3e-3)
     p.add_argument("--eval-every", type=int, default=25, help="steps between held-out checks (a checkpoint is saved at each)")
     p.add_argument("--chunk-tokens", type=int, default=4096, help="rows x longest row per forward pass (v6 value: 12.5 GB peak)")
+    p.add_argument("--none", type=Path, default=None,
+                   help="jsonl of everyday prompts ({\"prompt\"} or {\"prompt\", \"answer\"}): what the router must leave alone. Not needed with --router-data")
     p.add_argument("--router-data", type=Path, default=None,
                    help="folder with train.jsonl and held.jsonl from router_data.build: more labeled texts for step 1")
     p.add_argument("--router-only", action="store_true", help="stop after step 1 (needs --router-data; --data is not needed)")
@@ -223,7 +225,7 @@ def main(argv=None):
         log.write("log.jsonl", event="router", fitted=False, **router.load_into(torch, args.reuse_router, steer, TARGET.name))
     else:  # step 1: the router, on this data
         label = lambda rows: [{**r, "label": r["topic"]} for r in rows]  # noqa: E731
-        everyday = [] if args.router_data else router.everyday_texts(RUNS / "router_texts.jsonl", DATA / "router.jsonl", topics=topics)
+        everyday = [] if args.router_data else router.everyday_texts(*([args.none] if args.none else [RUNS / "router_texts.jsonl", DATA / "router.jsonl"]), topics=topics)
         everyday, everyday_held = split(everyday)
         # a prompt held out on one side (experts, router data) must not be fitted from the other
         seen = lambda rows: {" ".join(r["prompt"].split())[:300] for r in rows}  # noqa: E731

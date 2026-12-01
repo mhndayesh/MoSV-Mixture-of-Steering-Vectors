@@ -23,8 +23,9 @@ import json
 import zlib
 
 from v6_0_1.branches import BRANCHES, GROUPS
+from v6_0_1.topics import own_topics
 
-HEADER ="Follow these rules when you write your answer. Do not mention the rules."  # first line of every guide
+HEADER = "Follow these rules when you write your answer. Do not mention the rules."  # first line of every guide
 
 BEHAVIORS = {
     # Bug reports arrive without the code. The base model invents class names and states guesses as facts
@@ -153,6 +154,8 @@ def fingerprint() -> str:
 BRANCH_TOPICS = {name: {**entry, "guide": f"{BEHAVIORS['system_design']['guide']}\n{entry['rules']}",
                                 "guards": BEHAVIORS["system_design"]["guards"]}
                  for name, entry in [*((f"sd_{n}", e) for n, e in BRANCHES.items()), *GROUPS.items()]}
+
+BRANCH_TOPICS |= own_topics({*BEHAVIORS, *BRANCH_TOPICS})  # your topics.toml
 
 
 def _entry(topic: str) -> dict:

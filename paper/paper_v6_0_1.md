@@ -1,5 +1,8 @@
 # MoSV v6.0.1: teaching a strong model behaviors it already has, without telling it
 
+> **History.** This page describes an earlier stage of the project. Files it names that are not on `main` are at the git tag
+> `pre-cleanup-2026-12-01` or commit `8de5985`. To make a model today: [QUICKSTART.md](../docs/QUICKSTART.md).
+
 *Gemma 4 12B with three trained steering experts (debugging, teaching, story), one GGUF for stock llama.cpp and
 LM Studio. And why the RL method that worked on small models failed here.*
 
