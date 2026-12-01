@@ -80,6 +80,12 @@ def pick(name: str | None) -> Target:
 TARGET = pick(os.environ.get(ENV))
 
 
+def need(*places: Path) -> None:
+    """Stop with a clear message when a file or folder of the model is missing."""
+    if missing := [str(p) for p in places if not p.exists()]:
+        raise SystemExit(f"model {TARGET.name!r}: not found: {', '.join(missing)}. Set [models.{TARGET.name}] in mosv.toml (docs/QUICKSTART.md)")
+
+
 def make_steer(classes: list[str], width: int, device: str, ff: int | None = None, seed: int = 0):
     """The experts for this model, laid out exactly as its GGUF runs them (training = shipping)."""
     size = {} if ff is None else {"ff": ff}

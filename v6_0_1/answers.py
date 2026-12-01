@@ -25,7 +25,7 @@ from v6_0_1.behaviors import guide, has_rules
 from v6_0_1.core import recommended_sampling  # reads the model's own generation_config.json (critical rule)
 from v6_0_1.files import append_row, read_rows
 from v6_0_1.llama import CARDS, answer, start
-from v6_0_1.model import TARGET
+from v6_0_1.model import TARGET, need
 
 SLOTS = TARGET.slots  # parallel answers on Vulkan0 (it also drives the display) and on Vulkan1; Gemma: 13 and 16
 SLOT_CTX = 3072    # tokens one answer may use in total: prompt + rules + answer
@@ -51,6 +51,7 @@ def record(rows: list[dict], plan: dict[str, int], model: Path, out: Path, seed:
             for copy in range(copies) if (row["id"], variant, copy) not in done]
     if not todo:
         return 0
+    need(TARGET.hf / "generation_config.json", model)
     sampling = json.dumps(recommended_sampling(TARGET.hf))  # answer() takes the sampler settings as a JSON string
     use = [(c, port, n) for (c, port), n in zip(CARDS, SLOTS) if card in (None, c)]
     ports = [port for _, port, n in use for _ in range(n)]  # one entry per slot: jobs spread by slot count

@@ -39,7 +39,7 @@ from pathlib import Path
 from v6_0_1.behaviors import guide, has_rules
 from v6_0_1.core import Log, build_policy_batch, logits, policy_backward, text_core, token_chunks
 from v6_0_1.files import DATA, RUNS, read_rows
-from v6_0_1.model import TARGET, make_steer, strength
+from v6_0_1.model import TARGET, make_steer, need, strength
 
 STOP = TARGET.stop   # the model's end-of-turn token: the last target of every answer, so the model learns where to stop
 MIN_ROWS = 20        # a topic with fewer kept answers than this is not trained (its tokens go to "none")
@@ -78,6 +78,8 @@ def parse_args(argv=None):
 def load_rows(path: Path) -> list[dict]:
     """Training rows from a jsonl file, checked: each needs a topic, a prompt and an answer. A missing id is made
     from the prompt, so the held-out choice stays the same from run to run. Repeats of a prompt and answer are dropped."""
+    if not path.exists():
+        raise SystemExit(f"no data file at {path}")
     rows, seen = [], set()
     for n, row in enumerate(read_rows(path), start=1):
         empty = [k for k in ("topic", "prompt", "answer") if not isinstance(row.get(k), str) or not row[k].strip()]
@@ -213,6 +215,7 @@ def main(argv=None):
     log.write("log.jsonl", event="start", args=settings, data=str(source), classes=classes, kept=counts,
               train=len(train_rows), held_out=len(held_rows), layers=TARGET.layers, model=TARGET.name)
 
+    need(TARGET.hf)
     tok, model, softcap, width = load_learner(torch, args.cards, args.first_share)
     steer = make_steer(classes, width, "cuda:0", seed=args.seed)
     if args.cards == 2:

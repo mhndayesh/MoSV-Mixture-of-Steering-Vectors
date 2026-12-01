@@ -25,7 +25,7 @@ from v6_0_1 import answers, checks
 from v6_0_1.behaviors import BEHAVIORS, fingerprint
 from v6_0_1.core import V6_TOPICS, use_gguf_py
 from v6_0_1.files import DATA, GGUF_DIR, RESULTS, RUNS, TAG, claim, prompts, read_rows
-from v6_0_1.model import TARGET
+from v6_0_1.model import TARGET, need
 
 EVAL = DATA / "eval"  # answers and verdicts of every evaluation
 
@@ -37,6 +37,7 @@ def build_gguf(checkpoint: Path, out: Path) -> list[str]:
     """
     os.environ.setdefault("HIP_VISIBLE_DEVICES", "-1")  # keep PyTorch off the cards: llama.cpp needs their memory
     use_gguf_py()
+    need(checkpoint, TARGET.base_gguf)
     import torch
 
     from v6_0_1 import model

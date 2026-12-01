@@ -71,6 +71,8 @@ def test_writer_never_gives_a_card_more_answers_than_its_slots(tmp_path, monkeyp
     class Proc:
         terminate = wait = lambda self: None
 
+    monkeypatch.setattr(answers, "CARDS", (("card A", 8101), ("card B", 8102)))
+    monkeypatch.setattr(answers, "need", lambda *a: None)
     monkeypatch.setattr(answers, "answer", fake_answer)
     monkeypatch.setattr(answers, "start", lambda *a, **k: Proc())
     monkeypatch.setattr(answers, "recommended_sampling", lambda *a: {})
