@@ -22,6 +22,8 @@ from __future__ import annotations
 import json
 import zlib
 
+from v6_0_1.branches import BRANCHES
+
 HEADER ="Follow these rules when you write your answer. Do not mention the rules."  # first line of every guide
 
 BEHAVIORS = {
@@ -146,14 +148,25 @@ def fingerprint() -> str:
     return f"{zlib.crc32(json.dumps(BEHAVIORS, sort_keys=True).encode()):08x}"
 
 
+# System-design branches as full topics ("sd_databases", ...): the general rules, then the branch's own (branches.py).
+# Not part of BEHAVIORS, so the fingerprint and the released topics stay as they are.
+BRANCH_TOPICS = {f"sd_{name}": {**entry, "guide": f"{BEHAVIORS['system_design']['guide']}\n{entry['rules']}",
+                                "guards": BEHAVIORS["system_design"]["guards"]}
+                 for name, entry in BRANCHES.items()}
+
+
+def _entry(topic: str) -> dict:
+    return BRANCH_TOPICS[topic] if topic in BRANCH_TOPICS else BEHAVIORS[topic]
+
+
 def guide(topic: str) -> str:
     """The system message that tells the model this topic's rules (used only to write "told" answers)."""
-    return f"{HEADER}\n{BEHAVIORS[topic]['guide']}"
+    return f"{HEADER}\n{_entry(topic)['guide']}"
 
 
 def questions(topic: str) -> dict[str, str]:
     """The topic's yes/no questions keyed b1..bN (behavior checks) then g1..gM (guards), in file order."""
-    entry = BEHAVIORS[topic]
+    entry = _entry(topic)
     asked = {f"b{i}": text for i, text in enumerate(entry["checks"], start=1)}
     asked.update({f"g{i}": text for i, text in enumerate(entry["guards"], start=1)})
     return asked
