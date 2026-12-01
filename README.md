@@ -27,33 +27,62 @@ The result is one GGUF file that stock llama.cpp and LM Studio run.
 
 ## How it works
 
-```
-                        +--> expert "debugging"   --+
- token -> layer -> router --> expert "performance" --+--> added to the layer's output -> next layer
-                        +--> expert "security"    --+
-                        +--> "none" (adds nothing) -+
+The same structure works for any set of topics. This is the **general** picture, with topics A, B and C:
+
+```mermaid
+flowchart LR
+  T["token inside<br/>an expert layer"] --> M["the layer's own MLP<br/>(frozen)"]
+  T --> R{"router:<br/>picks one"}
+  R -->|topic A| A["expert A"]
+  R -->|topic B| B["expert B"]
+  R -->|topic C| C["expert C"]
+  R -->|anything else| N["none: adds zero"]
+  M --> S(("+"))
+  A --> S
+  B --> S
+  C --> S
+  N --> S
+  S --> O["next layer"]
 ```
 
 | Part | What it is | What it does |
 |---|---|---|
-| **Base model** | Qwen3-4B or Gemma 4 12B | stays frozen: not one of its weights changes |
-| **Expert** | a small gated network at each of three layers (Qwen: 9, 18, 27; Gemma: 12, 24, 36). In Qwen: 3 matrices of 128 x 2,560 per layer, 2.9 million numbers per topic, about 6 MB | computes a **steering vector** from the current token and adds it to the layer's output. It teaches *how to answer*, not new facts |
-| **Router** | one linear layer per expert layer | picks exactly one expert per token; "none" adds zero, so everything else is answered by the plain model |
+| **Base model** | any model the code supports (today Qwen3-4B and Gemma 4 12B) | stays frozen: none of its weights are trained |
+| **Expert**, one per topic | a small gated network at each of three layers (Qwen: 9, 18, 27; Gemma: 12, 24, 36). In Qwen: 3 matrices of 128 x 2,560 per layer, 2.9 million numbers per topic, about 6 MB | computes a **steering vector** from the current token and adds it to the output of that layer's MLP (Gemma rescales both before adding). It teaches *how to answer*, not new facts |
+| **Router** | one linear layer at each of the three layers | at each layer, picks exactly one expert for each token. "none" adds zero, so tokens sent there pass through as in the plain model |
 
 **Where the name comes from.** The first versions (v1-v3) added one fixed vector per topic. The experts replace that fixed
 vector with one computed for each token; "mixture" is the router choosing among them.
 
+### Example: MoSV-Qwen3-4B-Coder
+
+Here topic A is **debugging**, B is **performance** and C is **security**. Someone writes:
+
+> *"After updating to 2.3, the app closes when I open a large file. Log: OutOfMemoryError."*
+
+1. **Router:** most tokens of this text look like a bug report, so it picks the `debugging` expert. For "write me a birthday
+   message" it picks `none`.
+2. **Expert:** for every token it adds a vector that pushes the answer toward the debugging habits.
+3. **Answer:** instead of one confident guess, the model is pushed to name the clue (large file, `OutOfMemoryError`, since 2.3),
+   tie each possible cause to it, and say how to confirm it, such as "open the same file in 2.2 and compare memory".
+
+*This shows the idea; it is not a real output. Measured results are under [Models](#models). The habits are learned partly,
+not always: the base model showed them in 9 % of the debugging checks, this model in 59 %.*
+
 ## How the models are trained
 
-| Step | What happens | Example: MoSV-Qwen3-4B-Coder |
+| Step | In general | Example: MoSV-Qwen3-4B-Coder |
 |---|---|---|
 | 1. Write the habits | each topic gets a short list of rules, such as "say how to confirm each cause" | 3 topics |
-| 2. Make the answers | the **same base model** answers real questions while it is told the rules | 350 answers |
-| 3. Train the router | it learns from labeled texts which topic a token belongs to | 36,458 texts, 19 min |
-| 4. Train the experts | **supervised**: the model sees the question **without** the rules and learns to give the answer it gave **with** them. All experts in one run | 60 steps, 11 min, one 16 GB card |
-| 5. Test | plain questions nobody trained on, base and MoSV side by side, yes/no checks | 120 questions |
+| 2. Train the router | a linear layer learns from labeled texts which topic their tokens belong to | 36,458 texts in 4 classes (3 topics + none), 19 min |
+| 3. Make the answers | the **same base model** answers real questions while it is told the rules; unusable answers are dropped | 350 answers: 174 debugging (from v6.0.1, each one checked), 81 performance and 95 security (kept if they finished; quality not checked) |
+| 4. Train the experts | **supervised**: the model sees the question **without** the rules and learns to give the answer it gave **with** them. All experts in one run | 316 answers train, 34 measure the loss; 60 steps, 11 min, 10.2 GB on one 16 GB card; step 50 was released |
+| 5. Test | plain questions not used in training, base and MoSV side by side, yes/no checks by Claude Haiku | 120 questions, 40 per topic |
 
-In short: the model is told how to behave, its good answers are kept, and the experts learn to behave that way without
+The order of 2 and 3 can change: the v6.0.1 models made their answers first, and one command can also train the router on
+the answers and then the experts.
+
+In short: the model is told how to behave, its usable answers are kept, and the experts learn to behave that way without
 being told. There is **no reinforcement learning** in the current models: it was used in v3-v6.0, gave no gain on strong
 models, and its reward was mostly judge noise.
 
