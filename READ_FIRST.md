@@ -32,6 +32,8 @@ python -m v6_0_1.train --run NAME --data my_data.jsonl --cards 2   # only for a 
 - **Step 1 of every run is the router** (owner, 2026-12-02): fitted on the run's own data, whole answers, checked on
   held-out prompts; then the experts train. `--reuse-router` takes the saved router instead (repeats a released run).
   Measured on unseen prompts (small test): none 99 %, debugging 94-99 %, but the six branches only 21-75 % of tokens.
+- **Newest release: MoSV-Qwen3-4B-Coder (2026-12-02)**, run `checkpoints/qwen4b/experts3` step 50, router `router_v1`, GGUF
+  `experts3.gguf` (sha256 801034c6...). No locked test; performance is the weak expert.
 - **Router data pipeline (locked 2026-12-02):** `docs/ROUTER_PIPELINE.md`; classes none, debugging, performance, security.
 - `--cards 2` (`v6_0_1/two_cards.py`): whole layers on each card, hand-offs through the CPU, native Windows only, never
   tensor parallel. Test: 3 steps, losses 1.1082 / 1.1088 / 0.9521, the same as one card; 6.9 + 4.0 GB. It is for fit, not speed.

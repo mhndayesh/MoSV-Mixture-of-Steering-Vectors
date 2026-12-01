@@ -1,6 +1,21 @@
 # MoSV: Mixture of Steering Vectors
 
-**Models:** [Hugging Face collection](https://huggingface.co/collections/mhndayesh/mosv-mixture-of-steering-vectors-models-6b0741f6d2a1ae60f85f3dbb) · **Code:** [github.com/mhndayesh/mosv](https://github.com/mhndayesh/mosv)
+**Models:** [Hugging Face collection](https://huggingface.co/collections/mhndayesh/mosv-mixture-of-steering-vectors-models-6b0741f6d2a1ae60f85f3dbb) · **Code:** [GitHub](https://github.com/mhndayesh/MoSV-Mixture-of-Steering-Vectors)
+
+<p align="center">
+  <a href="https://huggingface.co/collections/mhndayesh/mosv-mixture-of-steering-vectors-models-6b0741f6d2a1ae60f85f3dbb"><img src="https://cdn-thumbnails.huggingface.co/social-thumbnails/collections/mhndayesh/mosv-mixture-of-steering-vectors-models-6b0741f6d2a1ae60f85f3dbb.png" width="640" alt="MoSV collection on Hugging Face"></a>
+</p>
+
+<table>
+  <tr>
+    <td><a href="https://huggingface.co/mhndayesh/MoSV-Qwen3-4B-Coder"><img src="https://cdn-thumbnails.huggingface.co/social-thumbnails/models/mhndayesh/MoSV-Qwen3-4B-Coder.png" width="400" alt="mhndayesh/MoSV-Qwen3-4B-Coder on Hugging Face"></a></td>
+    <td><a href="https://huggingface.co/mhndayesh/MoSV-Gemma-4-12B-v6.0.1"><img src="https://cdn-thumbnails.huggingface.co/social-thumbnails/models/mhndayesh/MoSV-Gemma-4-12B-v6.0.1.png" width="400" alt="mhndayesh/MoSV-Gemma-4-12B-v6.0.1 on Hugging Face"></a></td>
+  </tr>
+  <tr>
+    <td><a href="https://huggingface.co/mhndayesh/MoSV-Qwen3-4B-v6.0.1"><img src="https://cdn-thumbnails.huggingface.co/social-thumbnails/models/mhndayesh/MoSV-Qwen3-4B-v6.0.1.png" width="400" alt="mhndayesh/MoSV-Qwen3-4B-v6.0.1 on Hugging Face"></a></td>
+    <td><a href="https://huggingface.co/mhndayesh/mosv"><img src="https://cdn-thumbnails.huggingface.co/social-thumbnails/models/mhndayesh/mosv.png" width="400" alt="mhndayesh/mosv on Hugging Face"></a></td>
+  </tr>
+</table>
 
 A frozen language model gets small **steering experts**, one per topic, and a router that picks one per token, or
 "none". The model's own weights never change: the experts are a few MB against several GB for the model, and the
@@ -14,6 +29,7 @@ result ships as one GGUF that stock llama.cpp and LM Studio run.
 
 | Model | Base | Experts (trained topics) | Locked test, behavior base → MoSV (MoSV better on) | Download |
 |---|---|---|---|---|
+| **MoSV-Qwen3-4B-Coder** (2026-12-02) | Qwen3-4B-Instruct-2507, Q8_0 | debugging, performance, security | no locked test; 40 unseen prompts each: debugging 0.09 → **0.59** (39 better, 0 worse), performance 0.21 → **0.47** (26 / 2), security 0.34 → **0.78** (29 / 2) | [MoSV-Qwen3-4B-Coder](https://huggingface.co/mhndayesh/MoSV-Qwen3-4B-Coder) |
 | **MoSV-Qwen3-4B v6.0.1** (2026-11-30) | Qwen3-4B-Instruct-2507, Q8_0 | debugging, system design | debugging 0.11 → **0.63** (98%), system design 0.41 → **0.68** (79%) | [MoSV-Qwen3-4B-v6.0.1](https://huggingface.co/mhndayesh/MoSV-Qwen3-4B-v6.0.1) |
 | **MoSV-Gemma-4-12B v6.0.1** (2026-11-27) | Gemma 4 12B, Q4_K_M | teaching, debugging, story | teaching 0.58 → **0.97** (98%), debugging 0.17 → **0.44** (81%), story 0.73 → **0.81** (62%) | [MoSV-Gemma-4-12B-v6.0.1](https://huggingface.co/mhndayesh/MoSV-Gemma-4-12B-v6.0.1) |
 | Earlier: v3, v4 (Qwen3-4B), v5 (Bonsai-4B) | | 8 topics (v3/v4), engineering (v5) | see the model card | [mhndayesh/mosv](https://huggingface.co/mhndayesh/mosv) |
@@ -24,6 +40,9 @@ Each model also has a "none" slot (all zeros): prompts outside its topics are an
 
 | Model | Expert layers | Experts | What each expert teaches |
 |---|---|---|---|
+| **MoSV-Qwen3-4B-Coder** | 9, 18, 27 | **debugging** | same habits as below |
+| | | **performance** | what limits the system first, concrete parts, what must stay correct, what to measure and what it costs |
+| | | **security** | who could misuse it, what enforces each check, least access, rollback, what stays exposed |
 | **MoSV-Qwen3-4B v6.0.1** | 9, 18, 27 | **debugging** | start from what the bug report shows, likely cause first tied to a clue, how to confirm it, no invented names, fix only if the cause is confirmed |
 | | | **system design** | state the need and the facts, compare 2-3 options, tie trade-offs to the facts, pick the simplest that fits, name the risk |
 | **MoSV-Gemma-4-12B v6.0.1** | 12, 24, 36 | **teaching** | speak to the child directly at the right level, small steps, a worked example, check understanding |
@@ -34,6 +53,13 @@ Each model also has a "none" slot (all zeros): prompts outside its topics are an
 
 Each v6.0.1 model has a **design bible** that locks every choice:
 Qwen3-4B [docs/bible/qwen4b.md](docs/bible/qwen4b.md), Gemma 4 12B [docs/V6_GEMMA.md](docs/V6_GEMMA.md) sections 6-8.
+
+### MoSV-Qwen3-4B-Coder
+
+`MoSV-Qwen3-4B-Coder-Q8_0.gguf` (4.30 GB): Qwen3-4B Q8_0 with 4 experts (none, debugging, performance, security) at layers
+9, 18 and 27. Made with the router pipeline ([docs/ROUTER_PIPELINE.md](docs/ROUTER_PIPELINE.md)) and direct training on 350
+answers (11 min). Same command and sampling as below. Model card with results and limits:
+[release/MoSV-Qwen3-4B-Coder/README.md](release/MoSV-Qwen3-4B-Coder/README.md).
 
 ### MoSV-Qwen3-4B v6.0.1
 
