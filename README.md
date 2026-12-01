@@ -68,7 +68,23 @@ at the same token speed (llama-bench 60.0 vs 58.1 tok/s on one card). Model card
 [release/MoSV-Gemma-4-12B-v6.0.1/README.md](release/MoSV-Gemma-4-12B-v6.0.1/README.md), write-up
 [paper/paper_v6_0_1.md](paper/paper_v6_0_1.md), speed test [results/speed_v6_0_1/](results/speed_v6_0_1/README.md).
 
-## The method (v6.0.1)
+## Training: the default method
+
+Train the experts directly on a file of finished answers, like fine-tuning a LoRA. One copy of the model, one card, no
+answer writing and no judge while training:
+
+```powershell
+$env:MOSV_MODEL = "qwen4b"                                # omit for Gemma 4 12B
+python -m v6_0_1.train --run <name>                       # the model's saved data
+python -m v6_0_1.train --run <name> --data data.jsonl     # any data: {"topic", "prompt", "answer"} per line
+```
+
+On the released Qwen3-4B data (387 answers) this takes 13 minutes and reproduces the released experts exactly. Add
+`--cards 2` (native Windows) only for a model that does not fit one card. The experts learn what the answers contain,
+so filter the data first; downloaded answers have not been tested yet. Everything below is how the released models'
+data was made and how results are checked.
+
+## How the released models were made (v6.0.1)
 
 1. **Headroom gate:** write plain and "told" answers (the model given the topic's rules) on 60 dev prompts. Train a
    topic only if told beats plain by at least 15 points, the correctness guard drops at most 10, and the yes/no
@@ -89,6 +105,8 @@ training, and judge noise swamped the reward.
 | Path | Job |
 |---|---|
 | `v6_0_1/` | **The method:** `model.py` (base model per `MOSV_MODEL`), `behaviors.py` (rules and checks), `gate.py`, `build_data.py`, `checks.py`, `router.py`, `train.py`, `evaluate.py` |
+| `v6_0_1/two_cards.py` | Layer split over two cards for big models (`--cards 2`) |
+| `one_model/` | Experimental: one model object that writes and trains. Tested, not the default |
 | `v6/`, `v5/` | Expert layers (`steer.py`), llama.cpp writer (`v5/llama.py`), checks inside llama.cpp (`verify.py`) |
 | `moe/` | GGUF writing (`export.py`, `live_gguf.py`, `gemma_host.py`) |
 | `rl/api_judge.py` | Claude Haiku client used by the checks |
@@ -98,12 +116,12 @@ training, and judge noise swamped the reward.
 | `behaviors/prepare_v6.py` | Builds the v6 topic prompt sets |
 | `release/` | Hugging Face model cards |
 | `docs/bible/` | One design bible per base model |
-| `test_v6_0_1.py`, `test_model_switch.py`, `test_v5.py` | Tests (`python -m pytest`) |
+| `test_v6_0_1.py`, `test_two_cards.py`, `test_one_model.py`, `test_model_switch.py`, `test_v5.py` | Tests (`python -m pytest`) |
 
 Code of the earlier versions (v3 control vectors, v4 MoE distillation, the RL trainers) was removed from `main` on
 2026-12-01. It is kept at the git tag **`pre-cleanup-2026-12-01`**; the write-ups stay in `paper/` and `docs/`.
 
-## Run the pipeline (Windows, PowerShell, ROCm venv, both cards free)
+## Run the full data-making pipeline (Windows, PowerShell, ROCm venv, both cards free)
 
 ```powershell
 $env:MOSV_MODEL = "qwen4b"            # omit for Gemma 4 12B

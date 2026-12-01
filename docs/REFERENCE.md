@@ -7,6 +7,9 @@ methods worked. Numbers are measured on this box unless marked "estimate" or "no
 The rules in short form: [TRAINING_BIBLE.md](TRAINING_BIBLE.md). Version write-ups: [V4_MOE.md](V4_MOE.md) (Qwen3-4B), [V5_BONSAI.md](V5_BONSAI.md) (Bonsai-4B),
 [V6_GEMMA.md](V6_GEMMA.md) (Gemma 4 12B: what went wrong and v6.0.1). Status and decisions: [PROGRESS.md](PROGRESS.md).
 
+**Default training since 2026-12-01 (owner):** section 2's step 6 alone, on any file of finished answers (`--data`).
+Steps 4-5 are one way to make such a file; they are not part of every training run.
+
 ## 1. The idea in six lines
 
 - The base model is frozen. Small **experts** are added at three layers, one expert per topic.

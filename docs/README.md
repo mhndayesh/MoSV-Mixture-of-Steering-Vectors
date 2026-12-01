@@ -18,6 +18,9 @@ trainers is at git tag `pre-cleanup-2026-12-01`; the docs below still describe i
 | **v6.0.1 on Qwen3-4B** | Qwen3-4B | the v6.0.1 method, debugging + system_design, one reusable router | **RELEASED 2026-12-01** (HF `mhndayesh/MoSV-Qwen3-4B-v6.0.1`), test: debugging 0.11 -> 0.63, system_design 0.41 -> 0.68 | `bible/qwen4b.md` |
 | v7-v10 | Gemma 4 12B / Qwen3-4B | LoRA-like supervised (v7), fast RL (v8), story RL (v9), v6.0.1 on Qwen (v10), INT4 engine | **RETRACTED 2026-11-30** by the owner: **DELETED 2026-12-01**: code, commits, results and models removed for good | `../READ_FIRST.md` |
 
+**Default training method (owner, 2026-12-01):** `python -m v6_0_1.train --run NAME [--data FILE]`, like a LoRA. See
+`../READ_FIRST.md`. The other training methods in these docs were tested and are not the default.
+
 ## Other docs
 
 | Doc | What |

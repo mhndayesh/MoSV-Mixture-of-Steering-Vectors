@@ -8,6 +8,10 @@ below only with a new measurement, and write the measurement here.
 Owner's rules for this line: v6.0.1 is the recipe (v5 -> v6 -> v6.0.1); v7-v10 are deleted; no reinforcement
 learning; one bible per base model.
 
+> **Default training since 2026-12-01 (owner):** `python -m v6_0_1.train --run NAME [--data FILE]`, straight on finished
+> answers, no writing stage. Run `vectors_direct` on this bible's 387 answers: 13.2 min, held-out loss 0.4664, experts
+> identical to the released ones. The gate and build stages below describe how that data was made.
+
 ## 1. The model
 
 | Item | Locked value | Why |

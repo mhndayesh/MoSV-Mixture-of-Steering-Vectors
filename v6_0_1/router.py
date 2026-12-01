@@ -144,7 +144,7 @@ def fit(torch, model, tok, steer, rows: list[dict], per_class: int, seed: int) -
             opt.zero_grad()
             loss.backward()
             opt.step()
-        steer.gate[l].copy_(w.detach())  # this matrix is written into the GGUF as the layer's router
+        steer.gate[l].copy_(w.detach().cpu())  # through the CPU: the layer may be on another card (two_cards.py); this matrix is written into the GGUF as the layer's router
         xc, yc, ac = data["check"][0][l].cuda().float(), data["check"][1], data["check"][2]
         pred = (xc @ w.detach().T).argmax(-1).cpu()
         accuracy[l] = {"all": round(float((pred == yc).float().mean()), 4),                      # every sampled token

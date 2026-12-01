@@ -7,6 +7,9 @@ rule says what replaced it and the measurement that decided it.
 How to read it: **Laws** (section 1) are never broken. The rest is ordered as a project runs: architecture, model
 choice, settings, data, methods, evaluation, shipping, hardware. Section 12 lists what is still unproven.
 
+**Default method since 2026-12-01 (owner):** train directly on a file of finished answers (`python -m v6_0_1.train --run
+NAME [--data FILE]`). The other methods in this file were tested and are not the default. See `../READ_FIRST.md`.
+
 Companion files: [REFERENCE.md](REFERENCE.md) (data fields, file layout, commands), [V6_GEMMA.md](V6_GEMMA.md) (the
 full story of the v6 failure), [V5_BONSAI.md](V5_BONSAI.md), [V4_MOE.md](V4_MOE.md).
 

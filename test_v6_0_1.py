@@ -139,3 +139,25 @@ def test_writer_never_gives_a_card_more_answers_than_its_slots(tmp_path, monkeyp
     rows = [{"id": f"p{i}", "topic": "none", "prompt": "q"} for i in range(60)]
     assert answers.record(rows, {"plain": 1}, tmp_path / "m.gguf", tmp_path / "out.jsonl") == 0
     assert worst[answers.CARDS[0][1]] <= 2 and worst[answers.CARDS[1][1]] <= 3
+
+
+def test_training_takes_any_data_file_and_refuses_broken_rows(tmp_path):
+    import json
+
+    import pytest
+    from v6_0_1.train import load_rows
+    path = tmp_path / "d.jsonl"
+    row = {"topic": "cooking", "prompt": "How?", "answer": "So."}
+    path.write_text("\n".join(map(json.dumps, [row, row, {**row, "id": "x", "answer": "Other."}])), encoding="utf-8")
+    got = load_rows(path)
+    assert [r["answer"] for r in got] == ["So.", "Other."]             # the repeat is dropped
+    assert got[0]["id"] == load_rows(path)[0]["id"] and got[1]["id"] == "x"
+    for bad in ({**row, "answer": "  "}, {"topic": "cooking", "prompt": "How?"}):
+        path.write_text(json.dumps(bad), encoding="utf-8")
+        with pytest.raises(SystemExit, match="row 1.*answer"):
+            load_rows(path)
+
+
+def test_only_topics_with_rules_get_a_teacher_level():
+    from v6_0_1.train import has_rules
+    assert has_rules("debugging") and has_rules("sd_security") and not has_rules("cooking")
