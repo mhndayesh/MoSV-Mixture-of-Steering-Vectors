@@ -16,8 +16,11 @@ tags:
 # MoSV v4: Mixture of Steering Vectors (Qwen3-4B, earlier model)
 
 > This repo holds the **earlier** MoSV files: v4 (one GGUF) and v3 (vectors and router). **Newest:
+> [MoSV-Qwen3-4B](https://huggingface.co/mhndayesh/MoSV-Qwen3-4B)** and
+> **[MoSV-Gemma-4-12B](https://huggingface.co/mhndayesh/MoSV-Gemma-4-12B)** - seven experts each, trained supervised
+> (no RL). **Earlier:
 > [MoSV-Qwen3-4B-Coder](https://huggingface.co/mhndayesh/MoSV-Qwen3-4B-Coder)** - Qwen3-4B with debugging, performance and
-> security experts, trained supervised (no RL). **Also:
+> security experts. **Also:
 > [MoSV-Qwen3-4B-v6.0.1](https://huggingface.co/mhndayesh/MoSV-Qwen3-4B-v6.0.1)** - Qwen3-4B with debugging and
 > system-design experts, and **[MoSV-Gemma-4-12B v6.0.1](https://huggingface.co/mhndayesh/MoSV-Gemma-4-12B-v6.0.1)** -
 > Gemma 4 12B with debugging, teaching and story experts. On its locked test (43 prompts per trained topic) the Gemma
@@ -26,7 +29,7 @@ tags:
 > [paper_v6_0_1.md](https://github.com/mhndayesh/MoSV-Mixture-of-Steering-Vectors/blob/main/paper/archive/paper_v6_0_1.md).
 
 **GitHub:** [GitHub](https://github.com/mhndayesh/MoSV-Mixture-of-Steering-Vectors): code, training pipeline, tests and
-the papers (current draft `paper/mosv.md`, older papers in `paper/archive/`). A snapshot of an older state of that
+the papers (current paper `paper/mosv.md`, older papers in `paper/archive/`). A snapshot of an older state of that
 repo is in this Hugging Face repo's `code/` folder.
 
 Qwen3-4B-Instruct-2507 with task steering built in. Small steering vectors, trained by RL with Claude Haiku as the

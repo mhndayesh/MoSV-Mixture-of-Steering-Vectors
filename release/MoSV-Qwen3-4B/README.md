@@ -13,17 +13,17 @@ language:
   - en
 ---
 
-Draft: this model is trained and tested but not published yet.
-
-# MoSV on Qwen3-4B (7 topics)
+# MoSV-Qwen3-4B
 
 **Qwen3-4B-Instruct-2507 with seven small steering experts: debugging, explanation, performance, professional email,
-security, story and teaching.** One GGUF for llama.cpp. Research model, trained and tested 2026-12-02 with the current
-MoSV method.
+security, story and teaching.** One GGUF for llama.cpp. Research release, trained and tested 2026-12-02 with the
+current MoSV method.
 
 Part of **MoSV (Mixture of Steering Vectors)**: the base model stays frozen; small experts at three layers (9, 18,
 27) are picked per token by a router, or "none", in which case the model answers as plain Qwen.
-Code and full pipeline: [GitHub](https://github.com/mhndayesh/MoSV-Mixture-of-Steering-Vectors).
+Code and full pipeline: [GitHub](https://github.com/mhndayesh/MoSV-Mixture-of-Steering-Vectors) ·
+this model on Hugging Face: [mhndayesh/MoSV-Qwen3-4B](https://huggingface.co/mhndayesh/MoSV-Qwen3-4B) ·
+other models: [MoSV collection](https://huggingface.co/collections/mhndayesh/mosv-mixture-of-steering-vectors-models-6b0741f6d2a1ae60f85f3dbb).
 
 It teaches **how to answer**, not new facts.
 
@@ -31,7 +31,7 @@ It teaches **how to answer**, not new facts.
 fewer on 9, the same number on 59. Its answers pass the guard no less often overall (206 → 227 of 286), but part of
 that rise comes from the length cap, not from better answers (Limits, point 4). Several habits were not learned
 (the per-habit table). Every number here is from
-[results/mosv_qwen3_4b.json](../../results/mosv_qwen3_4b.json) unless another file is named.
+[results/mosv_qwen3_4b.json](https://github.com/mhndayesh/MoSV-Mixture-of-Steering-Vectors/blob/main/results/mosv_qwen3_4b.json) unless another file is named.
 
 ## What the experts do
 
@@ -120,10 +120,12 @@ No class is under 50 % at any layer. The weakest are the prompt tokens of `none`
 
 ## Use
 
-The file is not published. On the training machine it is named `all7d_steer_tuned.gguf`.
+The file is `MoSV-Qwen3-4B-Q8_0.gguf`, in this model's Hugging Face repo
+[mhndayesh/MoSV-Qwen3-4B](https://huggingface.co/mhndayesh/MoSV-Qwen3-4B). It was tested as `all7d_steer_tuned.gguf`:
+same file, same sha256.
 
 ```
-llama-server -m all7d_steer_tuned.gguf -ngl 99 -fa on --jinja --temp 0.7 --top-k 20 --top-p 0.8 --min-p 0 --typical 1.0 --repeat-penalty 1.0 --presence-penalty 0 --frequency-penalty 0 --top-nsigma -1 --xtc-probability 0 --dry-multiplier 0
+llama-server -m MoSV-Qwen3-4B-Q8_0.gguf -ngl 99 -fa on --jinja --temp 0.7 --top-k 20 --top-p 0.8 --min-p 0 --typical 1.0 --repeat-penalty 1.0 --presence-penalty 0 --frequency-penalty 0 --top-nsigma -1 --xtc-probability 0 --dry-multiplier 0
 ```
 
 That is Qwen's recommended sampling (temperature 0.7, top_k 20, top_p 0.8) with every other sampler written out as
@@ -135,8 +137,9 @@ have it and LM Studio should load it: not tested with this file.
 
 | | |
 |---|---|
-| File | `all7d_steer_tuned.gguf` (working name; not published) |
+| File | `MoSV-Qwen3-4B-Q8_0.gguf` |
 | Trained and tested | 2026-12-02 |
+| Released | 2026-12-02 |
 | Size | 4,327,836,448 bytes (4.33 GB: Qwen3-4B-Instruct-2507 Q8_0 plus the experts and routers) |
 | sha256 | `4b971c0a798750ef9d6449daee525c04b1bd694d04a1d40b17fbd7802ed34a64` |
 | Architecture | `hy_v3` with per-layer MoE at layers 9, 18, 27: 8 experts each (none and the seven topics), top-1 |
@@ -151,10 +154,10 @@ not used to choose its topics.
    performance 147, professional email 171, security 155, story 83, teaching 186). 833 were trained on and 100 held
    out to measure the loss.
 2. **Router.** One linear layer per expert layer, fitted on labeled texts in 8 classes: the router data (78,620 texts
-   to fit and 8,908 held out, [docs/ROUTER_PIPELINE.md](../../docs/ROUTER_PIPELINE.md)) plus a run's own training
+   to fit and 8,908 held out, [docs/ROUTER_PIPELINE.md](https://github.com/mhndayesh/MoSV-Mixture-of-Steering-Vectors/blob/main/docs/ROUTER_PIPELINE.md)) plus a run's own training
    answers. The router in this model was fitted in an earlier run of the same day (`all7c`) with that run's 630
    training answers and reused by the final run `all7d` (the reuse is in the run's log, which is not in git; the 630
-   and the fit are in [docs/LOCKED_FIXES.md](../../docs/LOCKED_FIXES.md) F-7 and F-9). Its accuracy is the table above.
+   and the fit are in [docs/LOCKED_FIXES.md](https://github.com/mhndayesh/MoSV-Mixture-of-Steering-Vectors/blob/main/docs/LOCKED_FIXES.md) F-7 and F-9). Its accuracy is the table above.
 3. **Experts.** Supervised training on the plain prompt: the model learns to give, without the rules, the answer it
    gave with them. Base frozen, all seven experts in one run on one card. 159 steps; the checkpoint with the
    best held-out loss, step 100, was taken. Held-out loss: plain Qwen 1.1638, Qwen told the rules 0.4411, this model

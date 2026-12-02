@@ -2,12 +2,15 @@
 
 **Small per-topic experts and a per-token router on a frozen language model, shipped as one GGUF file.**
 
-*Draft of 2026-12-02. The current method and the two models made with it: MoSV on Qwen3-4B (7 topics) and MoSV on
-Gemma 4 12B (7 topics), both trained and tested 2026-12-02, neither published. Every number is read from a file in
+*Written 2026-12-02. The current method and the two models made with it: MoSV-Qwen3-4B and MoSV-Gemma-4-12B, seven
+topics each, both trained, tested and published 2026-12-02 (Hugging Face:
+[mhndayesh/MoSV-Qwen3-4B](https://huggingface.co/mhndayesh/MoSV-Qwen3-4B),
+[mhndayesh/MoSV-Gemma-4-12B](https://huggingface.co/mhndayesh/MoSV-Gemma-4-12B)). Every number is read from a file in
 this repository, named in the text or under the table. The two models' numbers come only from
 [`results/mosv_qwen3_4b.json`](../results/mosv_qwen3_4b.json) and
-[`results/mosv_gemma4_12b.json`](../results/mosv_gemma4_12b.json); every chart is made from those two files by
-[`paper/make_figures.py`](make_figures.py). Earlier write-ups are in [`archive/`](archive/).*
+[`results/mosv_gemma4_12b.json`](../results/mosv_gemma4_12b.json); every chart (F1 to F6) is made from those two
+files by [`paper/make_figures.py`](make_figures.py), and the same script draws every diagram (D1 to D5) from what the
+code does. All eleven are listed under [Figures](#figures). Earlier write-ups are in [`archive/`](archive/).*
 
 ## Abstract
 
@@ -18,9 +21,9 @@ sends each token to one expert or to "none", which adds zero. The result is one 
 supervised: the base model writes answers while it is told a topic's rules, the usable ones
 are kept, and the experts learn to give them to the plain prompt. Two base models were trained this way on the same
 seven topics and tested against their own base on 286 held-out prompts, each answer judged once by Claude Haiku with
-yes/no questions. MoSV on Qwen3-4B showed more of the trained habits than its base on 218 prompts, fewer on 9, the
+yes/no questions. MoSV-Qwen3-4B showed more of the trained habits than its base on 218 prompts, fewer on 9, the
 same number on 59; its answers passed the guard, a broad soundness question, 227 times against 206 for the base.
-MoSV on Gemma 4 12B: 186 better, 20 worse, 80 the same; guard 241 against 252, so on Gemma the habits cost some
+MoSV-Gemma-4-12B: 186 better, 20 worse, 80 the same; guard 241 against 252, so on Gemma the habits cost some
 soundness. Answers got shorter in every topic. The main caveats: the test prompts are held out but come from the same
 data sets and templates as the training prompts; there is one judge, one judging round and no human reading, and the
 same judge chose the training answers; the guard says little about whether an answer is right; and between two
@@ -31,6 +34,12 @@ nearly identical checkpoints a topic's counts moved by up to 9 answers.
 A general model can often answer in a better way than it does. Told in a system message to tie each possible cause of
 a bug to a clue in the report, it does so. Left alone, it guesses one cause with confidence. MoSV tries to make the
 model behave as if it had been told, without telling it and without changing its weights.
+
+![D5: what "told" means](figures/d5_told.png)
+
+*D5. What "told" means. The base model answers the same prompt alone (plain) and with the topic's rules in a system
+message (told). The kept told answers are the training target: the experts learn to give them to the plain prompt.
+Drawn from the code: `mosv/answers.py`, `mosv/make_answers.py`, `mosv/train.py`.*
 
 | Term | Meaning |
 |---|---|
@@ -54,6 +63,15 @@ Four choices define the method:
 3. **Routing per token and per layer.** The router picks again for every token at each of the three expert layers.
 4. **One file.** Experts and routers are written into the GGUF in layouts llama.cpp already has.
 
+![D1: where MoSV sits in the two base models](figures/d1_where.png)
+
+*D1. Where MoSV sits. Each base model is a stack of layers that a token's state goes up through. Three layers
+(Qwen3-4B: 9, 18, 27 of 36; Gemma 4 12B: 12, 24, 36 of 48) get a router and seven experts beside the layer's own MLP.
+Every other weight is the base model's, copied unchanged into the one GGUF file. Drawn from the code: `mosv/model.py`
+(`TARGETS`), `mosv/experts_qwen3.py`, `mosv/experts_gemma4.py`, `mosv/build.py`; file sizes from
+`test_after_router_tune.gguf.bytes`. The layer totals are `num_hidden_layers` in each model's Hugging Face
+`config.json`, which is not in git; `docs/history/QWEN3_4B_V6_0_1.md` also gives the 36.*
+
 The name: the first versions added one fixed vector per topic. The experts replace it with a vector computed for each
 token, and "mixture" is the router choosing among them.
 
@@ -62,25 +80,26 @@ token, and "mixture" is the router choosing among them.
 The steps are in the order the code runs them. Step 0, the gate, was built after the two models of this paper were
 trained.
 
+![D4: the training road, from topics to a model](figures/d4_training_road.png)
+
+*D4. The training road: the commands in the order they run, what each reads and writes, which steps train the routers
+and the experts, and where the judge (Claude Haiku) acts. The base model's weights change in no step. `mosv.train`
+has two steps of its own, the router and then the experts (sections 2.4 and 2.5). Drawn from the code: `mosv/gate.py`, `mosv/make_answers.py`, `mosv/train.py`, `mosv/build.py`, `mosv/compare.py`, `mosv/summary.py`,
+`mosv/checks.py`.*
+
 ### 2.1 The parts
 
 One token at an expert layer:
 
-```mermaid
-flowchart LR
-  T["one token's state<br/>at an expert layer"] --> M["the layer's own MLP<br/>(frozen)"]
-  T --> R{"router:<br/>one linear map,<br/>picks one class"}
-  R -->|debugging| A["debugging expert"]
-  R -->|story| B["story expert"]
-  R -->|"one per topic"| C["other experts"]
-  R -->|"anything else"| N["none: adds zero"]
-  M --> S(("add"))
-  A --> S
-  B --> S
-  C --> S
-  N --> S
-  S --> O["next layer"]
-```
+![D2: inside one expert layer, for one token, in both model families](figures/d2_expert_layer.png)
+
+*D2. Inside one expert layer, for one token. The token's state takes two paths that are added: the layer's own MLP,
+frozen, and the one expert the router picks, or "none", which adds zero. One panel per model family with its formula;
+the box at the bottom shows what one expert is inside. Drawn from the code: `mosv/experts_qwen3.py` and
+`mosv/experts_gemma4.py` (the formulas of their docstrings, the matrices and the inner width 128), `mosv/model.py`
+(`router_hooks`: what the router reads); the eight classes from `classes` in the result files. The widths 2,560 and
+3,840 are `hidden_size` in each model's `config.json`, which is not in git; `README.md` and `docs/ROUTER_PIPELINE.md`
+also give them.*
 
 The PyTorch code computes what llama.cpp computes from the file, so what is trained is what ships. The two model
 families differ in where the expert sits:
@@ -213,6 +232,16 @@ python -m mosv.train --run NAME --data data/answers.jsonl --router-data FOLDER -
   after the other. The first is left alone. The experts do not change.
 - **Keep the better.** A layer keeps its earlier router when that one routes the held-out texts as well or better,
   by the mean over the classes, prompt and answer tokens together.
+
+![D3: one answer, three layers: each token is routed again at each layer](figures/d3_routing.png)
+
+*D3. Each token is routed again at each of the three expert layers. The grid is an illustration, not measured data.
+The numbers under it are measured on held-out texts, for the final models with the experts on: how often all three
+layers pick the same class (`router_tune.after.layers_agree`), the same and the right class
+(`layers_agree_and_right`), and the share of tokens each layer sends to the right class, as the mean over the 8
+classes, prompt and answer tokens together, of `router_tune.after.held_out_accuracy` (the same numbers as in the
+second table of section 4.1). Drawn from the code: `mosv/router.py` (`agreement`, `mean_share`), `mosv/train.py`
+(`tune_router`).*
 
 The final model of each base is this tuned checkpoint. The test before the tune is kept as the comparison.
 
@@ -469,7 +498,7 @@ loss per topic is not logged.*
 base answer to the same prompt. Beside each bar: better / worse / same. Keys:
 `test_after_router_tune.topics.<topic>.better`, `worse`, `same`; totals from `test_after_router_tune.total`.*
 
-**MoSV on Qwen3-4B (7 topics):**
+**MoSV-Qwen3-4B (7 topics):**
 
 <!-- table:test_qwen -->
 | Topic | Prompts | Habit score, base → model | Better / worse / same | Guard passes, base → model | Mean tokens, base → model | Cut off, base → model |
@@ -484,7 +513,7 @@ base answer to the same prompt. Beside each bar: better / worse / same. Keys:
 | **all** | **286** |  | **218 / 9 / 59** | **206 → 227** |  | **27 → 5** |
 <!-- /table:test_qwen -->
 
-**MoSV on Gemma 4 12B (7 topics):**
+**MoSV-Gemma-4-12B (7 topics):**
 
 <!-- table:test_gemma -->
 | Topic | Prompts | Habit score, base → model | Better / worse / same | Guard passes, base → model | Mean tokens, base → model | Cut off, base → model |
@@ -519,12 +548,13 @@ same questions. **The checks** ask whether a habit shows in the text, not whethe
 | Model | Test | Tested file | Better | Worse | Same | Guard passes, base → model | Cut off, base → model |
 |---|---|---|---|---|---|---|---|
 | Qwen3-4B | before the tune | `all7d_steer_0100.gguf` | 223 | 9 | 54 | 206 → 227 | 27 → 6 |
-| Qwen3-4B | after the tune (final) | `all7d_steer_tuned.gguf` | 218 | 9 | 59 | 206 → 227 | 27 → 5 |
+| Qwen3-4B | after the tune (final) | `MoSV-Qwen3-4B-Q8_0.gguf` (tested as `all7d_steer_tuned.gguf`, same file) | 218 | 9 | 59 | 206 → 227 | 27 → 5 |
 | Gemma 4 12B | before the tune | `g_all7b_steer_0150.gguf` | 186 | 29 | 71 | 252 → 231 | 1 → 0 |
-| Gemma 4 12B | after the tune (final) | `g_all7b_steer_tuned.gguf` | 186 | 20 | 80 | 252 → 241 | 1 → 0 |
+| Gemma 4 12B | after the tune (final) | `MoSV-Gemma-4-12B-QAT-Q4_0.gguf` (tested as `g_all7b_steer_tuned.gguf`, same file) | 186 | 20 | 80 | 252 → 241 | 1 → 0 |
 <!-- /table:tune_totals -->
 
-*Source: `test.total`, `test_after_router_tune.total`; file names from the `gguf.file` keys.*
+*Source: `test.total`, `test_after_router_tune.total`; file names from the `gguf.file` keys, the two final files
+under the names they are published with.*
 
 The two tests of a model cannot be told apart. On Qwen3-4B "better" fell by 5 prompts. On Gemma "worse" fell by 9 and
 the guard rose by 10 answers, but single topics moved as much in both directions (section 4.6). The tune is not a
@@ -830,14 +860,15 @@ python -m mosv.build --run NAME --checkpoint steer_tuned.pt
 ```
 
 `MOSV_MODEL` picks the base model (`qwen4b`, `gemma12b`). These are the documented commands; the exact command lines
-of the two runs are in their logs, which are not in git. Charts: `python paper/make_figures.py` from the repo root.
+of the two runs are in their logs, which are not in git. Charts and diagrams: `python paper/make_figures.py` from the
+repo root.
 
 | In git | Not in git |
 |---|---|
 | The code (`mosv/`, `router_data/`), the tests, the docs | The data sets' texts: training prompts, test prompts, router data. Part is private research data; the test prompts stay locked |
 | The rules, checks and guards of every topic | The answers of both arms and the judge's verdicts (`data_review/`, named in the result files' `source` keys) |
-| The two result files: numbers, and the tested files' names, sizes and sha256 | The trained checkpoints, the run logs and the built GGUF files. The two models are not published |
-| The script that makes the charts, and the charts | |
+| The two result files: numbers, and the tested files' names, sizes and sha256 | The trained checkpoints, the run logs and the built GGUF files. The two final GGUF files are on Hugging Face (`mhndayesh/MoSV-Qwen3-4B`, `mhndayesh/MoSV-Gemma-4-12B`) |
+| The script that makes the charts and the diagrams, and its images | |
 
 So the method can be rerun on one's own data and every number here can be traced to a file, but the two models'
 numbers cannot be reproduced from the repository alone.
@@ -845,6 +876,25 @@ numbers cannot be reproduced from the repository alone.
 **Hardware and software** (`docs/QUICKSTART.md`): Windows 11, two AMD RX 9070 XT cards with 16 GB each, Python
 3.12.10, PyTorch 2.13.0 with ROCm 10.0.0; answers written by `llama-server` from one prebuilt Windows Vulkan build of
 a llama.cpp fork. Each model trained on one card.
+
+## Figures
+
+All made by `python paper/make_figures.py`, as PNG files in [`figures/`](figures/). The diagrams (D) are drawn from
+what the code does; the charts (F) are made from the two result files.
+
+| | What it shows | Section |
+|---|---|---|
+| D1 | [Where MoSV sits](figures/d1_where.png) in the two base models | 1 |
+| D2 | [Inside one expert layer](figures/d2_expert_layer.png), for one token, with the formulas | 2.1 |
+| D3 | [One answer, three layers](figures/d3_routing.png): routing per token and layer; how often the layers agree | 2.6 |
+| D4 | [The training road](figures/d4_training_road.png): the commands, what they read and write | 2 |
+| D5 | [What "told" means](figures/d5_told.png) | 1 |
+| F1 | [Habit score](figures/f1_habits.png) per topic, base and model | 4.3 |
+| F2 | [Better, worse, same](figures/f2_better_worse_same.png) per topic | 4.3 |
+| F3 | [Guard passes](figures/f3_guard.png) per topic, base and model | 4.5 |
+| F4 | [Router accuracy](figures/f4_router.png) per class and layer | 4.1 |
+| F5 | [Held-out loss](figures/f5_loss.png) per topic | 4.2 |
+| F6 | [Mean answer length](figures/f6_tokens.png) per topic | 4.3 |
 
 ## References
 

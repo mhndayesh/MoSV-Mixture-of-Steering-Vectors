@@ -13,16 +13,39 @@ share of prompts that got better". The docs and cards give exact counts instead 
 from the per-prompt check files, which are not in git.
 
 The `gguf` field in some older files is a path on the machine that ran the test. In the two files of the current
-models it is the tested file's name, size and sha256.
+models it is the tested file's name, size and sha256. The name is the one the file had when it was tested. The two
+final files (`test_after_router_tune.gguf`) are published under new names, same bytes and same sha256:
+`MoSV-Qwen3-4B-Q8_0.gguf` (tested as `all7d_steer_tuned.gguf`) and `MoSV-Gemma-4-12B-QAT-Q4_0.gguf` (tested as
+`g_all7b_steer_tuned.gguf`).
 
 ## Current models
 
-Trained and tested 2026-12-02 with the current method, seven topics each, the same 286 test prompts. Not published.
+Trained and tested 2026-12-02 with the current method, seven topics each, the same 286 test prompts. Published
+2026-12-02 on Hugging Face: [mhndayesh/MoSV-Qwen3-4B](https://huggingface.co/mhndayesh/MoSV-Qwen3-4B) and
+[mhndayesh/MoSV-Gemma-4-12B](https://huggingface.co/mhndayesh/MoSV-Gemma-4-12B).
 
 | File | Model | Cited by |
 |---|---|---|
-| `mosv_qwen3_4b.json` | MoSV on Qwen3-4B (7 topics), run `all7d` | `README.md` "Results so far"; the draft card `release/MoSV-Qwen3-4B-7-topics/README.md`; `docs/ROUTER_PIPELINE.md` (the router tune); `docs/LOCKED_FIXES.md` F-10; `TICKETS.md` T-002 |
-| `mosv_gemma4_12b.json` | MoSV on Gemma 4 12B (7 topics), run `g_all7b` | `README.md` "Results so far"; the draft card `release/MoSV-Gemma-4-12B-7-topics/README.md`; `docs/LOCKED_FIXES.md` F-7 and F-10; `TICKETS.md` T-002 |
+| `mosv_qwen3_4b.json` | MoSV-Qwen3-4B (7 topics), run `all7d` | `README.md` "Results so far"; the card `release/MoSV-Qwen3-4B/README.md`; `docs/ROUTER_PIPELINE.md` (the router tune); `docs/LOCKED_FIXES.md` F-10; `TICKETS.md` T-002 |
+| `mosv_gemma4_12b.json` | MoSV-Gemma-4-12B (7 topics), run `g_all7b` | `README.md` "Results so far"; the card `release/MoSV-Gemma-4-12B/README.md`; `docs/LOCKED_FIXES.md` F-7 and F-10; `TICKETS.md` T-002 |
+
+![Habit score per topic, base model and model with MoSV experts](../paper/figures/f1_habits.png)
+
+*Habits: the share of the topic's four habit checks passed, base model and the same model with MoSV experts. Keys:
+`test_after_router_tune.topics.<topic>.behavior_base`, `behavior_mosv`.*
+
+![Better, worse, same per topic](../paper/figures/f2_better_worse_same.png)
+
+*Better / worse / same: the test prompts where the model's answer passes more, fewer or as many habit checks as the
+base answer to the same prompt. Keys: `test_after_router_tune.topics.<topic>.better`, `worse`, `same`.*
+
+![Guard passes per topic, base model and model with MoSV experts](../paper/figures/f3_guard.png)
+
+*Guard: the share of answers that pass the topic's guard question, with the counts beside each row. Keys:
+`test_after_router_tune.topics.<topic>.guard_base`, `guard_mosv`.*
+
+`python paper/make_figures.py` makes these three charts, and the other charts of [the paper](../paper/mosv.md), from
+the two result files and from nothing else.
 
 **How they were made.** `python -m mosv.summary` wrote each file from the run's log and the two reports of
 `mosv.compare` (`docs/QUICKSTART.md`, step 11). Numbers only: no prompt and no answer.
@@ -48,7 +71,7 @@ Both files have the same top-level keys:
 | `router_tune` | the tune: the checkpoint it started from, `texts`, per tuned layer whether the new router was `fitted` (taken) or the `earlier` one kept, accuracy `before` and `after` with the experts on, `layers_agree`, `layers_agree_and_right`, and `seconds` |
 | `test_after_router_tune` | the same test on the tuned checkpoint: **each model's final test** |
 
-Read them with the limits in `README.md` ("Read this with care") and on the draft cards. The totals `guard_passed_*`
+Read them with the limits in `README.md` ("Read this with care") and on the two cards. The totals `guard_passed_*`
 are each topic's guard share times its prompts, rounded, then added.
 
 ## MoSV-Qwen3-4B-Coder (released 2026-12-02, an earlier version of the method)

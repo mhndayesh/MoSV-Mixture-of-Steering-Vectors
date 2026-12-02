@@ -13,17 +13,20 @@ language:
   - en
 ---
 
-Draft: this model is trained and tested but not published yet.
-
-# MoSV on Gemma 4 12B (7 topics)
+# MoSV-Gemma-4-12B
 
 **Gemma 4 12B with seven small steering experts: debugging, explanation, performance, professional email, security,
-story and teaching.** One GGUF for llama.cpp. Research model, trained and tested 2026-12-02 with the current MoSV
+story and teaching.** One GGUF for llama.cpp. Research release, trained and tested 2026-12-02 with the current MoSV
 method.
 
 Part of **MoSV (Mixture of Steering Vectors)**: the base model stays frozen; small experts at three layers (12, 24,
 36) are picked per token by a router, or "none", in which case the model answers as plain Gemma.
-Code and full pipeline: [GitHub](https://github.com/mhndayesh/MoSV-Mixture-of-Steering-Vectors).
+Code and full pipeline: [GitHub](https://github.com/mhndayesh/MoSV-Mixture-of-Steering-Vectors) ·
+this model on Hugging Face: [mhndayesh/MoSV-Gemma-4-12B](https://huggingface.co/mhndayesh/MoSV-Gemma-4-12B) ·
+other models: [MoSV collection](https://huggingface.co/collections/mhndayesh/mosv-mixture-of-steering-vectors-models-6b0741f6d2a1ae60f85f3dbb).
+
+Not the older [MoSV-Gemma-4-12B-v6.0.1](https://huggingface.co/mhndayesh/MoSV-Gemma-4-12B-v6.0.1) (Q4_K_M, three
+topics): this model is trained on Google's QAT Q4_0 file and has seven topics.
 
 It teaches **how to answer**, not new facts.
 
@@ -35,7 +38,7 @@ writes when it is told a topic's rules, and for some topics those told answers a
 plain ones (security 100 % plain, 80 % told; explanation 74 %, 63 %; professional email 98 %, 78 %: `TICKETS.md`
 T-006). The gate that checks this before training was built after this model was trained. Professional email is the
 topic that lost in both tests (42 → 34 of 43 answers pass the guard). Every number here is from
-[results/mosv_gemma4_12b.json](../../results/mosv_gemma4_12b.json) unless another file is named.
+[results/mosv_gemma4_12b.json](https://github.com/mhndayesh/MoSV-Mixture-of-Steering-Vectors/blob/main/results/mosv_gemma4_12b.json) unless another file is named.
 
 ## What the experts do
 
@@ -132,10 +135,12 @@ the weakest class is the teaching prompts (69 % and 66 %).
 
 ## Use
 
-The file is not published. On the training machine it is named `g_all7b_steer_tuned.gguf`.
+The file is `MoSV-Gemma-4-12B-QAT-Q4_0.gguf`, in this model's Hugging Face repo
+[mhndayesh/MoSV-Gemma-4-12B](https://huggingface.co/mhndayesh/MoSV-Gemma-4-12B). It was tested as
+`g_all7b_steer_tuned.gguf`: same file, same sha256.
 
 ```
-llama-server -m g_all7b_steer_tuned.gguf -ngl 99 -fa on --jinja --temp 1.0 --top-k 64 --top-p 0.95 --min-p 0 --typical 1.0 --repeat-penalty 1.0 --presence-penalty 0 --frequency-penalty 0 --top-nsigma -1 --xtc-probability 0 --dry-multiplier 0
+llama-server -m MoSV-Gemma-4-12B-QAT-Q4_0.gguf -ngl 99 -fa on --jinja --temp 1.0 --top-k 64 --top-p 0.95 --min-p 0 --typical 1.0 --repeat-penalty 1.0 --presence-penalty 0 --frequency-penalty 0 --top-nsigma -1 --xtc-probability 0 --dry-multiplier 0
 ```
 
 That is Gemma's recommended sampling (temperature 1.0, top_k 64, top_p 0.95) with every other sampler written out
@@ -148,8 +153,9 @@ load it: not tested.
 
 | | |
 |---|---|
-| File | `g_all7b_steer_tuned.gguf` (working name; not published) |
+| File | `MoSV-Gemma-4-12B-QAT-Q4_0.gguf` |
 | Trained and tested | 2026-12-02 |
+| Released | 2026-12-02 |
 | Size | 7,047,213,024 bytes (7.05 GB: Google's Gemma 4 12B QAT Q4_0 file plus the experts and routers) |
 | sha256 | `6b7fc23cb14f5a74376c2b2d12ef2ced3befcc886aaf55bbe4f1d82e55c127af` |
 | Architecture | `gemma4` with per-layer MoE at layers 12, 24, 36: 8 experts each (none and the seven topics), top-1 |
@@ -168,11 +174,11 @@ not used to choose its topics.
    - 608 (explanation, performance, professional email, security) were written by the 4-bit file this model is
      trained on and kept when they passed the guard and at least three of the four habit checks.
 2. **Router.** One linear layer per expert layer, fitted on 79,236 labeled texts in 8 classes, with 9,014 held out:
-   the router data (78,620 and 8,908, [docs/ROUTER_PIPELINE.md](../../docs/ROUTER_PIPELINE.md)) plus a run's own
+   the router data (78,620 and 8,908, [docs/ROUTER_PIPELINE.md](https://github.com/mhndayesh/MoSV-Mixture-of-Steering-Vectors/blob/main/docs/ROUTER_PIPELINE.md)) plus a run's own
    training answers. The router in this model was fitted in an earlier run of the same day (`g_all7`) with that run's
    training answers and reused by the final run `g_all7b`. That earlier run had fewer answers than the final 1,282;
    their count is not in a tracked file. Its accuracy is the table above
-   ([docs/LOCKED_FIXES.md](../../docs/LOCKED_FIXES.md) F-7).
+   ([docs/LOCKED_FIXES.md](https://github.com/mhndayesh/MoSV-Mixture-of-Steering-Vectors/blob/main/docs/LOCKED_FIXES.md) F-7).
 3. **Experts.** Supervised training on the plain prompt: the model learns to give, without the rules, the answer it
    gave with them. The base is Google's own 4-bit file (QAT, Q4_0), frozen, its weights kept packed on the card. All
    seven experts in one run on one card. 216 steps; the checkpoint with the best held-out loss, step 150, was taken.

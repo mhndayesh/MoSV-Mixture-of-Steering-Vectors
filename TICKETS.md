@@ -4,9 +4,10 @@ Open work that spans sessions. A closed ticket is deleted from this file; the co
 
 ## T-001 New paper, from scratch, with new charts (done, 2026-12-02)
 
-`paper/mosv.md` is written again from scratch for the current method, with both current models side by side (MoSV on
-Qwen3-4B and on Gemma 4 12B, 7 topics each). Six new charts in `paper/figures/` are made by `paper/make_figures.py`
-from the two result files only. A script checked 612 table numbers against those files: 0 mismatches. The older papers
+`paper/mosv.md` is written again from scratch for the current method, with both current models side by side
+(MoSV-Qwen3-4B and MoSV-Gemma-4-12B, 7 topics each). Six result charts (F1-F6) and five diagrams (D1-D5) in
+`paper/figures/` are made by `paper/make_figures.py`: the charts from the two result files only, the diagrams from
+what the code does. A script checked 612 table numbers against those files: 0 mismatches. The older papers
 and the RL-era charts stay in `paper/archive/`.
 
 Still open: the audit figures that are in no tracked file (verdict flip rate, strict scores, shared-opening counts)
@@ -61,7 +62,6 @@ Still open, not touched by that pass:
 | File | Needs |
 |---|---|
 | `release/MoSV-Qwen3-4B-Coder/README.md` (line 105, "Router first") | a limit line: its routers were not tuned with the experts on, and it was not gated |
-| New `release/MoSV-Gemma-4-12B` card | not written: the current order and its numbers |
 | `paper/mosv.md` 4.4, 4.5, 8 Limits | goes into the rewrite (T-001): the gate, the tune, the measured before / after numbers |
 | `docs/history/REFERENCE.md` line 292, `TRAINING_BIBLE.md` line 209 ("Fitted once") | a pointer to the current order |
 | `docs/history/V6_GEMMA.md` line 303 ("not refitted afterwards") | true for v6.0.1: leave, add a pointer to the current order |
@@ -94,22 +94,22 @@ Done, 2026-12-02:
   passes 252 -> 241 of 286. It passes the guard less often than its base.
 - `README.md` ("Results so far"), `docs/README.md`, `results/README.md` and `docs/LOCKED_FIXES.md` quote these files.
   The older models stay as history, marked as earlier versions of the method.
+- Both models are published on Hugging Face, 2026-12-02, and are in the MoSV collection: `mhndayesh/MoSV-Qwen3-4B`
+  (`MoSV-Qwen3-4B-Q8_0.gguf`, tested as `all7d_steer_tuned.gguf`, same file) and `mhndayesh/MoSV-Gemma-4-12B`
+  (`MoSV-Gemma-4-12B-QAT-Q4_0.gguf`, tested as `g_all7b_steer_tuned.gguf`, same file). They were published as
+  trained, before the rules are settled (T-006).
+- The model cards are final: `release/MoSV-Qwen3-4B/README.md` and `release/MoSV-Gemma-4-12B/README.md`, with the
+  published file names and the Hugging Face links.
+- The paper (T-001) quotes these results and their limits.
 
 Still open:
 
-- **The publishing decision.** Neither model is on Hugging Face or in a release. Decide per model: publish as it is,
-  publish after the rules are settled (T-006), or not at all.
-- **The model cards are drafts:** `release/MoSV-Qwen3-4B-7-topics/README.md` and
-  `release/MoSV-Gemma-4-12B-7-topics/README.md`. They use the working file names and have no Hugging Face links.
-- **The paper** (T-001) has to quote these results and their limits.
 - **The rules** (T-006): the gate on Gemma, the three rule sets, then the topics that change are retrained and tested
   again. The numbers above are of the models as trained before the gate existed.
 - **Limits stated without their counts.** Four findings of the audit are in the docs in words only, because no tracked
   file holds their numbers: how often a single verdict flips between two near-identical checkpoints, the strict score
   (all four habits and the guard on one answer), how many answers share their opening words, and the check that no
   test prompt is in the training or router-fit data. Put the counts in a tracked file, then quote them.
-- **Lines that still say the tune was not measured on Gemma:** `docs/QUICKSTART.md` step 10 and
-  `docs/ROUTER_PIPELINE.md` (the tune section, and the F-7 table "not recorded yet"). The numbers are in T-002 above.
 
 ## T-006 Rules that cost soundness: gate them, then retrain those topics (open, 2026-12-02)
 

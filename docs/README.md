@@ -7,17 +7,18 @@
 | **[QUICKSTART.md](QUICKSTART.md)** | make your own MoSV model: 11 steps, from the setup to the gate, the training, the router tune and the test, with a small example to run first |
 | **[ROUTER_PIPELINE.md](ROUTER_PIPELINE.md)** | train a router on a lot of labeled data (worked example: MoSV-Qwen3-4B-Coder); the order to use now; the router tune and what it measured |
 | [LOCKED_FIXES.md](LOCKED_FIXES.md) | mistakes made, what fixed each, and the test or guard that stops it from coming back |
-| [../paper/mosv.md](../paper/mosv.md) | the paper, **a draft**: the method end to end, results and limits |
+| [../paper/mosv.md](../paper/mosv.md) | the paper: the method end to end, results and limits |
 | [../results/README.md](../results/README.md) | the measured numbers, one file per run or test, and which doc cites each |
-| [../release/README.md](../release/README.md) | the model cards: results, limits and how to run each released model; draft cards of the two current models |
+| [../release/README.md](../release/README.md) | the model cards: results, limits and how to run each released model |
 
 History: [history/](history/README.md). How the earlier models were made, true when written. Those pages name code
 that is no longer on `main`.
 
 ## Versions
 
-The two newest models are MoSV on Qwen3-4B (7 topics) and MoSV on Gemma 4 12B (7 topics): trained and tested
-2026-12-02 with the current method, not published. The newest released model is MoSV-Qwen3-4B-Coder (2026-12-02).
+The two newest models are MoSV-Qwen3-4B and MoSV-Gemma-4-12B, seven topics each: trained and tested 2026-12-02 with
+the current method and released the same day. MoSV-Gemma-4-12B (new: Google's QAT Q4_0 file, seven topics) is not
+MoSV-Gemma-4-12B-v6.0.1 (older: Q4_K_M, three topics).
 
 | Version | Base model | What it was | Status | Doc |
 |---|---|---|---|---|
@@ -28,7 +29,7 @@ The two newest models are MoSV on Qwen3-4B (7 topics) and MoSV on Gemma 4 12B (7
 | v6.0.1 | Gemma 4 12B | headroom gate, yes/no checks, supervised "tell, check, train" | released 2026-11-27: `mhndayesh/MoSV-Gemma-4-12B-v6.0.1` | [history/V6_GEMMA.md](history/V6_GEMMA.md) sections 6-8 |
 | v6.0.1 on Qwen3-4B | Qwen3-4B | the v6.0.1 method with debugging and system-design experts | released 2026-12-01: `mhndayesh/MoSV-Qwen3-4B-v6.0.1` | [history/QWEN3_4B_V6_0_1.md](history/QWEN3_4B_V6_0_1.md) |
 | MoSV-Qwen3-4B-Coder | Qwen3-4B | the first run of the router pipeline (none, debugging, performance, security) and training on finished answers | released 2026-12-02: `mhndayesh/MoSV-Qwen3-4B-Coder` | [ROUTER_PIPELINE.md](ROUTER_PIPELINE.md), [card](../release/MoSV-Qwen3-4B-Coder/README.md) |
-| MoSV on Qwen3-4B (7 topics) | Qwen3-4B | the current method: an 8-class router from the pipeline, fitted with a run's own answers; seven experts; a router tune after the experts; second version of the performance rules. The gate before the answers was built later and not run for this model (`../TICKETS.md` T-006) | trained and tested 2026-12-02, not published | [draft card](../release/MoSV-Qwen3-4B-7-topics/README.md), [numbers](../results/mosv_qwen3_4b.json), [QUICKSTART.md](QUICKSTART.md) |
-| MoSV on Gemma 4 12B (7 topics) | Gemma 4 12B | the same method and topics, trained on Google's own 4-bit GGUF. It passes the guard less often than base Gemma (241 against 252 of 286 answers). The gate was not run for this model either | trained and tested 2026-12-02, not published | [draft card](../release/MoSV-Gemma-4-12B-7-topics/README.md), [numbers](../results/mosv_gemma4_12b.json), `../TICKETS.md` T-005 |
+| MoSV-Qwen3-4B (7 topics) | Qwen3-4B | the current method: an 8-class router from the pipeline, fitted with a run's own answers; seven experts; a router tune after the experts; second version of the performance rules. The gate before the answers was built later and not run for this model (`../TICKETS.md` T-006) | released 2026-12-02: `mhndayesh/MoSV-Qwen3-4B` | [card](../release/MoSV-Qwen3-4B/README.md), [numbers](../results/mosv_qwen3_4b.json), [QUICKSTART.md](QUICKSTART.md) |
+| MoSV-Gemma-4-12B (7 topics) | Gemma 4 12B | the same method and topics, trained on Google's own 4-bit GGUF. It passes the guard less often than base Gemma (241 against 252 of 286 answers). The gate was not run for this model either | released 2026-12-02: `mhndayesh/MoSV-Gemma-4-12B` | [card](../release/MoSV-Gemma-4-12B/README.md), [numbers](../results/mosv_gemma4_12b.json), `../TICKETS.md` T-005 |
 
-Numbers of the two current models and of the three released ones: [../README.md](../README.md#results-so-far).
+Numbers of the two current models and of the three earlier ones: [../README.md](../README.md#results-so-far).

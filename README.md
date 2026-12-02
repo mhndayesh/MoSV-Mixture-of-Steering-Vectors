@@ -6,7 +6,7 @@ the habits, the model's own answers become the training data, and the result is 
 llama.cpp, an open-source program that runs models on your own machine.
 
 **[Make your own model](docs/QUICKSTART.md)** · [How it works](#how-it-works) · [Results so far](#results-so-far) ·
-[Paper (draft)](paper/mosv.md) · [Hugging Face collection](https://huggingface.co/collections/mhndayesh/mosv-mixture-of-steering-vectors-models-6b0741f6d2a1ae60f85f3dbb)
+[Paper](paper/mosv.md) · [Hugging Face collection](https://huggingface.co/collections/mhndayesh/mosv-mixture-of-steering-vectors-models-6b0741f6d2a1ae60f85f3dbb)
 
 > [!WARNING]
 > **Experimental.** MoSV is a research project, not a product. The models are tested only on the prompts described
@@ -27,7 +27,7 @@ tested with the older v4 file only.
 
 | You want to | Use |
 |---|---|
-| understand the idea | [How it works](#how-it-works), then [the paper draft](paper/mosv.md) |
+| understand the idea | [How it works](#how-it-works), then [the paper](paper/mosv.md) |
 | make a model with your own topics | [docs/QUICKSTART.md](docs/QUICKSTART.md): 11 steps, with a small example to run first |
 | train a router on a lot of data | [docs/ROUTER_PIPELINE.md](docs/ROUTER_PIPELINE.md) |
 | see the measured numbers | [Results so far](#results-so-far), [results/](results/README.md), the model cards in [release/](release/README.md) |
@@ -63,23 +63,18 @@ python -m mosv.compare      --model data/my_model.gguf --prompts examples/prompt
 
 ## How it works
 
-The same structure works for any set of topics. This is the **general** picture, with topics A, B and C:
+The same structure works for any set of topics. The two pictures show it for the two current models and their seven
+topics: where the new parts sit in the model, and what happens to one token inside an expert layer.
 
-```mermaid
-flowchart LR
-  T["token inside<br/>an expert layer"] --> M["the layer's own MLP<br/>(frozen)"]
-  T --> R{"router:<br/>picks one"}
-  R -->|topic A| A["expert A"]
-  R -->|topic B| B["expert B"]
-  R -->|topic C| C["expert C"]
-  R -->|anything else| N["none: adds zero"]
-  M --> S(("add"))
-  A --> S
-  B --> S
-  C --> S
-  N --> S
-  S --> O["next layer"]
-```
+![Where MoSV sits: three layers of the frozen base model get a router and seven experts](paper/figures/d1_where.png)
+
+*Where MoSV sits. Three layers get a router and one expert per topic; every other weight is the base model's, unchanged.*
+
+![Inside one expert layer, for one token: the layer's own MLP plus the one expert the router picks](paper/figures/d2_expert_layer.png)
+
+*Inside one expert layer, for one token: the layer's own MLP and the one expert the router picks are added. Both
+pictures are drawn by [`paper/make_figures.py`](paper/make_figures.py) from what the code does; the
+[paper](paper/mosv.md) has three more.*
 
 | Part | What it is | What it does |
 |---|---|---|
@@ -96,7 +91,7 @@ vector with one computed for each token; "mixture" is the router choosing among 
 
 ### Example: MoSV-Qwen3-4B-Coder
 
-Here topic A is **debugging**, B is **performance** and C is **security**. Someone writes:
+This model has three topics: **debugging**, **performance** and **security**. Someone writes:
 
 > *"After updating to 2.3, the app closes when I open a large file. Log: OutOfMemoryError."*
 
@@ -140,29 +135,34 @@ v6.0, RL on Gemma 4 12B, gave no gain, and v6.0.1 replaced it with the supervise
 
 ## Results so far
 
-Two groups of numbers. The **two current models** were made with the current method and are not published. The
-**three published models** were made with earlier versions of the method.
+Two groups of numbers. The **two current models** were made with the current method and published 2026-12-02. The
+**three earlier models**, also published, were made with earlier versions of the method.
 
 ### The two current models
 
-Trained and tested 2026-12-02: same method, same data pools, same 286 test prompts, seven topics each (debugging,
-explanation, performance, professional email, security, story, teaching). **Not published:** neither file is on
-Hugging Face.
+Trained, tested and published 2026-12-02: same method, same data pools, same 286 test prompts, seven topics each
+(debugging, explanation, performance, professional email, security, story, teaching). **On Hugging Face:**
+[mhndayesh/MoSV-Qwen3-4B](https://huggingface.co/mhndayesh/MoSV-Qwen3-4B) and
+[mhndayesh/MoSV-Gemma-4-12B](https://huggingface.co/mhndayesh/MoSV-Gemma-4-12B), both in the
+[MoSV collection](https://huggingface.co/collections/mhndayesh/mosv-mixture-of-steering-vectors-models-6b0741f6d2a1ae60f85f3dbb).
 
-| | MoSV on Qwen3-4B (7 topics) | MoSV on Gemma 4 12B (7 topics) |
+MoSV-Gemma-4-12B (new: Google's QAT Q4_0 file, seven topics) is not MoSV-Gemma-4-12B-v6.0.1 (older: Q4_K_M, three
+topics; under [Earlier models](#earlier-models)).
+
+| | [MoSV-Qwen3-4B](https://huggingface.co/mhndayesh/MoSV-Qwen3-4B) (7 topics) | [MoSV-Gemma-4-12B](https://huggingface.co/mhndayesh/MoSV-Gemma-4-12B) (7 topics) |
 |---|---|---|
 | Base file | Qwen3-4B-Instruct-2507, Q8_0 | Gemma 4 12B, Google's own 4-bit file (QAT, Q4_0) |
 | Expert layers | 9, 18, 27 | 12, 24, 36 |
 | Training answers | 933: 833 trained on, 100 held out | 1,282: 1,146 trained on, 136 held out |
 | Numbers | [results/mosv_qwen3_4b.json](results/mosv_qwen3_4b.json) | [results/mosv_gemma4_12b.json](results/mosv_gemma4_12b.json) |
-| Draft card | [release/MoSV-Qwen3-4B-7-topics](release/MoSV-Qwen3-4B-7-topics/README.md) | [release/MoSV-Gemma-4-12B-7-topics](release/MoSV-Gemma-4-12B-7-topics/README.md) |
+| Model card | [release/MoSV-Qwen3-4B](release/MoSV-Qwen3-4B/README.md) | [release/MoSV-Gemma-4-12B](release/MoSV-Gemma-4-12B/README.md) |
 
 **The test.** 286 held-out prompts, plain: no rules told. The base model and the MoSV model answer each prompt in
 llama.cpp with the base model's recommended sampling, at most 2,048 new tokens. Claude Haiku judges each answer alone,
 once, with the topic's four yes/no habit checks and one guard. The tables show each model's **final test**: the
 checkpoint after the router tune (`test_after_router_tune` in the result file).
 
-**MoSV on Qwen3-4B (7 topics)**, base → model:
+**MoSV-Qwen3-4B (7 topics)**, base → model:
 
 | Topic | Prompts | Habits | Better / worse / same | Guard passes | Mean tokens |
 |---|---|---|---|---|---|
@@ -175,7 +175,7 @@ checkpoint after the router tune (`test_after_router_tune` in the result file).
 | teaching | 43 | 0.83 → 0.98 | 21 / 2 / 20 | 19 → 29 | 936 → 297 |
 | **All** | 286 | | 218 / 9 / 59 | 206 → 227 | |
 
-**MoSV on Gemma 4 12B (7 topics)**, base → model:
+**MoSV-Gemma-4-12B (7 topics)**, base → model:
 
 | Topic | Prompts | Habits | Better / worse / same | Guard passes | Mean tokens |
 |---|---|---|---|---|---|
@@ -196,6 +196,15 @@ checkpoint after the router tune (`test_after_router_tune` in the result file).
 - **Answers that did not finish** (cut at 2,048 tokens or stopped for looping), base → model: Qwen 27 → 5, Gemma 1 → 0.
 - **Before the router tune** (the same experts with the routers as first fitted; `test` in the result files),
   better / worse / same and guard passes: Qwen 223 / 9 / 54 and 206 → 227; Gemma 186 / 29 / 71 and 252 → 231.
+
+![Habit score per topic, base model and model with MoSV experts, for both current models](paper/figures/f1_habits.png)
+
+*Habits: the share of the topic's four habit checks passed, base model and the same model with MoSV experts (final test).*
+
+![Guard passes per topic, base model and model with MoSV experts, for both current models](paper/figures/f3_guard.png)
+
+*Guard: the share of answers that pass the topic's guard question, with the counts beside each row (final test).
+Both charts are made by [`paper/make_figures.py`](paper/make_figures.py) from the two result files.*
 
 **Read this with care**
 
@@ -219,7 +228,7 @@ checkpoint after the router tune (`test_after_router_tune` in the result file).
    (30 → 24 of 40) and nothing before the tune (30 → 30): by point 2 that is within the noise.
 6. **Some habits were not learned,** and the topic means hide it. Debugging "states no invented name as fact": Qwen
    0 → 2, Gemma 3 → 13 of 40. Explanation "one connected chain, no list": Qwen 0 → 7, Gemma 0 → 8 of 43. Qwen story
-   "opens on something specific": 4 → 3 of 43. Gemma explanation "gives an example" fell: 39 → 24 of 43. The draft
+   "opens on something specific": 4 → 3 of 43. Gemma explanation "gives an example" fell: 39 → 24 of 43. The model
    cards have every habit.
 7. **The router tune made no measurable difference** on either model: compare the "before" line with the tables.
 8. **English only, one setup, research only.** Trained and run on the hardware and software named at the top of this
@@ -227,7 +236,7 @@ checkpoint after the router tune (`test_after_router_tune` in the result file).
 
 ### Earlier models
 
-Three models are published. **All three were trained with earlier versions of the method**, so read them as what those
+Three earlier models are published. **All three were trained with earlier versions of the method**, so read them as what those
 versions did, not as results of the current method.
 
 <p align="center">
@@ -264,7 +273,7 @@ before any training and scored once.
   model: [Coder](release/MoSV-Qwen3-4B-Coder/README.md) · [Qwen3-4B v6.0.1](release/MoSV-Qwen3-4B-v6.0.1/README.md) ·
   [Gemma 4 12B v6.0.1](release/MoSV-Gemma-4-12B-v6.0.1/README.md).
 
-### Experts in each released model
+### Experts in each earlier model
 
 Each model also has a "none" slot (all zeros): prompts outside its topics are answered by the plain base model.
 
@@ -305,7 +314,7 @@ v5 (Bonsai-4B, one engineering expert) is described in [docs/history/V5_BONSAI.m
 | `router_data/` | the large router pipeline: fetch, collect, label, build, plus score, prompts and WildChat ([guide](docs/ROUTER_PIPELINE.md)) |
 | `tests/` | `python -m pytest`: no GPU, no API call |
 | `examples/`, `mosv.example.toml` | a small example to run first; the settings file to copy |
-| `docs/`, `paper/`, `release/`, `results/` | guides and history; the paper draft; model cards; measured numbers |
+| `docs/`, `paper/`, `release/`, `results/` | guides and history; the paper; model cards; measured numbers |
 
 Older code (RL trainers, the earlier gate, distillation, research scripts) is in git: tag `pre-cleanup-2026-12-01` and
 commit `8de5985`. The training prompts of the released models are research data and are not in the repo.

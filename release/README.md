@@ -1,16 +1,18 @@
 # Model cards
 
-Copies of the Hugging Face model cards, and two drafts. Image and file links in the published cards are relative to
-the Hugging Face repos, where the files are, so on GitHub a link to a file that is only on Hugging Face (the GGUF
-files, the `code/` folder of `mhndayesh/mosv`) does not work.
+Copies of the Hugging Face model cards. Image and file links in the cards are relative to the Hugging Face repos,
+where the files are, so on GitHub a link to a file that is only on Hugging Face (the GGUF files, the `code/` folder
+of `mhndayesh/mosv`) does not work.
 
-The two drafts are the cards of the current models (trained and tested 2026-12-02). Those models are **not
-published**: there is no Hugging Face repo and no GGUF to download. Their links point into this repo.
+The first two are the cards of the current models, trained, tested and published 2026-12-02. Both are in the
+[MoSV collection](https://huggingface.co/collections/mhndayesh/mosv-mixture-of-steering-vectors-models-6b0741f6d2a1ae60f85f3dbb).
+MoSV-Gemma-4-12B (new: Google's QAT Q4_0 file, seven topics) is not MoSV-Gemma-4-12B-v6.0.1 (older: Q4_K_M, three
+topics).
 
 | Card here | Hugging Face repo | What it is |
 |---|---|---|
-| [MoSV-Qwen3-4B-7-topics/README.md](MoSV-Qwen3-4B-7-topics/README.md) | none: **draft, not published** | Qwen3-4B with seven experts (debugging, explanation, performance, professional email, security, story, teaching); numbers from `results/mosv_qwen3_4b.json` |
-| [MoSV-Gemma-4-12B-7-topics/README.md](MoSV-Gemma-4-12B-7-topics/README.md) | none: **draft, not published** | Gemma 4 12B with the same seven experts; numbers from `results/mosv_gemma4_12b.json` |
+| [MoSV-Qwen3-4B/README.md](MoSV-Qwen3-4B/README.md) | [mhndayesh/MoSV-Qwen3-4B](https://huggingface.co/mhndayesh/MoSV-Qwen3-4B) | Qwen3-4B with seven experts (debugging, explanation, performance, professional email, security, story, teaching); numbers from `results/mosv_qwen3_4b.json` |
+| [MoSV-Gemma-4-12B/README.md](MoSV-Gemma-4-12B/README.md) | [mhndayesh/MoSV-Gemma-4-12B](https://huggingface.co/mhndayesh/MoSV-Gemma-4-12B) | Gemma 4 12B with the same seven experts; numbers from `results/mosv_gemma4_12b.json` |
 | [MoSV-Qwen3-4B-Coder/README.md](MoSV-Qwen3-4B-Coder/README.md) | [mhndayesh/MoSV-Qwen3-4B-Coder](https://huggingface.co/mhndayesh/MoSV-Qwen3-4B-Coder) | Qwen3-4B with debugging, performance and security experts |
 | [MoSV-Qwen3-4B-v6.0.1/README.md](MoSV-Qwen3-4B-v6.0.1/README.md) | [mhndayesh/MoSV-Qwen3-4B-v6.0.1](https://huggingface.co/mhndayesh/MoSV-Qwen3-4B-v6.0.1) | Qwen3-4B with debugging and system-design experts |
 | [MoSV-Gemma-4-12B-v6.0.1/README.md](MoSV-Gemma-4-12B-v6.0.1/README.md) | [mhndayesh/MoSV-Gemma-4-12B-v6.0.1](https://huggingface.co/mhndayesh/MoSV-Gemma-4-12B-v6.0.1) | Gemma 4 12B with teaching, debugging and story experts; its three figures are in the folder |
