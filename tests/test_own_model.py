@@ -133,3 +133,34 @@ def test_the_gate_passes_a_habit_gain_of_exactly_its_limit():
         r["b3"] = True
     got = gate.verdict(plain, told)
     assert (got["behavior_plain"], got["behavior_told"]) == (0.588, 0.688) and got["passes"] is True
+
+
+def test_the_gate_fails_a_topic_when_one_kind_of_prompt_loses_the_guard():
+    """Gemma's email rules helped real-user requests and hurt template ones; mixed, the guard looked unchanged (2026-12-02)."""
+    from mosv import gate
+
+    rows = [{"id": f"u{i}", "topic": "email", "group": "real-user"} for i in range(20)] + [{"id": f"t{i}", "topic": "email", "group": "template"} for i in range(20)]
+    ok, bad = {"b1": True, "g1": True}, {"b1": True, "g1": False}
+    passed = {}
+    for i in range(20):
+        passed[f"u{i}:plain"] = {"b1": False, "g1": i < 12}   # real-user: guard 12 -> 16
+        passed[f"u{i}:told"] = ok if i < 16 else bad
+        passed[f"t{i}:plain"] = {"b1": False, "g1": True}     # template: guard 20 -> 16
+        passed[f"t{i}:told"] = ok if i < 16 else bad
+    got = gate.topic_verdict(rows, passed)
+    assert (got["guard_plain"], got["guard_told"]) == (0.8, 0.8)                       # the average hides it
+    assert got["groups"]["template"]["loses_guard"] and not got["groups"]["real-user"]["loses_guard"]
+    assert got["passes"] is False
+    assert gate.topic_verdict([{k: v for k, v in r.items() if k != "group"} for r in rows], passed)["passes"] is True
+
+
+def test_the_report_flags_a_topic_whose_guard_fell():
+    from mosv import compare
+
+    rows = [{"id": str(i), "topic": "story"} for i in range(20)]
+    text = {k: {str(i): {"tokens": 10, "finish": "stop"} for i in range(20)} for k in ("base", "mosv")}
+    base = {str(i): {"b1": False, "b2": False, "b3": False, "b4": False, "g1": True} for i in range(20)}
+    worse = {str(i): {"b1": True, "b2": True, "b3": True, "b4": True, "g1": i >= 3} for i in range(20)}
+    one = {str(i): {"b1": True, "b2": True, "b3": True, "b4": True, "g1": i >= 1} for i in range(20)}
+    assert compare.numbers(rows, text, {"base": base, "mosv": worse})["story"]["guard_fell"] is True
+    assert compare.numbers(rows, text, {"base": base, "mosv": one})["story"]["guard_fell"] is False   # one flipped verdict is noise

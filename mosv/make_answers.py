@@ -5,6 +5,11 @@
 
 Kept: answers that finished by themselves and are not a loop. With --check (Claude Haiku, needs a key): also all guards
 and three quarters of the checks. Finished answers are saved at once; a rerun writes only what is missing.
+
+With --check the gate runs first (mosv/gate.py): on some prompts of each topic the model also answers plain, and a
+topic whose rules make the answers pass the guard less often gets NO training answers. The experts copy the told
+answers, so rules that cost soundness give a model that costs soundness; checking the kept answers one by one does
+not prevent that. --no-gate skips it. A prompt may carry a "group" (its source or form): groups are gated apart.
 """
 
 from __future__ import annotations
@@ -28,7 +33,8 @@ def load(path: Path) -> list[dict]:
             raise SystemExit(f"{path} row {n}: needs a topic and a prompt")
         if not has_rules(r["topic"]):
             raise SystemExit(f"{path} row {n}: topic {r['topic']!r} has no rules (add it to topics.toml)")
-        rows.append({"id": r.get("id") or hashlib.sha256(r["prompt"].encode()).hexdigest()[:16], "topic": r["topic"], "prompt": r["prompt"]})
+        rows.append({"id": r.get("id") or hashlib.sha256(r["prompt"].encode()).hexdigest()[:16], "topic": r["topic"], "prompt": r["prompt"],
+                     **({"group": r["group"]} if r.get("group") else {})})
     if not rows:
         raise SystemExit(f"no prompts in {path}")
     return rows
@@ -52,14 +58,41 @@ def good(passed: dict[str, bool]) -> bool:
     return guard == 1.0 and behavior >= 0.75
 
 
+def gated(rows: list[dict], out: Path, raw: Path, per_topic: int, card: str | None) -> list[dict]:
+    """The rows of the topics whose rules pass the gate. The told answers the gate wrote are put into `raw`, so they
+    are not written twice."""
+    from mosv import gate  # here, not at the top: gate.py imports load and verdicts from this module
+
+    name = out.with_name(out.stem + "_gate")
+    report = gate.run(gate.sample(rows, per_topic), name, card)
+    failed = sorted(t for t, e in report.items() if not e["passes"])
+    for topic in failed:
+        print(f"gate: no training answers for {topic!r}: its rules do not pass (numbers in {name.with_suffix('.json')}). "
+              "Change the rules and run again, or give --no-gate to train it anyway.")
+    rows = [r for r in rows if r["topic"] not in failed]
+    if not rows:
+        raise SystemExit("gate: every topic failed, nothing to write")
+    wanted, done = {r["id"] for r in rows}, {(a["id"], a["variant"], a["copy"]) for a in read_rows(raw)}
+    for a in read_rows(name.with_suffix(".answers.jsonl")):
+        if a["variant"] == "told" and a["id"] in wanted and (a["id"], a["variant"], a["copy"]) not in done:
+            append_row(raw, a)
+    return rows
+
+
 def main(argv=None) -> None:
     p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     p.add_argument("--prompts", type=Path, required=True)
     p.add_argument("--out", type=Path, required=True)
     p.add_argument("--check", action="store_true", help="keep only answers that pass the topic's checks (Claude Haiku)")
     p.add_argument("--card", help="write on this llama.cpp device only, e.g. Vulkan0")
+    p.add_argument("--no-gate", action="store_true", help="with --check: write answers for every topic without the gate")
+    p.add_argument("--gate-prompts", type=int, default=40, help="prompts per topic the gate answers plain and told")
     args = p.parse_args(argv)
     rows, raw = load(args.prompts), args.out.with_suffix(".raw.jsonl")
+    if args.check and not args.no_gate:
+        rows = gated(rows, args.out, raw, args.gate_prompts, args.card)
+    elif not args.check:
+        print("not gated: without --check nothing is judged, so what the rules cost is not measured")
     if failed := answers.record(rows, {"told": 1}, TARGET.base_gguf, raw, card=args.card):
         raise SystemExit(f"{failed} answers failed: run again, it writes only the missing ones")
     wanted = {r["id"] for r in rows}

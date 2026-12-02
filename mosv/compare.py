@@ -19,6 +19,9 @@ from mosv.make_answers import load, verdicts
 from mosv.model import TARGET
 
 
+GUARD_FELL = 2  # answers: a topic's guard counts as fallen when the model passes it on this many fewer (and on 5 % fewer)
+
+
 def numbers(rows: list[dict], text: dict, passed: dict | None) -> dict:
     """Per topic: prompts, mean tokens, cut-off answers and, when checked, behavior, guard and how often it got better."""
     report = {}
@@ -34,6 +37,9 @@ def numbers(rows: list[dict], text: dict, passed: dict | None) -> dict:
             pairs = [(new[0], base[0]) for new, base in zip(share["mosv"], share["base"])]
             entry |= {"better": sum(n > b for n, b in pairs), "worse": sum(n < b for n, b in pairs), "same": sum(n == b for n, b in pairs)}
             entry["checks"] = {q: {k: mean([passed[k][i][q] for i in ids]) for k in text} for q in questions(topic)}
+            # the model passes the guard on clearly fewer answers than the base model: a loss beyond one or two flipped verdicts
+            lost = sum(g for _, g in share["base"]) - sum(g for _, g in share["mosv"])
+            entry["guard_fell"] = bool(lost >= max(GUARD_FELL, 0.05 * len(ids)))
         report[topic] = entry
     return report
 
@@ -69,6 +75,9 @@ def main(argv=None) -> None:
         line = f"{topic}: {e['prompts']} prompts, tokens {e['tokens_base']} -> {e['tokens_mosv']}, cut off {e['cut_off_base']} -> {e['cut_off_mosv']}"
         print(line + (f", behavior {e['behavior_base']} -> {e['behavior_mosv']}, guard {e['guard_base']} -> {e['guard_mosv']}, "
                       f"better {e['better']} worse {e['worse']} same {e['same']}" if passed else ""))
+        if e.get("guard_fell"):
+            print(f"  GUARD FELL on {topic}: the model's answers pass the guard less often than the base model's. The experts copy the "
+                  "answers written under the rules, so check the rules: python -m mosv.gate, on prompts like these.")
     print(f"-> {name('md')}, {name('json')}")
 
 
