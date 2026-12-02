@@ -92,7 +92,7 @@ no prompt cache) shows no measurable speed cost on one card, and 5.7% slower gen
 On two cards (layer split), llama-bench shows no difference (53.1 vs 53.4 tok/s), but the server test does: with
 fixed 512-token answers 50.17 (base) vs 47.32 tok/s (MoSV), **5.7% slower**; with natural answers 46.87 vs 44.51
 tok/s. Answers still arrive 23% sooner (16.4 → 12.7 s) because they are shorter (763 → 557 tokens). No answer in the
-speed test was cut off (0 of 40 reached the 2,048-token limit). Full tables, every answer and raw logs:
+speed test was cut off (0 of 40 reached the 2,048-token limit). Full tables, every answer and all timings:
 [results/speed_v6_0_1](https://github.com/mhndayesh/MoSV-Mixture-of-Steering-Vectors/tree/main/results/speed_v6_0_1).
 
 ## Checked inside the GGUF

@@ -24,19 +24,25 @@ venv/
 # Secrets and local settings
 .env
 .env.*
+key.txt
 secrets/
 .claude/
 .vscode/
 .idea/
 .compiler-runtime/
+wandb/
+.ipynb_checkpoints/
+.DS_Store
+Thumbs.db
 
 # This machine (copy mosv.example.toml)
 mosv.toml
 models/
 /llama.cpp/
 
-# The example data is ours
+# The example data and the test fixtures are ours
 !examples/*.jsonl
+!tests/**/*.jsonl
 data/
 topics.toml
 !examples/topics.toml

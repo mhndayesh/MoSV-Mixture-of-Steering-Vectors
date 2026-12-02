@@ -1,6 +1,6 @@
 # Speed: base Gemma 4 12B vs MoSV v6.0.1
 
-Setups: dual (Vulkan0 + Vulkan1, layer split), then single (Vulkan1); RX 9070 XT. One model at a time. llama-server flags `-ngl 99 -sm layer -fa on -c 8192 -np 1 --jinja --no-webui -ctk q8_0 -ctv q8_0`. Sampling `{"temperature": 1.0, "top_k": 64, "top_p": 0.95, "min_p": 0.0, "typical_p": 1.0, "repeat_penalty": 1.0, "presence_penalty": 0.0, "frequency_penalty": 0.0, "dry_multiplier": 0.0, "xtc_probability": 0.0, "top_n_sigma": -1.0, "mirostat": 0, "seed": 7}`. Thinking off, no prompt cache, warm-up not counted. Fixed runs: 512 new tokens each (end ignored), order base, MoSV, MoSV, base. Raw logs: `*_server.log`, `*_bench.log`. Every request: `speed.json`. Answers: `outputs.md`.
+Setups: dual (Vulkan0 + Vulkan1, layer split), then single (Vulkan1); RX 9070 XT. One model at a time. llama-server flags `-ngl 99 -sm layer -fa on -c 8192 -np 1 --jinja --no-webui -ctk q8_0 -ctv q8_0`. Sampling `{"temperature": 1.0, "top_k": 64, "top_p": 0.95, "min_p": 0.0, "typical_p": 1.0, "repeat_penalty": 1.0, "presence_penalty": 0.0, "frequency_penalty": 0.0, "dry_multiplier": 0.0, "xtc_probability": 0.0, "top_n_sigma": -1.0, "mirostat": 0, "seed": 7}`. Thinking off, no prompt cache, warm-up not counted. Fixed runs: 512 new tokens each (end ignored), order base, MoSV, MoSV, base. The raw llama.cpp logs (`*_server.log`, `*_bench.log`) are not in git. Every request: `speed.json`. Answers: `outputs.md`.
 
 Natural answers cut at the 2048-token limit: **0 of 40** (longest: 1060 tokens); every other answer ended on its own.
 

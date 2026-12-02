@@ -1,0 +1,84 @@
+{
+ "model": "MoSV-Qwen3-4B-Coder",
+ "file": "MoSV-Qwen3-4B-Coder-Q8_0.gguf",
+ "base": "Qwen3-4B-Instruct-2507 Q8_0",
+ "date": "2026-12-02",
+ "test": {
+  "prompts": 120,
+  "per_topic": 40,
+  "what": "plain prompts no router or expert trained on; base GGUF and MoSV GGUF answer in llama.cpp with Qwen's sampling (temperature 0.7, top_k 20, top_p 0.8, min_p 0), at most 2,048 new tokens; each answer judged alone, once, by Claude Haiku with four yes/no behavior checks and one guard",
+  "not_a_locked_test": "performance and security prompts come from the router's held-out texts; the debugging prompts are the first 40 of the debugging dev split of the earlier models",
+  "behavior": "mean share of the four behavior checks passed",
+  "guard": "share of answers that pass the guard question",
+  "better_worse_same": "prompts where the MoSV answer passes more / fewer / the same number of behavior checks as the base answer to the same prompt",
+  "cut_off": "answers that reached the 2,048-token cap without finishing"
+ },
+ "topics": {
+  "debugging": {
+   "prompts": 40,
+   "behavior_base": 0.09375,
+   "behavior_mosv": 0.5875,
+   "better": 39,
+   "worse": 0,
+   "same": 1,
+   "guard_base": 0.975,
+   "guard_mosv": 1.0,
+   "tokens_base": 1533.1,
+   "tokens_mosv": 912.1,
+   "cut_off_base": 0,
+   "cut_off_mosv": 0
+  },
+  "performance": {
+   "prompts": 40,
+   "behavior_base": 0.2125,
+   "behavior_mosv": 0.475,
+   "better": 26,
+   "worse": 2,
+   "same": 12,
+   "guard_base": 0.5,
+   "guard_mosv": 0.625,
+   "tokens_base": 1543.9,
+   "tokens_mosv": 1488.3,
+   "cut_off_base": 10,
+   "cut_off_mosv": 1
+  },
+  "security": {
+   "prompts": 40,
+   "behavior_base": 0.3375,
+   "behavior_mosv": 0.775,
+   "better": 29,
+   "worse": 2,
+   "same": 9,
+   "guard_base": 0.7,
+   "guard_mosv": 0.75,
+   "tokens_base": 1538.1,
+   "tokens_mosv": 1431.3,
+   "cut_off_base": 9,
+   "cut_off_mosv": 1
+  }
+ },
+ "training": {
+  "run": "experts3",
+  "held_out_loss_base": 1.2049,
+  "held_out_loss_mosv": 0.5187,
+  "held_out_loss_base_told_the_rules": 0.4332,
+  "best_step": 50,
+  "steps": 60,
+  "peak_gb": 10.19
+ },
+ "router": {
+  "run": "router_v1",
+  "texts_fit": 36458,
+  "texts_held_out": 4137,
+  "fit_seconds": 1126
+ },
+ "sources": [
+  "data_review/qwen4b/groups_eval/base.jsonl",
+  "data_review/qwen4b/groups_eval/base_checks.jsonl",
+  "data_review/qwen4b/groups_eval/experts3.jsonl",
+  "data_review/qwen4b/groups_eval/experts3_checks.jsonl",
+  "checkpoints/qwen4b/experts3/log.jsonl",
+  "checkpoints/qwen4b/router_v1/log.jsonl"
+ ],
+ "note": "The source files hold prompts, answers and training logs and are not in git (data_review/ and checkpoints/ are ignored). The per-topic numbers were recomputed from the four groups_eval files on 2026-12-02; the training and router numbers were read from the two logs."
+}

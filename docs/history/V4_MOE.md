@@ -1,7 +1,7 @@
 # v4: the steering as a real MoE layer that stock llama.cpp runs (branch `v4-moe`)
 
-> **History.** This page describes an earlier stage of the project. Files it names that are not on `main` are at the git tag
-> `pre-cleanup-2026-12-01` or commit `8de5985`. To make a model today: [QUICKSTART.md](QUICKSTART.md).
+> **History.** A record of an earlier generation, true when written. Its commands no longer run on `main`: the code it
+> names is at git tag `pre-cleanup-2026-12-01` (up to v6.0.1 on Gemma) or commit `8de5985` (after it). Current method: [QUICKSTART.md](../QUICKSTART.md).
 
 Goal (owner, 2026-11-25): one GGUF that llama.cpp runs with no custom code and no proxy, by reusing an MoE
 architecture llama.cpp already has. v3 (tag `v3-control-vectors`) stays as it is.
@@ -50,7 +50,7 @@ Differences from v3, and the risks they bring:
 
 Layers 18 and 27 are easier because the steering from layer 9 is already in the hidden state.
 
-**One GGUF, stock llama.cpp:** `C:\llm\models\qwen3-4b-steer\MoSV-Qwen3-4B-F16.gguf` (8.10 GB, 55 MB more
+**One GGUF, stock llama.cpp:** `<models>/qwen3-4b-steer/MoSV-Qwen3-4B-F16.gguf` (8.10 GB, 55 MB more
 than Qwen). 86 full-length answers with `moe/full_test.py`, one full copy per card (never tensor parallel):
 138,947 tokens in 379 s = **367 tok/s**, 1 answer hit the 8,192-token cap. Openings match the v3 steered answers.
 

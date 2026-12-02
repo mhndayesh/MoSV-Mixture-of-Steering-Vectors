@@ -1,7 +1,7 @@
 # v6 on Gemma 4 12B: what went wrong, what is right, and v6.0.1
 
-> **History.** This page describes an earlier stage of the project. Files it names that are not on `main` are at the git tag
-> `pre-cleanup-2026-12-01` or commit `8de5985`. To make a model today: [QUICKSTART.md](QUICKSTART.md).
+> **History.** A record of an earlier generation, true when written. Its commands no longer run on `main`: the code it
+> names is at git tag `pre-cleanup-2026-12-01` (up to v6.0.1 on Gemma) or commit `8de5985` (after it). Current method: [QUICKSTART.md](../QUICKSTART.md).
 
 Branch `bonsai`, 2026-11-26. Code: `v6/` (the RL version that gave no gain) and `v6_0_1/` (the corrected version).
 The reusable recipe, the data structure, the data rules and the training methods are in [REFERENCE.md](REFERENCE.md).
@@ -14,8 +14,8 @@ The reusable recipe, the data structure, the data rules and the training methods
 - v6.0.1 measures the room first, scores single behaviors with yes/no checks, and teaches by "tell, check, train"
   instead of trial and error.
 - Status of v6.0.1: **done and shipped** (2026-11-27). Three topics trained (debugging, teaching, story). On the
-  locked test the trained model passes more behavior checks on 98% / 81% / 62% of prompts. Section 5.6 has the
-  final result; the write-up is [paper/archive/paper_v6_0_1.md](../paper/archive/paper_v6_0_1.md).
+  locked test (43 prompts per topic) the trained model passes more behavior checks than the base on 41 teaching, 29
+  debugging and 17 story prompts, and fewer on 0, 2 and 7. Section 5.6 has the final result; the write-up is [paper/archive/paper_v6_0_1.md](../../paper/archive/paper_v6_0_1.md).
 
 Words used below: **plain** = the user's prompt alone. **Told** = the same prompt with the topic's rules in a system
 message. **Guard** = a yes/no question about correctness that must not get worse.
@@ -33,7 +33,7 @@ message. **Guard** = a yes/no question about correctness that must not get worse
 
 | Run | Setting | Result |
 |---|---|---|
-| `gemma_full` | 125 updates, lr 1e-3, then 3e-3 | In-training dev checks (42 prompts): 59.5, 53.6, 58.3, 56.0, 52.4% wins. On 140 dev prompts scored one by one: base 3.39, checkpoints 3.30 to 3.41. **No gain** |
+| `gemma_full` | 125 updates, lr 1e-3, then 3e-3 | In-training dev checks (42 prompts; a tie counts as half a win): 59.5, 53.6, 58.3, 56.0, 52.4% wins. On 140 dev prompts scored one by one: base 3.39, checkpoints 3.30 to 3.41. **No gain** |
 | `gemma_w2` | 96 updates, expert strength lr raised 10x (0.03) | Dev wins 53.6, 59.5, then **38.1%**. Stopped |
 
 ## 2. The issues: wrong techniques and what each one caused
@@ -115,7 +115,9 @@ Read it like this: a topic is trained when telling the model adds at least 15 po
 at most 10 points, and the checker repeats itself at least 85% of the time. The Haiku column is Haiku answering the
 plain prompt; it is shown for reference and is not part of the rule.
 
-What the single questions show (plain -> told, 60 answers each; all of them are in `results/v6_0_1_gate.json`):
+What the single questions show (plain -> told, 60 answers each). The table above and these numbers are the run saved
+as `results/v6_0_1_gate_story_v2.json`; `results/v6_0_1_gate.json` is the other 60-prompt run, where explanation and
+engineering swap verdicts (section 5.6):
 
 | Topic | Question | Plain | Told |
 |---|---|---|---|
@@ -152,8 +154,9 @@ runs and one answer flipped a verdict. The default is now 60.
 
 ### 5.4 The training set is made of verified better answers
 
-Small test, 30 training prompts per topic, one told answer each (`build_data.py`, report in
-`results/v6_0_1_data.json`; run before explanation passed the gate, so it covers three topics):
+Small test, 30 training prompts per topic, one told answer each (`build_data.py`; run before explanation passed the
+gate, so it covers three topics). Its report was `results/v6_0_1_data.json`; that file now holds the full build of
+section 5.6 (300 prompts per topic), which overwrote it:
 
 | Topic | Kept | Behavior, plain answer | Behavior, kept answer | Tokens, plain -> kept | Why the others were dropped |
 |---|---|---|---|---|---|
@@ -194,46 +197,56 @@ flipped between runs and were left out). Run `gemma_v601`:
 **Locked test, checkpoint 100** (300 prompts, plain prompts, answered by the built GGUF in llama.cpp, the baseline's
 settings; `results/v6_0_1_eval_test_gemma_v601_steer_0100.json`):
 
-| Topic | Behavior, base -> trained | Trained better on | Guard, base -> trained | Tokens, base -> trained |
-|---|---|---|---|---|
-| **Teaching** | 0.58 -> **0.97** | **98%** | 0.95 -> 0.91 | 986 -> 325 |
-| **Debugging** | 0.17 -> **0.44** | **81%** | 0.98 -> 0.95 | 828 -> 544 |
-| **Story** | 0.73 -> **0.81** | **62%** | 1.00 -> 1.00 | 860 -> 711 |
-| Explanation (not trained) | 0.34 -> 0.34 | 50% | 0.70 -> 0.81 | 736 -> 739 |
-| Email (not trained) | 0.69 -> 0.69 | 49% | 1.00 -> 0.98 | 292 -> 286 |
-| Engineering (not trained) | 0.77 -> 0.71 | 39% | 0.69 -> 0.79 | 785 -> 765 |
+| Topic | Prompts | Behavior, base -> trained | Trained better / worse / same | Guard, base -> trained | Tokens, base -> trained |
+|---|---|---|---|---|---|
+| **Teaching** | 43 | 0.58 -> **0.97** | **41** / 0 / 2 | 0.95 -> 0.91 | 986 -> 325 |
+| **Debugging** | 43 | 0.17 -> **0.44** | **29** / 2 / 12 | 0.98 -> 0.95 | 828 -> 544 |
+| **Story** | 43 | 0.73 -> **0.81** | **17** / 7 / 19 | 1.00 -> 1.00 | 860 -> 711 |
+| Explanation (not trained) | 43 | 0.34 -> 0.34 | 9 / 9 / 25 | 0.70 -> 0.81 | 736 -> 739 |
+| Email (not trained) | 43 | 0.69 -> 0.69 | 11 / 12 / 20 | 1.00 -> 0.98 | 292 -> 286 |
+| Engineering (not trained) | 42 | 0.77 -> 0.71 | 7 / 16 / 19 | 0.69 -> 0.79 | 785 -> 765 |
+
+Better / worse / same = the number of prompts where the trained answer passes more, fewer or the same number of
+behavior checks as the base answer to the same prompt. (Corrected 2026-12-02: this column used to show one percentage,
+98 / 81 / 62 / 50 / 49 / 39 %, that counted every tie as half a win. The result file still holds that figure as
+`trained_wins_pct`.)
 
 - Teaching reaches its ceiling (told: 0.99); story is close (0.83); debugging more than doubles but stays below
-  its ceiling (0.58).
+  its ceiling (0.58). The told levels were measured on 60 dev prompts per topic (`results/v6_0_1_gate.json`), not on
+  the test.
 - Correctness cost on teaching: 0.95 -> 0.91.
-- **Engineering, not trained, lost ground** on the locked test (0.77 -> 0.71, 39% wins), though it gained on dev
-  (0.75 -> 0.79). Likely cause: engineering tokens routed to the debugging expert. Fix to try: fit the router with
+- **Engineering, not trained, lost ground** on the locked test (0.77 -> 0.71; 7 prompts better, 16 worse, 19 the same
+  of 42), though it gained on dev (0.75 -> 0.79). Likely cause: engineering tokens routed to the debugging expert. Fix to try: fit the router with
   engineering prompts as their own group of "none" texts.
 - The old overall 1-5 score was not rerun on the trained model.
-- **Checked inside the GGUF** (`v6/verify.py`): in llama.cpp the experts change next-token log-probabilities by
+- **Checked inside the GGUF** (`v6/verify.py`; 24 prompts, `results/v6_0_1_verify_upd100.json`): in llama.cpp the experts change next-token log-probabilities by
   1.6-2.0 on trained topics and 0.13-0.21 on untrained topics and everyday prompts (top token changed 22-33% vs
   0-2%); PyTorch and llama.cpp agree at 0.89. Chat demo: `results/v6_0_1_demo.md`.
 
 ### 5.7 Speed and answer length (2026-11-27)
 
-`reports/speed_v6_0_1.py`, results in `results/speed_v6_0_1/` (tables, every request, every answer, raw llama.cpp
-logs); images by `reports/speed_chart_v6_0_1.py`.
+`reports/speed_v6_0_1.py`, results in `results/speed_v6_0_1/` (tables, every request, every answer; the raw llama.cpp
+logs are not in git); images by `reports/speed_chart_v6_0_1.py`.
 
 - **Controls:** the same llama.cpp build and flags, one model at a time, the same 10 hand-written prompts, Gemma's
   recommended sampling with every sampler explicit, seed 7, thinking off, no prompt cache, warm-up not counted. Two
   cards (layer split), then one card. Fixed-length runs at 512 tokens in the order base, MoSV, MoSV, base;
   llama-bench pp512/tg128 x5.
-- **Same speed:** one card, llama-bench generation 58.1 (base) vs 60.0 (MoSV) tok/s, prompt reading 1,973 vs 1,975;
+- **Speed, llama-bench:** one card, generation 58.1 (base) vs 60.0 (MoSV) tok/s, prompt reading 1,973 vs 1,975;
   two cards 53.1 vs 53.4 and 1,974 vs 1,935.
-- **Shorter answers:** 783 -> 539 tokens (-31%) on one card, 763 -> 557 (-27%) on two; locked test 748 -> 561 (-25%,
-  teaching -67%, debugging -34%, story -17%, untrained topics within 3%).
+- **Speed, server with fixed 512-token answers:** one card 55.37 vs 54.83 tok/s (-1.0%); two cards 50.17 vs 47.32
+  (**-5.7%**). So the experts cost nothing measurable on one card and 5.7% of generation speed in the two-card
+  server test.
+- **Shorter answers:** 783 -> 539 tokens (-31%) on one card, 763 -> 557 (-27%) on two; locked test 748 -> 561 (-25%)
+  over the 257 judged prompts (all 300, math included: 707 -> 546); teaching -67%, debugging -34%, story -17%,
+  untrained topics within 3%.
 - **Faster answers:** 13.8 -> 9.6 s per answer on one card (-31%), 16.4 -> 12.7 s on two (-23%).
 - **Nothing cut off:** 0 of 40 natural answers reached the 2,048-token limit (longest 1,060).
 - **Lesson:** the first run was thrown away because LM Studio had a model loaded on the same GPUs, and llama.cpp's
   Vulkan "free memory" figure did not show it. The script now reads Windows' GPU memory counters before each load.
 
-![Speed summary](../paper/archive/figures_v6_0_1/4_speed_summary.png)
-![Answer length on the locked test](../paper/archive/figures_v6_0_1/5_answer_length_locked_test.png)
+![Speed summary](../../paper/archive/figures_v6_0_1/4_speed_summary.png)
+![Answer length on the locked test](../../paper/archive/figures_v6_0_1/5_answer_length_locked_test.png)
 
 ## 6. v6.0.1: the code
 

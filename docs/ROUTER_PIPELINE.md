@@ -1,98 +1,213 @@
 # Router data pipeline
 
-A full worked example: the router of MoSV-Qwen3-4B-Coder (classes locked 2026-12-02). To use your own groups, change
-`router_data/groups.py` and `sources.py`, or only write `train.jsonl` and `held.jsonl` (`{"label", "prompt"}`, optional `"answer"`) in
-a folder and train with `--router-data FOLDER`. Parts of this example's data (the old design pool, bug reports, everyday
-prompts) are research data that is not in the repo; `fetch` gets the public part.
+How to train a router on a lot of labeled data. A full worked example: the router of MoSV-Qwen3-4B-Coder (classes locked
+2026-12-02). For the small road with your own topics, read [QUICKSTART.md](QUICKSTART.md) first.
 
-The router sends every token to one of four classes. It is trained first, then the experts.
+The router sends every token to one of four classes. In this example it is trained first, then the experts.
 
 | Class | What goes in | Where its data comes from |
 |---|---|---|
-| `debugging` | bug reports | one data set, one topic: no labeling needed (locked) |
-| `performance` | speed, scaling, caching, data models and queries, services and APIs, events, consistency, failover | design questions, sorted by Haiku |
-| `security` | access, encryption, privacy, attacks, audit, deployment, hosting, rollout, monitoring, backups | design questions, sorted by Haiku |
+| `debugging` | bug reports | one data set, one topic: no labeling needed |
+| `performance` | speed, scaling, caching, data models and queries, services and APIs, events, consistency, failover | design questions, sorted by Claude Haiku |
+| `security` | access, encryption, privacy, attacks, audit, deployment, hosting, rollout, monitoring, backups | design questions, sorted by Claude Haiku |
 | `none` | everything else: the model stays unchanged | everyday prompts |
 
 Database questions: choosing, modelling, querying or scaling data is `performance`; access, auditing, backup or
-administering the server is `security`. The definition Haiku gets is `router_data/groups.py`, the only copy.
+administering the server is `security`. The definition Haiku gets is in `router_data/groups.py`. It is the only copy for
+design questions; `router_data/wildchat.py` has its own one-line class list.
+
+## What you can reproduce
+
+| Part | Texts in the example | Can a stranger get it? |
+|---|---|---|
+| DBA and Information Security Stack Exchange, Stack Exchange API questions | 14,037 | yes: `router_data.fetch` downloads them |
+| The older pool: Software Engineering Stack Exchange questions and architecture decision records | 9,992 | no: private files, not downloaded. `collect` skips them |
+| Bug reports (`debugging`) | 9,396 | no: private. Give your own with `build --extra` |
+| Everyday prompts (`none`) | 4,947 | no: private. Give your own with `build --extra` |
+| The model's own answers | 2,223 | no: written by earlier runs. Without them the router trains on prompts only |
+
+Counted in `data_review/router_data/train.jsonl` and `held.jsonl` (40,595 texts, not in git). So from public data you
+get 14,037 of the example's 24,029 performance and security prompts, and you bring your own `none` and `debugging`
+rows. The same numbers will not come out.
+
+Two ways to use your own data:
+
+- Change `router_data/groups.py` (the classes) and `router_data/sources.py` (the readers), then run the steps below.
+- Or skip the pipeline: write `train.jsonl` and `held.jsonl` with rows `{"label", "prompt"}` and an optional `"answer"`
+  into a folder and train with `--router-data FOLDER`. The files must contain rows labeled `none`.
 
 ## Run it, start to end (PowerShell, repo root)
 
+Needs the setup of [QUICKSTART.md](QUICKSTART.md) steps 1-4, an Anthropic API key for the labeling, and for step 0 the
+program 7-Zip (<https://www.7-zip.org>) on the PATH.
+
 ```powershell
-python -m router_data.fetch                  # 0. download the public sources (about 700 MB, skipped if there)
-python -m router_data.collect                # 1. read, filter, drop repeats and locked prompts
-python -m router_data.label --limit 30       # 2. look at 30 labels first (costs about a cent)
-python -m router_data.label                  #    label the rest (24,152 of 24,175 labeled, 23 failed: 17 min, $2.78; a rerun does only what is missing)
-python -m router_data.build                  # 3. join everything -> train.jsonl, held.jsonl
-$env:MOSV_MODEL = "qwen4b"
+python -m router_data.fetch                  # 0. download the public sources: about 700 MB, 1 GB on disk
+python -m router_data.collect                # 1. read every source that is there, filter, drop repeats and locked prompts
+python -m router_data.label --limit 30       # 2. look at 30 labels first: nothing is saved
+python -m router_data.label                  #    label the rest
+python -m router_data.build --extra my_prompts.jsonl      # 3. join everything -> train.jsonl, held.jsonl
+$env:MOSV_MODEL = "qwen4b"                   #    bash: export MOSV_MODEL=qwen4b
 python -m mosv.train --run router_v1 --router-only --router-data data_review/router_data    # 4. the router
-python -m router_data.write_answers --per-group 100                                           # 5. the model writes the answers
-python -m router_data.eval_answers --card Vulkan0                                             # 6. base answers to compare with, while the other card trains
+python -m router_data.write_answers --per-group 100       # 5. the model writes the training answers
+python -m router_data.eval_answers --card Vulkan0         # 6. base answers to compare with later
 python -m mosv.train --run NAME --data data_review/qwen4b/groups_train.jsonl --reuse-router checkpoints/qwen4b/router_v1/router.pt   # 7. the experts
 ```
 
-Step 7 needs answers with the topics named `debugging`, `performance`, `security`. Own answers work too (`--data FILE`).
-One command can do steps 4 and 7 together: `--data FILE --router-data data_review/router_data`.
+| Step | Reads | Writes | Notes |
+|---|---|---|---|
+| 0 `fetch` | the internet | `data_review/system_design_raw/` | Skips what is there. A rerun downloads only tags of `fetch.TAGS` that the file does not hold yet. It takes questions 101-200 by votes of each tag |
+| 1 `collect` | the raw sources | `rows.jsonl` | A source whose files are missing is skipped with one line. Dev and test prompts are locked out only if they are under `data_review/v6/` (private layout); without them nothing is locked |
+| 2 `label` | `rows.jsonl` | `labels.jsonl`, `labels.stamp` | One Haiku call per question. In the example: 24,152 of 24,175 labeled, 23 failed, 17 min, $2.78. A rerun labels only what is missing |
+| 3 `build` | `rows.jsonl`, `labels.jsonl`, your `--extra` files, answers | `train.jsonl`, `held.jsonl` | Stops when there is no `none` row. Options below |
+| 4 `mosv.train --router-only` | `train.jsonl`, `held.jsonl` | `checkpoints/qwen4b/router_v1/router.pt`, `log.jsonl` | In the example: 19 min |
+| 5 `write_answers` | `rows.jsonl`, `labels.jsonl` | `data_review/qwen4b/groups_answers.jsonl`, `groups_train.jsonl` | Needs `llama-server`. Prompts: clearly labeled, not held out by the router. An answer is kept if it finished by itself |
+| 6 `eval_answers` | `rows.jsonl`, `labels.jsonl` | `data_review/qwen4b/groups_eval/base.jsonl` | 40 held-out prompts per group, plain. `--model X.gguf --tag NAME` does the same for a trained model |
+| 7 `mosv.train` | `groups_train.jsonl`, `router.pt` | `checkpoints/qwen4b/NAME/` | The topics in the data must be named like the router's classes |
+
+`build` options:
+
+| Option | What it does |
+|---|---|
+| `--extra FILE ...` | your own labeled prompts, rows `{"label", "prompt"}`. This is how you give `none` and `debugging` rows |
+| `--answers FILE ...` | finished answers, rows `{"topic", "prompt", "answer"}`. Default: Qwen3-4B's file, `data_review/qwen4b/build/answers.jsonl`, **whatever `MOSV_MODEL` is**. For another model, name its files |
+| `--out FOLDER` | where `train.jsonl` and `held.jsonl` go. Default: `data_review/router_data` |
+| `--all-topics` | story, explanation, professional email and teaching become classes too (8 classes). Their prompts are private files; WildChat adds real user requests (below) |
+
+One command can do steps 4 and 7 together: `python -m mosv.train --run NAME --data FILE --router-data data_review/router_data`.
+Step 5 also adds the debugging answers of the model's earlier training set, and step 6 the first 40 private debugging
+dev prompts. Without those files they are left out.
+
+### Optional steps
+
+**Pick the answer prompts by quality** (added after the Coder, which did not use them):
+
+```powershell
+python -m router_data.score --per-group 1200          # Haiku scores each clearly labeled question 1-5 on three points
+python -m router_data.prompts --per-group 250 --test 40
+```
+
+| Step | Reads | Writes | Notes |
+|---|---|---|---|
+| `score` | `rows.jsonl`, `labels.jsonl` | `scores.jsonl` | Points: a situation of the asker's own, enough detail, a real trade-off. A question qualifies with 12 of 15 points and 4 or more for the situation. A rerun scores only what is missing |
+| `prompts` | `rows.jsonl`, `labels.jsonl`, `scores.jsonl` | `prompts_train.jsonl`, `prompts_test.jsonl`, rows `{"id", "topic", "prompt"}` | The test prompts come from the router's held-out side. `--debugging N` adds bug reports from private files |
+
+The two prompt files fit `mosv.make_answers --prompts` and `mosv.compare --prompts` ([QUICKSTART.md](QUICKSTART.md) steps 7 and 9).
+
+**Real user requests from WildChat**, for `build --all-topics`. `fetch` does not download it; the first command does
+(about 450 MB; accept the data set's terms on Hugging Face if it asks):
+
+```powershell
+hf download allenai/WildChat-1M --repo-type dataset --include "data/train-0000[01]-*.parquet" --local-dir data_review/system_design_raw/wildchat
+python -m router_data.wildchat --limit 20000
+```
+
+| Step | Reads | Writes | Notes |
+|---|---|---|---|
+| `wildchat` | every `.parquet` file under `data_review/system_design_raw/wildchat/` | `wildchat.jsonl`, rows `{"label", "prompt", "key"}` | Keeps the first message of English, non-toxic conversations. Haiku gives each one class. `build` leaves out its `performance` and `security` labels |
 
 ## How to make data in groups
 
-1. **Choose few groups that do not overlap.** If a person would often say "both", merge them. Six branches got
-   61-63 % of unseen tokens right; two groups got 86-87 %. More data did not fix the six (100 -> 900 prompts per
-   branch: +6 to 8 points).
+1. **Choose few groups that do not overlap.** If a person would often say "both", merge them. Six system-design
+   branches were tried first: the router got 61-63 % of their unseen tokens right
+   ([history](history/SYSTEM_DESIGN_BRANCHES.md)). The two groups here get 83-87 % (`performance`) and 87-89 %
+   (`security`) of unseen prompt tokens right ([Result](#result)).
 2. **One data set, one topic? Use it as it is** (debugging, everyday prompts). **Mixed data set? Sort it** with one
    Haiku call per question. A site name is only a hint: part of the DBA questions are about security, and the other way round.
 3. **Write the group definitions as decisions, not keywords**, and say where the border cases go (databases above).
 4. **Look at 30 labels before paying for all.** Check the border cases by hand.
-5. **Filter first, then label:** a fitting tag, votes, an answer, not closed, 60+ words, 3,000 characters at most, prose.
+5. **Filter first, then label.** Each source has its own filter (`router_data/sources.py`). The DBA and Security dumps:
+   2 or more votes, an answer, not closed, a fitting tag, 60 or more words, 3,000 characters at most. The API questions:
+   the same length limits and under 15 % code; their tags and votes are `fetch`'s choice.
 6. **Never let dev or test prompts in** (`collect.locked()`), drop repeats, and hold out one prompt in ten. A prompt and
-   all its answers stay on one side: copies on both sides made an earlier check read 78-84 % when it was about 50 %.
+   all its answers stay on one side, or the held-out number reads too high.
 7. **Do not cut the big groups.** The training counts every class the same.
 8. **Add answers, not only prompts.** The router also picks for every answer token.
-9. **More of a weak group:** add tags to `fetch.TAGS` or a reader to `sources.SOURCES`, then rerun steps 1-4.
+9. **More of a weak group:** add tags to `fetch.TAGS` or a reader to `sources.SOURCES`, then run steps 0-4 again.
+   `fetch` downloads only the new tags.
 
 Changing the groups: edit `groups.py`, move `labels.jsonl` away (a stamp refuses to mix old and new labels), run again.
 
 ## Memory
 
-To fit the router, the model's hidden state is kept at every sampled token (16 per prompt, 128 per answered text): for
-Gemma 4 12B 3,840 numbers each. The all-topics Gemma router has 78,620 texts: about 1.9 million sampled tokens, which
-would need about 44 GB of RAM and 14.6 GB of card memory per layer if kept in memory (estimate, 2026-12-02; the run was
-stopped before). So they go to disk in 2.5 GB pieces and are read back piece by piece while the card trains: at most
-5 GB of RAM, about 49 GB of disk for that run, deleted at the end (`mosv/router.py`, `Store`).
+To fit the router, the model's hidden state is kept at sampled tokens (16 per prompt, 128 per text with an answer) at
+each of the three expert layers. The biggest run so far is the all-topics data on Gemma 4 12B:
+
+| | |
+|---|---|
+| Texts | 78,620 to fit and 8,908 held out, in 8 classes (`data_review/router_data_all`, not in git) |
+| Sampled tokens | 1.82 million to fit, 2.04 million with the held-out ones |
+| One hidden state | 3,840 numbers (Gemma 4 12B), 2 bytes each |
+| Disk | about 47 GB for the three layers. The run refuses to start with less than 1.2 times that free (about 56 GB). Deleted at the end |
+| RAM | by design two pieces of 2.5 GB at once. The whole process used more: about 5-6 GB was seen while collecting (5.0-6.2 GB, watched on 2026-12-02, not logged) |
+
+So the hidden states go to disk in pieces of 2.5 GB, under `checkpoints/<model>/<run>/router_cache`, and are read back
+piece by piece while the card trains (`mosv/router.py`, `Store`).
+
+**The pieces are written in random batch order.** An earlier version wrote them sorted by text length; fitting piece
+after piece then forgot whole classes (Gemma 4 12B, first layer: 0.4-79 % of prompt tokens right per class). Fixed
+2026-12-02; the test `test_router_batches_reach_the_disk_mixed_not_sorted_by_length` guards it. The router in
+[Result](#result) was fitted before the disk pieces existed, so it was not affected.
 
 ## Files
 
 | File | Job |
 |---|---|
 | `router_data/groups.py` | the locked classes and the sorting prompt |
-| `router_data/fetch.py`, `sources.py` | downloads with checksums; one reader and filter per source |
+| `router_data/files.py` | where every file of the pipeline is; helpers the steps share |
+| `router_data/fetch.py` | step 0: downloads with checksums |
+| `router_data/sources.py` | one reader and one filter per source |
 | `router_data/collect.py`, `label.py`, `build.py` | steps 1, 2, 3 |
-| `router_data/write_answers.py`, `eval_answers.py` | the training answers; answers to compare models with |
+| `router_data/write_answers.py`, `eval_answers.py` | steps 5 and 6: the training answers; answers to compare models with |
+| `router_data/score.py`, `prompts.py` | optional: answer prompts and test prompts picked by quality |
+| `router_data/wildchat.py` | optional: real user requests, labeled, for `build --all-topics` |
 | `mosv/router.py` | fitting and checking the router (step 4) |
 | `tests/test_router_data.py` | tests |
-| `data_review/router_data/` | `rows`, `labels`, `train`, `held` (private, not in git) |
 
-Sources: Software Engineering, DBA, Information Security, Stack Overflow, Server Fault and DevOps Stack Exchange
-(CC BY-SA), and architecture decision records. Keep the data private.
+Data files, all under `data_review/`, which is not in git:
+
+| File | Made by | Rows |
+|---|---|---|
+| `system_design_raw/` | `fetch`, and by hand for WildChat | the downloaded sources |
+| `router_data/rows.jsonl` | `collect` | `{"id", "key", "source", "prompt"}`, one per question |
+| `router_data/labels.jsonl`, `labels.stamp` | `label` | `{"id", "group", "clear"}`; the stamp of the group definitions they were made under |
+| `router_data/train.jsonl`, `held.jsonl` | `build` | `{"label", "prompt", "answer", "source", "key"}`: what the router trains on |
+| `router_data/scores.jsonl` | `score` | `{"id", "situation", "detail", "tradeoff", "total"}` |
+| `router_data/prompts_train.jsonl`, `prompts_test.jsonl` | `prompts` | `{"id", "topic", "prompt"}` |
+| `router_data/wildchat.jsonl` | `wildchat` | `{"label", "prompt", "key"}` |
+| `<model>/groups_answers.jsonl`, `groups_train.jsonl` | `write_answers` | every answer written; the kept ones |
+| `<model>/groups_eval/<tag>.jsonl` | `eval_answers` | answers to the comparison prompts |
+
+Sources of the example: DBA, Information Security, Software Engineering, Stack Overflow, Server Fault and DevOps Stack
+Exchange (CC BY-SA), architecture decision records, and for `--all-topics` WildChat (its module names the license as
+ODC-BY). The example's data is not published.
 
 ## Result
 
-Router (`router_v1`, Qwen3-4B, 36,458 texts, 19 min), tokens of unseen text sent to the right expert (range over the
-three layers; 4,137 held-out texts):
+This is MoSV-Qwen3-4B-Coder, the model the example made. Its experts were trained with the **first version** of the
+`performance` rules; the code now holds the second version (`mosv/branches.py`, `GROUPS`), so a new run will not
+repeat these numbers.
+
+Router (`router_v1`, Qwen3-4B, 36,458 texts fitted, 19 min): share of tokens of unseen text sent to the right class,
+over 4,137 held-out texts. `none` is given per layer (9 / 18 / 27), the others as the range over the three layers.
 
 | | none | debugging | performance | security |
 |---|---|---|---|---|
-| Prompts | 99-100 % | 97-98 % | 83-87 % | 87-89 % |
-| Answers | 99-100 % | 99-100 % | 94-96 % | 62-67 % (only 8 answers) |
+| Prompts | 99.3 / 99.5 / 99.4 % | 97-98 % | 83-87 % | 87-89 % |
+| Answers | 99.5 / 99.9 / 99.7 % | 99-100 % | 94-96 % | 62-67 % (only 8 answers) |
 
-Experts (`experts3`, 350 answers, 11 min, 10.2 GB, best step 50): held-out loss 1.205 -> 0.519 (the plain model told the
-rules: 0.433). On 120 prompts nobody trained on, base -> trained, plain prompts, yes/no checks (Haiku):
+Experts (`experts3`, 350 answers, 11 min, 10.2 GB, best step 50 of 60): held-out loss 1.205 -> 0.519 (the plain model
+told the rules: 0.433). On 120 prompts that no router or expert trained on, base -> trained, plain prompts, yes/no checks
+by Claude Haiku:
 
-| | Behavior | Guard | Better / worse | Mean tokens | Cut at 2,048 tokens |
+| Topic | Behavior | Guard | Better / worse / same | Mean tokens | Cut off at 2,048 tokens |
 |---|---|---|---|---|---|
-| debugging (40) | 0.09 -> 0.59 | 0.97 -> 1.00 | 39 / 0 | 1,533 -> 912 | 0 -> 0 |
-| performance (40) | 0.21 -> 0.47 | 0.50 -> 0.62 | 26 / 2 | 1,544 -> 1,488 | 10 -> 1 |
-| security (40) | 0.34 -> 0.78 | 0.70 -> 0.75 | 29 / 2 | 1,538 -> 1,431 | 9 -> 1 |
+| debugging (40) | 0.09 -> 0.59 | 0.98 -> 1.00 | 39 / 0 / 1 | 1,533 -> 912 | 0 -> 0 |
+| performance (40) | 0.21 -> 0.48 | 0.50 -> 0.63 | 26 / 2 / 12 | 1,544 -> 1,488 | 10 -> 1 |
+| security (40) | 0.34 -> 0.78 | 0.70 -> 0.75 | 29 / 2 / 9 | 1,538 -> 1,431 | 9 -> 1 |
 
-The checks ask for the taught habits; they do not test whether the facts are right. One judging round, no locked test yet.
+- Scores are rounded half up to two decimals: performance behavior is 0.475 and its guard 0.625.
+- The checks ask for the taught habits. They do not test whether the facts are right.
+- One judging round. Not a locked test: the 40 debugging prompts are a dev split of the earlier models.
+- Numbers: [`results/coder_qwen3_4b.json`](../results/coder_qwen3_4b.json) and the
+  [model card](../release/MoSV-Qwen3-4B-Coder/README.md), which lists the limits.

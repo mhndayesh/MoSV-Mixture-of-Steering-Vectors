@@ -1,7 +1,7 @@
 # The MoSV training bible
 
-> **History.** This page describes an earlier stage of the project. Files it names that are not on `main` are at the git tag
-> `pre-cleanup-2026-12-01` or commit `8de5985`. To make a model today: [QUICKSTART.md](QUICKSTART.md).
+> **History.** A record of an earlier generation, true when written. Its commands no longer run on `main`: the code it
+> names is at git tag `pre-cleanup-2026-12-01` (up to v6.0.1 on Gemma) or commit `8de5985` (after it). Current method: [QUICKSTART.md](../QUICKSTART.md).
 
 The rules for training this architecture, distilled from every version of the project: v3 and v4 (Qwen3-4B), v5
 (Bonsai-4B 1-bit) and v6 / v6.0.1 (Gemma 4 12B). Each rule is the corrected one: where an early method failed, the
@@ -11,7 +11,7 @@ How to read it: **Laws** (section 1) are never broken. The rest is ordered as a 
 choice, settings, data, methods, evaluation, shipping, hardware. Section 12 lists what is still unproven.
 
 **Default method since 2026-12-01 (owner):** train directly on a file of finished answers (`python -m v6_0_1.train --run
-NAME [--data FILE]`). The other methods in this file were tested and are not the default. See `../READ_FIRST.md`.
+NAME [--data FILE]`). The other methods in this file were tested and are not the default.
 
 Companion files: [REFERENCE.md](REFERENCE.md) (data fields, file layout, commands), [V6_GEMMA.md](V6_GEMMA.md) (the
 full story of the v6 failure), [V5_BONSAI.md](V5_BONSAI.md), [V4_MOE.md](V4_MOE.md).
@@ -339,7 +339,7 @@ Throughput on Gemma 4 12B with both cards (13 + 16 slots, 3,072 tokens per slot)
 
 | Claim | Status |
 |---|---|
-| RL with a judge improves weak models | **Proven**: Qwen3-4B 2.89 -> 3.54 (v3), 3.61 shipped (v4); Bonsai-4B 1.95 -> 2.42, 66.2% better (v5) |
+| RL with a judge improves weak models | **Proven**: Qwen3-4B 2.89 -> 3.54 (v3), 3.61 shipped (v4); Bonsai-4B 1.95 -> 2.42, 137 of 300 prompts better and 40 worse (v5) |
 | RL with a 4-answer ranking judge fails on a strong, consistent model | **Proven**: Gemma 4 12B, two runs, no gain |
 | Yes/no single-answer checks repeat | **Proven**: 95-98% |
 | The gate finds where a strong model has room | **Proven** on dev: debugging, teaching, explanation, story pass |

@@ -69,8 +69,8 @@ ways, for example email behavior 0.50 → 0.44, explanation guard 0.58 → 0.77,
 moves a 43-prompt score by 0.023; how much a score moves between two judging rounds was not measured. For
 comparison, MoSV-Gemma-4-12B v6.0.1 on the same 43 debugging prompts: 0.17 → 0.44, better on 29 of 43 and worse on 2.
 
-**Read every answer:** [qwen4b_test_answers.pdf](https://github.com/mhndayesh/MoSV-Mixture-of-Steering-Vectors/blob/main/results/qwen4b_test_answers.pdf)
-(13 MB, in the GitHub repo) shows all 103 test prompts of the two trained topics with the base and MoSV answers side
+**Read every answer:** [qwen4b_test_answers.pdf](qwen4b_test_answers.pdf)
+(13 MB, in this model's Hugging Face repo) shows all 103 test prompts of the two trained topics with the base and MoSV answers side
 by side, in full, with each check's verdict.
 
 ## Use

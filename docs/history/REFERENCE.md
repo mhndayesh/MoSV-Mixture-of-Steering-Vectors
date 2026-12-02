@@ -1,7 +1,7 @@
 # MoSV reference: recipe, data, and training methods
 
-> **History.** This page describes an earlier stage of the project. Files it names that are not on `main` are at the git tag
-> `pre-cleanup-2026-12-01` or commit `8de5985`. To make a model today: [QUICKSTART.md](QUICKSTART.md).
+> **History.** A record of an earlier generation, true when written. Its commands no longer run on `main`: the code it
+> names is at git tag `pre-cleanup-2026-12-01` (up to v6.0.1 on Gemma) or commit `8de5985` (after it). Current method: [QUICKSTART.md](../QUICKSTART.md).
 
 The reusable part of this project in one place: how to take a new model from zero to a tested result, what every
 data file looks like, the rules for making data, why the training data is built the way it is, and which training
@@ -85,7 +85,7 @@ Measure three things on the base model first:
 | `data_review/v5_runs/<topic>/` | Baseline answers and scores in the older format | No |
 | `results/` | Reports with numbers only, and the test locks | Yes |
 | `checkpoints/<version>/<run>/` | Training runs: logs and expert weights | No |
-| `C:/llm/models/<model>/` | Base and built GGUF files | No |
+| `<models>/<model>/` (a folder outside the repo) | Base and built GGUF files | No |
 
 ### 3.2 Files and fields
 
@@ -104,7 +104,7 @@ One line of a `.jsonl` file is one row.
 | `<stage folder>/behaviors.stamp` | a marker | The fingerprint of `behaviors.py` the cached answers were written under |
 | `results/v6_0_1_gate.json` | the gate report | `settings`; per topic: `plain`, `told`, `reference` (each `{n, behavior, guard, tokens, checks}`), `repeat`, `train` (true / false), `reason` |
 | `results/v6_0_1_data.json` | the build report | per topic: `prompts`, `kept`, `outcomes` (why rows were dropped), `plain_behavior`, `kept_behavior`, `plain_tokens`, `kept_tokens` |
-| `results/v6_0_1_eval_<split>_<run>_<checkpoint>.json` | an evaluation | per topic: `base` and `trained` (`{n, behavior, guard, tokens, checks}`), `prompts`, `trained_wins_pct` |
+| `results/v6_0_1_eval_<split>_<run>_<checkpoint>.json` | an evaluation | per topic: `base` and `trained` (`{n, behavior, guard, tokens, checks}`), `prompts`, `trained_wins_pct` (wins plus half of the ties: not the share of prompts that got better) |
 | `checkpoints/v6_0_1/<run>/log.jsonl` | one event | `event` = `start` (settings, classes, counts), `router` (held-out accuracy per layer), `levels` (`base_ce`, `teacher_ce`), `step` (`loss`, `seconds`, `peak_gb`), `eval` (`val_ce`, `gap_closed`, `routed`, `w2_per_dim`), `done` (`best_step`) |
 | `checkpoints/.../steer_XXXX.pt` | a checkpoint | `steer` (`classes`, `layers`, `ff`, `gate` = router matrices, `experts`), `update` (step), `val_ce`, `base_ce`, `teacher_ce`, `args` |
 | Older baseline answers (`v5_runs/<topic>/<tag>.jsonl`) | settings header, then one answer per row | `id`, `source`, `prompt`, `answer`, `tokens`, `chars`, `finish`, `seconds`, `thinking` |
@@ -224,9 +224,9 @@ next to its files and **stops** if it differs. Rerun the stage with `--fresh`.
 |---|---|---|---|
 | RL on steering vectors | v3, Qwen3-4B | Group-relative RL, Haiku judge, vLLM writes the answers | Blind test, 80 prompts: 2.89 -> **3.54**. 5 topics improved; engineering and how-to did not |
 | Distill vectors into experts | v4, Qwen3-4B | The v3 vectors and router copied into MoE layers of one GGUF | **3.61**, one file for stock llama.cpp and LM Studio |
-| RL straight into the GGUF experts | v5, Bonsai-4B 1-bit | The same RL, llama.cpp writes the answers from the live GGUF | Locked 300: 1.95 -> **2.42**, better on 66.2% of prompts, 1,212 -> 268 tokens, loops 30 -> 0 |
+| RL straight into the GGUF experts | v5, Bonsai-4B 1-bit | The same RL, llama.cpp writes the answers from the live GGUF | Locked 300: 1.95 -> **2.42**, 137 prompts better / 40 worse / 123 the same, 1,212 -> 268 tokens, loops 30 -> 0 |
 | The same RL | v6, Gemma 4 12B | 7 topics | **No gain** (base 3.39, checkpoints 3.30 to 3.41) |
-| Tell, check, train | v6.0.1, Gemma 4 12B | Supervised on checked told answers | Locked 300: teaching 0.58 -> **0.97**, debugging 0.17 -> **0.44**, story 0.73 -> **0.81** (behavior checks); trained better on 98% / 81% / 62% of prompts |
+| Tell, check, train | v6.0.1, Gemma 4 12B | Supervised on checked told answers | Locked 300: teaching 0.58 -> **0.97**, debugging 0.17 -> **0.44**, story 0.73 -> **0.81** (behavior checks); trained better / worse / same on 41 / 0 / 2, 29 / 2 / 12 and 17 / 7 / 19 of 43 prompts |
 
 ### 6.2 The RL method (v3, v5, v6) and the settings that worked on Bonsai
 

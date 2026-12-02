@@ -2,41 +2,57 @@
 
 **A method, and the code for it, to teach a language model new habits without changing the model.** Small experts, one per
 topic, are added next to three of its layers; a router decides for every token which expert acts, or none. You write down
-the habits, the model's own answers become the training data, and the result is one GGUF that stock llama.cpp and LM
-Studio run.
+the habits, the model's own answers become the training data, and the result is one GGUF file: the model format of
+llama.cpp, an open-source program that runs models on your own machine.
 
-**[Make your own model](docs/QUICKSTART.md)** · [How it works](#how-it-works) · [Models made with it](#models-made-with-it) ·
-[Paper](paper/mosv.md) · [Hugging Face collection](https://huggingface.co/collections/mhndayesh/mosv-mixture-of-steering-vectors-models-6b0741f6d2a1ae60f85f3dbb)
+**[Make your own model](docs/QUICKSTART.md)** · [How it works](#how-it-works) · [Results so far](#results-so-far) ·
+[Paper (draft)](paper/mosv.md) · [Hugging Face collection](https://huggingface.co/collections/mhndayesh/mosv-mixture-of-steering-vectors-models-6b0741f6d2a1ae60f85f3dbb)
 
 > [!WARNING]
 > **Experimental.** MoSV is a research project, not a product. The models are tested only on the prompts described
 > here, judged by one model (Claude Haiku), in English. Do not use them in production or for anything that matters.
 
 > [!NOTE]
-> **Built and tested on AMD** (two RX 9070 XT, ROCm PyTorch on native Windows, llama.cpp with Vulkan). On **NVIDIA** it should
-> need little: a CUDA build of PyTorch and llama.cpp, and `cards = ["CUDA0"]` in `mosv.toml`. It is not tested there, so you may
-> have to change some code. If you get it running on NVIDIA or Linux, a pull request is welcome.
+> **Built and tested on AMD only:** two RX 9070 XT cards on native Windows. Training uses PyTorch with ROCm (AMD's GPU
+> software for PyTorch); answers are written by llama.cpp built with Vulkan (a GPU interface that works on AMD, NVIDIA and
+> Intel cards). **NVIDIA and Linux are not tested.** It should need a CUDA build of PyTorch and of llama.cpp and
+> `cards = ["CUDA0"]` in `mosv.toml`; you may have to change some code. A pull request is welcome.
+
+**What was tested to run the models:** `llama-server`, the server program of llama.cpp, from one local Windows Vulkan
+build of a llama.cpp fork. The files use llama.cpp's `hy_v3` (Qwen3) and `gemma4` (Gemma 4) architectures, so other
+llama.cpp builds that have them should load the files: not tested. LM Studio (a desktop app that runs GGUF files) was
+tested with the older v4 file only.
 
 ## What is in this repo
 
 | You want to | Use |
 |---|---|
-| understand the idea | [How it works](#how-it-works), then [the paper](paper/mosv.md) |
+| understand the idea | [How it works](#how-it-works), then [the paper draft](paper/mosv.md) |
 | make a model with your own topics | [docs/QUICKSTART.md](docs/QUICKSTART.md): 9 steps, with a small example to run first |
 | train a router on a lot of data | [docs/ROUTER_PIPELINE.md](docs/ROUTER_PIPELINE.md) |
-| see what worked, what failed and why | [docs/README.md](docs/README.md): the research history |
+| see the measured numbers | [Results so far](#results-so-far), [results/](results/README.md), the model cards in [release/](release/README.md) |
+| see how the earlier models were made | [docs/history/](docs/history/README.md) |
+
+The road:
 
 ```
 topics.toml + prompts -> make_answers -> train (router, then experts) -> build -> compare -> your GGUF
 ```
 
-```
-export MOSV_MODEL=qwen4b
+The same road as commands. They run **after the setup in [docs/QUICKSTART.md](docs/QUICKSTART.md)** (steps 1-4: PyTorch,
+`llama-server`, the model files, `mosv.toml`, and an Anthropic API key for `--check`). PowerShell, the tested shell:
+
+```powershell
+$env:MOSV_MODEL = "qwen4b"                    # picks the base model, here Qwen3-4B. bash: export MOSV_MODEL=qwen4b
+Copy-Item examples/topics.toml topics.toml    # the example's two topics. bash: cp
 python -m mosv.make_answers --prompts examples/prompts_train.jsonl --out data/answers.jsonl --check
 python -m mosv.train        --run my_first --data data/answers.jsonl --none examples/everyday.jsonl
 python -m mosv.build        --run my_first --out data/my_model.gguf
 python -m mosv.compare      --model data/my_model.gguf --prompts examples/prompts_test.jsonl --out data/report --check
 ```
+
+- `--check`: Claude Haiku answers each topic's yes/no questions about every answer. Without it nothing is judged.
+- `--none FILE`: everyday prompts of any kind. The router learns to send them to no expert.
 
 ## How it works
 
@@ -60,7 +76,7 @@ flowchart LR
 
 | Part | What it is | What it does |
 |---|---|---|
-| **Base model** | any model the code supports (today Qwen3-4B and Gemma 4 12B) | stays frozen: none of its weights are trained |
+| **Base model** | a model the code supports: today Qwen3-4B and Gemma 4 12B | stays frozen: none of its weights are trained |
 | **Expert**, one per topic | a small gated network at each of three layers (Qwen: 9, 18, 27; Gemma: 12, 24, 36). In Qwen: 3 matrices of 128 x 2,560 per layer, 2.9 million numbers per topic, about 6 MB | computes a **steering vector** from the current token and adds it to the output of that layer's MLP (Gemma rescales both before adding). It teaches *how to answer*, not new facts |
 | **Router** | one linear layer at each of the three layers | at each layer, picks exactly one expert for each token. "none" adds zero, so tokens sent there pass through as in the plain model |
 
@@ -79,60 +95,75 @@ Here topic A is **debugging**, B is **performance** and C is **security**. Someo
 3. **Answer:** instead of one confident guess, the model is pushed to name the clue (large file, `OutOfMemoryError`, since 2.3),
    tie each possible cause to it, and say how to confirm it, such as "open the same file in 2.2 and compare memory".
 
-*This shows the idea; it is not a real output. Measured results are under [Models made with it](#models-made-with-it). The habits are learned partly,
-not always: the base model showed them in 9 % of the debugging checks, this model in 59 %.*
+*This shows the idea; it is not a real output. The habits are learned partly, not always: on 40 unseen bug reports the base
+model passed 0.09 of the debugging checks and this model 0.59 ([Results so far](#results-so-far)).*
 
-## How the models are trained
+## How a model is trained
 
-| Step | In general | Example: MoSV-Qwen3-4B-Coder |
+| Step | What happens | Command |
 |---|---|---|
-| 1. Write the habits | each topic gets a short list of rules, such as "say how to confirm each cause" | 3 topics |
-| 2. Train the router | a linear layer learns from labeled texts which topic their tokens belong to | 36,458 texts in 4 classes (3 topics + none), 19 min |
-| 3. Make the answers | the **same base model** answers real questions while it is told the rules; unusable answers are dropped | 350 answers: 174 debugging (from v6.0.1, each one checked), 81 performance and 95 security (kept if they finished; quality not checked) |
-| 4. Train the experts | **supervised**: the model sees the question **without** the rules and learns to give the answer it gave **with** them. All experts in one run | 316 answers train, 34 measure the loss; 60 steps, 11 min, 10.2 GB on one 16 GB card; step 50 was released |
-| 5. Test | plain questions not used in training, base and MoSV side by side, yes/no checks by Claude Haiku | 120 questions, 40 per topic |
-
-The order of 2 and 3 can change: the v6.0.1 models made their answers first, and one command can also train the router on
-the answers and then the experts.
+| 1. Write the habits | each topic gets a short list of rules, such as "say how to confirm each cause", and yes/no checks for them | `topics.toml` |
+| 2. Make the answers | the **same base model** answers real questions while it is told the rules. Answers that did not finish are dropped; with `--check`, also answers that do not show the habits | `mosv.make_answers` |
+| 3. Train the router | a linear layer per expert layer learns from labeled texts which topic their tokens belong to | `mosv.train`, first part |
+| 4. Train the experts | **supervised**: the model sees the question **without** the rules and learns to give the answer it gave **with** them. All experts in one run | `mosv.train`, second part |
+| 5. Build | the base GGUF plus the router and the experts become one GGUF | `mosv.build` |
+| 6. Compare | unseen questions, plain prompts, base model and your model side by side | `mosv.compare` |
 
 In short: the model is told how to behave, its usable answers are kept, and the experts learn to behave that way without
-being told. There is **no reinforcement learning** in the current models: it was used in v3-v6.0, gave no gain on strong
-models, and its reward was mostly judge noise.
+being told.
 
-## Models made with it
+**No reinforcement learning (RL) in the current method.** v1-v3, v5 and v6.0 used RL; v4 was distilled from v3's vectors.
+v6.0, RL on Gemma 4 12B, gave no gain, and v6.0.1 replaced it with the supervised training above
+([history](docs/history/README.md)).
 
-These show what the method does. The code makes them, and can make yours.
+## Results so far
+
+Three models are released. **All three were trained with earlier versions of the method**, so read them as what those
+versions did. New results for both base models (Gemma 4 12B and Qwen3-4B) with the current method are in progress.
 
 <p align="center">
   <a href="https://huggingface.co/collections/mhndayesh/mosv-mixture-of-steering-vectors-models-6b0741f6d2a1ae60f85f3dbb"><img src="docs/img/collection_card.svg" width="720" alt="MoSV collection on Hugging Face"></a>
 </p>
 
-<table>
-  <tr>
-    <td><a href="https://huggingface.co/mhndayesh/MoSV-Qwen3-4B-Coder"><img src="https://cdn-thumbnails.huggingface.co/social-thumbnails/models/mhndayesh/MoSV-Qwen3-4B-Coder.png" width="400" alt="mhndayesh/MoSV-Qwen3-4B-Coder on Hugging Face"></a></td>
-    <td><a href="https://huggingface.co/mhndayesh/MoSV-Gemma-4-12B-v6.0.1"><img src="https://cdn-thumbnails.huggingface.co/social-thumbnails/models/mhndayesh/MoSV-Gemma-4-12B-v6.0.1.png" width="400" alt="mhndayesh/MoSV-Gemma-4-12B-v6.0.1 on Hugging Face"></a></td>
-  </tr>
-  <tr>
-    <td><a href="https://huggingface.co/mhndayesh/MoSV-Qwen3-4B-v6.0.1"><img src="https://cdn-thumbnails.huggingface.co/social-thumbnails/models/mhndayesh/MoSV-Qwen3-4B-v6.0.1.png" width="400" alt="mhndayesh/MoSV-Qwen3-4B-v6.0.1 on Hugging Face"></a></td>
-    <td><a href="https://huggingface.co/mhndayesh/mosv"><img src="https://cdn-thumbnails.huggingface.co/social-thumbnails/models/mhndayesh/mosv.png" width="400" alt="mhndayesh/mosv on Hugging Face"></a></td>
-  </tr>
-</table>
-
-
-| Model | Base | Experts (trained topics) | Locked test, behavior base → MoSV (MoSV better on) | Download |
+| Model | Released | Base file | Made with | Test |
 |---|---|---|---|---|
-| **MoSV-Qwen3-4B-Coder** (2026-12-02) | Qwen3-4B-Instruct-2507, Q8_0 | debugging, performance, security | no locked test; 40 unseen prompts each: debugging 0.09 → **0.59** (39 better, 0 worse), performance 0.21 → **0.47** (26 / 2), security 0.34 → **0.78** (29 / 2) | [MoSV-Qwen3-4B-Coder](https://huggingface.co/mhndayesh/MoSV-Qwen3-4B-Coder) |
-| **MoSV-Qwen3-4B v6.0.1** (2026-11-30) | Qwen3-4B-Instruct-2507, Q8_0 | debugging, system design | debugging 0.11 → **0.63** (98%), system design 0.41 → **0.68** (79%) | [MoSV-Qwen3-4B-v6.0.1](https://huggingface.co/mhndayesh/MoSV-Qwen3-4B-v6.0.1) |
-| **MoSV-Gemma-4-12B v6.0.1** (2026-11-27) | Gemma 4 12B, Q4_K_M | teaching, debugging, story | teaching 0.58 → **0.97** (98%), debugging 0.17 → **0.44** (81%), story 0.73 → **0.81** (62%) | [MoSV-Gemma-4-12B-v6.0.1](https://huggingface.co/mhndayesh/MoSV-Gemma-4-12B-v6.0.1) |
-| Earlier: v3, v4 (Qwen3-4B), v5 (Bonsai-4B) | | 8 topics (v3/v4), engineering (v5) | see the model card | [mhndayesh/mosv](https://huggingface.co/mhndayesh/mosv) |
+| [MoSV-Qwen3-4B-Coder](https://huggingface.co/mhndayesh/MoSV-Qwen3-4B-Coder) | 2026-12-02 | Qwen3-4B-Instruct-2507, Q8_0 | the first run of the router pipeline: first version of the performance rules; performance and security answers not checked before training | 40 unseen prompts per topic; **not** a locked test |
+| [MoSV-Qwen3-4B v6.0.1](https://huggingface.co/mhndayesh/MoSV-Qwen3-4B-v6.0.1) | 2026-12-01 | Qwen3-4B-Instruct-2507, Q8_0 | the v6.0.1 method: a headroom gate first; every training answer checked and kept only if it beat the plain answer | locked test: 43 debugging and 60 system-design prompts |
+| [MoSV-Gemma-4-12B v6.0.1](https://huggingface.co/mhndayesh/MoSV-Gemma-4-12B-v6.0.1) | 2026-11-27 | Gemma 4 12B, Q4_K_M | the v6.0.1 method; trained on the full weights loaded in 4-bit, shipped as a Q4_K_M file | locked test: 43 prompts per topic |
 
-### Experts in each model
+Q8_0 and Q4_K_M are the 8-bit and 4-bit ways a GGUF stores the weights. A **locked test** is a set of prompts put aside
+before any training and scored once.
+
+| Model | Trained topic | Prompts | Behavior, base → MoSV | MoSV better / worse / same |
+|---|---|---|---|---|
+| Coder | debugging | 40 | 0.09 → 0.59 | 39 / 0 / 1 |
+| Coder | performance | 40 | 0.21 → 0.48 | 26 / 2 / 12 |
+| Coder | security | 40 | 0.34 → 0.78 | 29 / 2 / 9 |
+| Qwen3-4B v6.0.1 | debugging | 43 | 0.11 → 0.63 | 41 / 0 / 2 |
+| Qwen3-4B v6.0.1 | system design | 60 | 0.41 → 0.68 | 43 / 8 / 9 |
+| Gemma 4 12B v6.0.1 | teaching | 43 | 0.58 → 0.97 | 41 / 0 / 2 |
+| Gemma 4 12B v6.0.1 | debugging | 43 | 0.17 → 0.44 | 29 / 2 / 12 |
+| Gemma 4 12B v6.0.1 | story | 43 | 0.73 → 0.81 | 17 / 7 / 19 |
+
+- **Behavior:** the share of the topic's four yes/no checks that an answer passes, averaged over the prompts. Plain
+  prompts, no rules told. One judge (Claude Haiku), one judging round.
+- **Better / worse / same:** the number of prompts where the MoSV answer passes more, fewer or the same number of checks
+  as the base answer to the same prompt.
+- **The checks test the taught habits, not whether the facts are right.**
+- **Topics that were not trained moved too.** Example: Gemma 4 12B v6.0.1 on its 42 engineering prompts, 0.77 → 0.71,
+  7 better / 16 worse / 19 same. The cards list every topic.
+- Sources: [results/](results/README.md) (`coder_qwen3_4b.json`, `qwen4b_eval_test_qwen_sd_dbg_steer_0069.json`,
+  `v6_0_1_eval_test_gemma_v601_steer_0100.json`) and the model cards, which also give the limits and how to run each
+  model: [Coder](release/MoSV-Qwen3-4B-Coder/README.md) · [Qwen3-4B v6.0.1](release/MoSV-Qwen3-4B-v6.0.1/README.md) ·
+  [Gemma 4 12B v6.0.1](release/MoSV-Gemma-4-12B-v6.0.1/README.md).
+
+### Experts in each released model
 
 Each model also has a "none" slot (all zeros): prompts outside its topics are answered by the plain base model.
 
-| Model | Expert layers | Experts | What each expert teaches |
+| Model | Expert layers | Expert | What it teaches |
 |---|---|---|---|
-| **MoSV-Qwen3-4B-Coder** | 9, 18, 27 | **debugging** | same habits as below |
+| **MoSV-Qwen3-4B-Coder** | 9, 18, 27 | **debugging** | same habits as the v6.0.1 debugging expert below |
 | | | **performance** | what limits the system first, concrete parts, what must stay correct, what to measure and what it costs |
 | | | **security** | who could misuse it, what enforces each check, least access, rollback, what stays exposed |
 | **MoSV-Qwen3-4B v6.0.1** | 9, 18, 27 | **debugging** | start from what the bug report shows, likely cause first tied to a clue, how to confirm it, no invented names, fix only if the cause is confirmed |
@@ -140,34 +171,32 @@ Each model also has a "none" slot (all zeros): prompts outside its topics are an
 | **MoSV-Gemma-4-12B v6.0.1** | 12, 24, 36 | **teaching** | speak to the child directly at the right level, small steps, a worked example, check understanding |
 | | | **debugging** | same habits as above |
 | | | **story** | open on something specific, concrete details, show feelings through action, no moral at the end |
-| v5 (Bonsai-4B 1-bit) | 9, 18, 27 | **engineering** | engineering answers scored on the v5 rubric; answers 268 vs 1,212 tokens, no loops |
-| v4 / v3 (Qwen3-4B) | 9, 18, 27 | **8:** debugging, professional email, story, teaching, explanation, how-to guide, engineering, math solving | one rubric per topic (v3: one vector per topic, picked per prompt; v4: per token) |
 
-Each v6.0.1 model has a **design bible** that locks every choice:
-Qwen3-4B [docs/bible/qwen4b.md](docs/bible/qwen4b.md), Gemma 4 12B [docs/V6_GEMMA.md](docs/V6_GEMMA.md) sections 6-8.
+Not every taught habit was learned; each card lists the weak ones under "Limits".
 
-Results in full, limits and how to run each one: [Coder](release/MoSV-Qwen3-4B-Coder/README.md) ·
-[Qwen3-4B v6.0.1](release/MoSV-Qwen3-4B-v6.0.1/README.md) · [Gemma 4 12B v6.0.1](release/MoSV-Gemma-4-12B-v6.0.1/README.md).
-The Coder's numbers come from 40 unseen questions per topic; its locked test was not run.
+Earlier models: v3 and v4 (Qwen3-4B, 8 topics) are on Hugging Face at [mhndayesh/mosv](https://huggingface.co/mhndayesh/mosv);
+v5 (Bonsai-4B, one engineering expert) is described in [docs/history/V5_BONSAI.md](docs/history/V5_BONSAI.md).
 
 ## The code
 
 | Path | Job |
 |---|---|
-| `mosv/` | **the method**: one package, the files below |
-| `mosv/topics.py`, `behaviors.py`, `branches.py` | what is taught: your topics (`topics.toml`); the topics of the released models |
-| `mosv/make_answers.py`, `answers.py`, `llama.py` | the model writes the training answers with llama.cpp |
-| `mosv/train.py`, `router.py`, `core.py` | the trainer: router first, then all experts in one run |
-| `mosv/packed.py`, `two_cards.py` | big models: Gemma 4 trained on its own 4-bit GGUF; layers split over two cards |
-| `mosv/experts_qwen3.py`, `experts_gemma4.py` | the experts, laid out as llama.cpp runs them |
-| `mosv/build.py`, `gguf_qwen3.py`, `gguf_qwen3_live.py`, `gguf_gemma4.py` | the GGUF: base model plus router and experts |
-| `mosv/compare.py`, `checks.py` | base and MoSV side by side, yes/no checks |
-| `mosv/model.py`, `config.py`, `files.py` | the supported models and this machine's settings (`mosv.toml`) |
-| `mosv/evaluate.py`, `verify.py` | how the released models were tested (needs their private test data) |
-| `router_data/` | the large router pipeline: fetch, collect, label, score, build, WildChat |
-| `tests/` | `python -m pytest` |
-| `examples/`, `mosv.example.toml` | a small example to run first; the settings to copy |
-| `docs/`, `paper/`, `release/`, `results/` | guides and history; papers; model cards; measured numbers |
+| `mosv/make_answers.py` | the base model writes the training answers, told each topic's rules |
+| `mosv/train.py` | fits the router, then trains all experts in one run |
+| `mosv/build.py` | writes the GGUF, the base model plus the router and the experts |
+| `mosv/compare.py` | base model and your model side by side, with optional yes/no checks |
+| `mosv/router.py` | fits and checks the router; keeps the hidden states on disk so memory stays flat |
+| `mosv/packed.py` | trains Gemma 4 on its own 4-bit GGUF, weights kept packed |
+| `mosv/two_cards.py` | `--cards 2`: a model too big for one card, whole layers on each of two cards |
+| `mosv/experts_qwen3.py`, `experts_gemma4.py` | the experts in PyTorch, laid out as llama.cpp runs them |
+| `mosv/gguf_qwen3.py`, `gguf_gemma4.py` | the GGUF writers (`hy_v3` and `gemma4`) |
+| `mosv/topics.py`, `behaviors.py`, `branches.py`, `checks.py` | your topics (`topics.toml`); the rules and checks of the released models; the Claude Haiku judge |
+| `mosv/config.py`, `model.py`, `files.py` | this machine's settings (`mosv.toml`); the supported models; where files go |
+| `mosv/answers.py`, `llama.py`, `core.py` | writing answers with `llama-server`; helpers the trainer and the router share |
+| `router_data/` | the large router pipeline: fetch, collect, label, build, plus score, prompts and WildChat ([guide](docs/ROUTER_PIPELINE.md)) |
+| `tests/` | `python -m pytest`: no GPU, no API call |
+| `examples/`, `mosv.example.toml` | a small example to run first; the settings file to copy |
+| `docs/`, `paper/`, `release/`, `results/` | guides and history; the paper draft; model cards; measured numbers |
 
 Older code (RL trainers, the gate, distillation, research scripts) is in git: tag `pre-cleanup-2026-12-01` and commit
 `8de5985`. The training prompts of the released models are research data and are not in the repo.
@@ -180,11 +209,6 @@ Kaan Oktay, Alec Helbling, Atakan Kara, Duen Horng Chau and Pinar Yanardag
 The paper shows that fixed steering vectors added to a frozen diffusion transformer recover most of what RL
 fine-tuning gains. MoSV moves the idea to text LLMs, with one expert per topic and a per-token router, and trains
 the experts supervised on finished answers.
-
-## Hardware notes (two 16 GB AMD cards, native Windows)
-
-- **One model copy per card. Never tensor parallel.**
-- Prefer the second card (no display).
 
 ## License
 

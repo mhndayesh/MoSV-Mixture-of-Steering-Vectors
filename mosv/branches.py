@@ -1,4 +1,4 @@
-"""The extra rules and checks of each system-design branch (locked 2026-12-01, docs/SYSTEM_DESIGN_BRANCHES.md).
+"""The extra rules and checks of each system-design branch (locked 2026-12-01, docs/history/SYSTEM_DESIGN_BRANCHES.md).
 
 A branch is told the general system-design rules PLUS the rules here, so comparing "general" with "branch" answers
 shows what the branch rules add. behaviors.py builds the full topics ("sd_databases", ...) from this file.

@@ -1,0 +1,63 @@
+# Results
+
+The measured numbers behind the model cards, the docs and the papers. One file per run or per test.
+
+**What is in git and what is not.** The prompts and answers of the datasets are not in git: the datasets are
+research-only and the test prompts stay locked. These files hold numbers, prompt ids and hashes. The only full texts
+are demo prompts written for a demo or a speed test and the models' answers to them (`v6_0_1_demo.md`,
+`speed_v6_0_1/outputs.md`, `speed_v6_0_1/speed.json`, `v5_run_log.txt`, and the text fragments in `v4_switches.txt`).
+
+**One field to read with care.** The `v6_0_1_eval_*` and `qwen4b_eval_*` files have a field `trained_wins_pct`, and
+`v5_engineering_test_scores.json` has `second_beats_first_pct`. Both count a tie as half a win, so they are not "the
+share of prompts that got better". The docs and cards give exact counts instead (better / worse / same), recomputed
+from the per-prompt check files, which are not in git.
+
+The `gguf` field in some files is a path on the machine that ran the test.
+
+## Current models
+
+| File | Model | What it holds | Cited by |
+|---|---|---|---|
+| `coder_qwen3_4b.json` | MoSV-Qwen3-4B-Coder (Qwen3-4B; debugging, performance, security) | Test on 40 unseen prompts per topic: behavior and guard base vs MoSV, better / worse / same, mean tokens, cut-off answers; held-out loss; router text counts and fit time | `paper/mosv.md` section 6.3; the same numbers are on the card `release/MoSV-Qwen3-4B-Coder/README.md` |
+
+MoSV-Gemma-4-12B with the current method is still in training, so it has no file here yet (`TICKETS.md`, T-005).
+
+## Released v6.0.1 models
+
+### MoSV-Gemma-4-12B v6.0.1 (teaching, debugging, story)
+
+| File or group | What it holds | Cited by |
+|---|---|---|
+| `v6_0_1_gate_story_v2.json` | Headroom gate, 60 dev prompts per topic: plain, told and Haiku answers, per check | `docs/history/V6_GEMMA.md` 5.2 (the table shown there) |
+| `v6_0_1_gate.json` | The other 60-prompt gate run. Its told levels are the "ceiling" on the card (teaching 0.99, story 0.83, debugging 0.58) | `docs/history/V6_GEMMA.md` 5.6, `docs/history/REFERENCE.md`, `paper/archive/paper_v6_0_1.md` |
+| `v6_0_1_gate_guides_v1.json`, `v6_0_1_gate_guides_v2_20prompts.json` | The first two gate runs, 20 prompts per topic, with earlier versions of the rules | `docs/history/V6_GEMMA.md` 5.3 |
+| `v6_0_1_data.json` | Building the training set: 300 prompts per topic, how many answers were kept and why the others were dropped | `docs/history/V6_GEMMA.md` 5.4 and 5.6, `docs/history/REFERENCE.md`, `paper/archive/paper_v6_0_1.md` |
+| `v6_0_1_eval_dev_gemma_v601_steer_0025.json` ... `_0117.json` (5 files) | Dev, 60 prompts per topic, one file per checkpoint: used to pick checkpoint 100 | `docs/history/V6_GEMMA.md` 5.6, `paper/archive/paper_v6_0_1.md` 4.1 |
+| `v6_0_1_eval_test_gemma_v601_steer_0100.json` | **The locked test** of the released checkpoint: 257 judged prompts, six topics | the card `release/MoSV-Gemma-4-12B-v6.0.1/README.md` (its numbers), `docs/history/V6_GEMMA.md` 5.6, `paper/mosv.md` 6.5, `paper/archive/paper_v6_0_1.md` 4.2 |
+| `v6_0_1_verify_upd100.json` | The experts measured inside llama.cpp and in PyTorch on 24 prompts | the card, `docs/history/V6_GEMMA.md` 5.6, `paper/archive/paper_v6_0_1.md` 4.3 |
+| `v6_0_1_demo.md` | Chat demo, base vs MoSV, hand-written prompts, full answers | the card, `docs/history/V6_GEMMA.md`, `paper/archive/paper_v6_0_1.md` |
+| `speed_v6_0_1/` (`README.md`, `speed.json`, `outputs.md`) | Speed test on one and two cards: tables, every request with its timings, every answer. The raw llama.cpp logs are not in git | the card (link), `docs/history/V6_GEMMA.md` 5.7, `paper/archive/paper_v6_0_1.md` 4.4 |
+
+### MoSV-Qwen3-4B v6.0.1 (debugging, system design)
+
+| File | What it holds | Cited by |
+|---|---|---|
+| `qwen4b_gate.json` | Headroom gate, 60 dev prompts per topic | `docs/history/QWEN3_4B_V6_0_1.md` section 7 |
+| `qwen4b_data.json` | Building the training set: 300 prompts per topic, kept 174 (debugging) and 213 (system design) | `docs/history/QWEN3_4B_V6_0_1.md` section 7 |
+| `qwen4b_eval_dev_qwen_sd_dbg_steer_0069.json` | Dev, 60 prompts per topic, six topics | `docs/history/QWEN3_4B_V6_0_1.md` section 7 |
+| `qwen4b_eval_test_qwen_sd_dbg_steer_0069.json` | **The test** of the released checkpoint: the locked prompts of five topics (43 each) and 60 system-design prompts | the card `release/MoSV-Qwen3-4B-v6.0.1/README.md` (its numbers), `docs/history/QWEN3_4B_V6_0_1.md` section 7, `paper/mosv.md` 6.5 |
+
+The side-by-side PDF of every test answer is not in git, because it shows locked test prompts. It is in the model's
+Hugging Face repo.
+
+## Older generations (v4, v5, v6.0)
+
+| File | Generation, model | What it holds | Cited by |
+|---|---|---|---|
+| `v4_switches.txt` | v4, Qwen3-4B | Every expert switch inside the answers of three mixed-topic test chats, with the text around it | `docs/history/V4_MOE.md`, `paper/archive/paper_v4.md` |
+| `locked_v5/engineering.json` | v5, Bonsai-4B | The lock of the v5 engineering test: 300 prompt ids and a sha256. No code on `main` reads it | `docs/history/V5_BONSAI.md` |
+| `v5_engineering_test_scores.json` | v5, Bonsai-4B | Locked test, 1-5 scores, base vs checkpoint 100, overall and per source | `docs/history/V5_BONSAI.md` |
+| `v5_run_log.txt` | v5, Bonsai-4B | The shipped file answering three short prompts in llama.cpp | `docs/history/V5_BONSAI.md` |
+| `v5_verify_upd100.json` | v5, Bonsai-4B | Checkpoint 100 compared in PyTorch and in llama.cpp | `docs/history/V5_BONSAI.md` |
+| `v6_gemma12b_base_scores.json` | v6.0, Gemma 4 12B | Plain Gemma on the locked 300 prompts, 1-5 scores (overall 3.43) | the number is quoted in `docs/history/V6_GEMMA.md` section 1 |
+| `locked_v6.json` | v6.0, Gemma 4 12B; the same test was used for both v6.0.1 models | The lock of the 300-prompt test: prompt ids per topic and a sha256. No code on `main` reads it | `docs/history/REFERENCE.md`, `docs/history/QWEN3_4B_V6_0_1.md` |

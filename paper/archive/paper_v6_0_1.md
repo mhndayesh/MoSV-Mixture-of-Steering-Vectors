@@ -11,8 +11,12 @@ LM Studio. And why the RL method that worked on small models failed here.*
 >   chosen per token by a router. One GGUF: the Q4_K_M base plus 36 MB.
 > - **Locked test (300 prompts never used in training, plain prompts, nothing told to the model, answered by the
 >   GGUF in llama.cpp).** Share of behavior checks passed, base → trained:
->   **teaching 0.58 → 0.97** (trained better on 98% of prompts), **debugging 0.17 → 0.44** (81%),
->   **story 0.73 → 0.81** (62%).
+>   **teaching 0.58 → 0.97** (trained better on 41 of 43 prompts, worse on 0), **debugging 0.17 → 0.44** (29 better,
+>   2 worse), **story 0.73 → 0.81** (17 better, 7 worse).
+> - **Corrected 2026-12-02.** Earlier copies of this page gave "trained better on 98% / 81% / 62% of prompts": that
+>   figure counted a tie as half a win. The counts are now exact. Speed: llama-bench shows no difference, but the
+>   server test with fixed 512-token answers is 1.0% slower on one card (55.37 vs 54.83 tok/s) and 5.7% slower on two
+>   (50.17 vs 47.32), so "same speed" holds for one card only.
 > - **Shorter answers, same speed.** On the locked test, answers are 25% shorter overall (748 → 561 tokens;
 >   teaching 986 → 325). In a controlled speed test in llama.cpp, MoSV generates tokens as fast as base Gemma
 >   (llama-bench: 60.0 vs 58.1 tok/s on one card), so a full answer arrives about 31% sooner (13.8 → 9.6 s).
@@ -53,7 +57,7 @@ Four measurements explain it:
 
 The plumbing was sound: the experts act the same in PyTorch and in the GGUF (agreement 0.81), and the one-answer
 scorer repeats itself (88% identical scores). The method did not fit the model. The full account:
-[docs/V6_GEMMA.md](../../docs/V6_GEMMA.md).
+[docs/history/V6_GEMMA.md](../../docs/history/V6_GEMMA.md).
 
 ## 3. The fix: measure, tell, check, train (v6.0.1)
 
@@ -139,14 +143,17 @@ while the answers had barely changed. Step 100 was best or tied best on all thre
 300 prompts locked before any training, plain prompts, the same sampling as the baseline, answered by the shipped
 GGUF in llama.cpp, each answer judged alone.
 
-| Topic | Behavior, base → trained | Trained better on | Guard, base → trained | Tokens, base → trained |
-|---|---|---|---|---|
-| **Teaching** | 0.58 → **0.97** | **98%** | 0.95 → 0.91 | 986 → 325 |
-| **Debugging** | 0.17 → **0.44** | **81%** | 0.98 → 0.95 | 828 → 544 |
-| **Story** | 0.73 → **0.81** | **62%** | 1.00 → 1.00 | 860 → 711 |
-| Explanation (not trained) | 0.34 → 0.34 | 50% | 0.70 → 0.81 | 736 → 739 |
-| Email (not trained) | 0.69 → 0.69 | 49% | 1.00 → 0.98 | 292 → 286 |
-| Engineering (not trained) | 0.77 → 0.71 | 39% | 0.69 → 0.79 | 785 → 765 |
+| Topic | Prompts | Behavior, base → trained | Trained better / worse / same | Guard, base → trained | Tokens, base → trained |
+|---|---|---|---|---|---|
+| **Teaching** | 43 | 0.58 → **0.97** | **41** / 0 / 2 | 0.95 → 0.91 | 986 → 325 |
+| **Debugging** | 43 | 0.17 → **0.44** | **29** / 2 / 12 | 0.98 → 0.95 | 828 → 544 |
+| **Story** | 43 | 0.73 → **0.81** | **17** / 7 / 19 | 1.00 → 1.00 | 860 → 711 |
+| Explanation (not trained) | 43 | 0.34 → 0.34 | 9 / 9 / 25 | 0.70 → 0.81 | 736 → 739 |
+| Email (not trained) | 43 | 0.69 → 0.69 | 11 / 12 / 20 | 1.00 → 0.98 | 292 → 286 |
+| Engineering (not trained) | 42 | 0.77 → 0.71 | 7 / 16 / 19 | 0.69 → 0.79 | 785 → 765 |
+
+Better / worse / same: prompts where the trained answer passes more, fewer or the same number of behavior checks as
+the base answer to the same prompt.
 
 ![Gemma 4 12B results](figures_v6_0_1/1_gemma_results.png)
 
@@ -207,8 +214,9 @@ on one card.
 | Answer length (10 prompts) | 783 tokens | 539 tokens | **-31%** |
 | Time per answer | 13.8 s | 9.6 s | **-31%** |
 
-- The three small experts and routers (36 MB) add no measurable cost: token speed is the same within noise on one
-  card and on two (dual: 53.4 vs 53.1 tok/s generation, -2% prompt reading).
+- In llama-bench the three small experts and routers (36 MB) add no measurable cost: token speed is the same within
+  noise on one card and on two (dual: 53.4 vs 53.1 tok/s generation, -2% prompt reading). The server test at a fixed
+  512 tokens differs: one card 55.37 (base) vs 54.83 tok/s (MoSV), -1.0%; two cards 50.17 vs 47.32, -5.7%.
 - Because answers are shorter, a full answer arrives about 31% sooner on one card and 23% sooner on two.
 - No answer was cut off: all 40 natural answers ended on their own (longest 1,060 tokens, limit 2,048).
 - One card is faster than two for this 7 GB model (58 vs 53 tok/s): it fits on one card, and splitting adds
@@ -220,8 +228,8 @@ Per prompt (natural answers):
 
 ![Answer length and time per prompt](figures_v6_0_1/6_speed_per_prompt.png)
 
-All requests, answers and raw llama.cpp logs: `results/speed_v6_0_1/` (`README.md`, `speed.json`, `outputs.md`,
-`*_server.log`, `*_bench.log`).
+All requests, answers and timings: `results/speed_v6_0_1/` (`README.md`, `speed.json`, `outputs.md`). The raw
+llama.cpp logs are not in git.
 
 ### 4.5 What this means
 
@@ -233,7 +241,7 @@ All requests, answers and raw llama.cpp logs: `results/speed_v6_0_1/` (`README.m
 - **Shorter and no slower:** trained topics answer in 17-67% fewer tokens at the same token speed, so answers
   arrive sooner.
 - **Untrained topics:** explanation and email are unchanged. **Engineering lost ground** (0.77 → 0.71, trained
-  better on only 39%); on dev it had gained (0.75 → 0.79). Its prompts are close to debugging's, and the router at
+  better on 7 of 42 prompts and worse on 16); on dev it had gained (0.75 → 0.79). Its prompts are close to debugging's, and the router at
   layer 12 keeps only 71% of "none" tokens as "none". A router fitted with engineering as its own "none" group is
   the first fix to try.
 
@@ -260,13 +268,13 @@ All requests, answers and raw llama.cpp logs: `results/speed_v6_0_1/` (`README.m
 | Target | 1-5 rubric score | Same | **Yes/no behavior checks + a correctness guard** |
 | Before training | Nothing | Nothing | **Gate: plain vs told vs a strong model** |
 | Judge repeats itself | 33% same winner | 25.5% (chance) | **95-98% same yes/no** |
-| Result | 66% of prompts better | No gain | **Teaching 98%, debugging 81%, story 62% better** |
+| Result | 137 of 300 prompts better, 40 worse | No gain | **Better on 41 (teaching), 29 (debugging), 17 (story) of 43 prompts; worse on 0, 2, 7** |
 | Answer length / speed | 4x shorter | - | **25% shorter, same token speed, answers ~31% sooner** |
 
 ## 7. Reproduce
 
 Windows, `ai-training-rocm-windows` venv, from the repo root (full commands and pass rules:
-[docs/REFERENCE.md](../../docs/REFERENCE.md); rules: [docs/TRAINING_BIBLE.md](../../docs/TRAINING_BIBLE.md)):
+[docs/history/REFERENCE.md](../../docs/history/REFERENCE.md); rules: [docs/history/TRAINING_BIBLE.md](../../docs/history/TRAINING_BIBLE.md)):
 
 ```
 python -m v6_0_1.gate

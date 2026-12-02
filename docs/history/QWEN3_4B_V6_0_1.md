@@ -1,11 +1,11 @@
 # Design bible: Qwen3-4B (MoSV, v6.0.1 method) - LOCKED 2026-11-30
 
-> **History.** This page describes an earlier stage of the project. Files it names that are not on `main` are at the git tag
-> `pre-cleanup-2026-12-01` or commit `8de5985`. To make a model today: [QUICKSTART.md](../QUICKSTART.md).
+> **History.** A record of an earlier generation, true when written. Its commands no longer run on `main`: the code it
+> names is at git tag `pre-cleanup-2026-12-01` (up to v6.0.1 on Gemma) or commit `8de5985` (after it). Current method: [QUICKSTART.md](../QUICKSTART.md).
 
 This file locks every choice for Qwen3-4B. The method is v6.0.1's, unchanged: headroom gate, yes/no behavior
 checks, tell -> check -> keep, supervised training of small experts, pick on dev, test once. The general laws are in
-`docs/TRAINING_BIBLE.md` (Method A) and the method's history in `docs/V6_GEMMA.md` sections 4-8. Change anything
+[TRAINING_BIBLE.md](TRAINING_BIBLE.md) (Method A) and the method's history in [V6_GEMMA.md](V6_GEMMA.md) sections 4-8. Change anything
 below only with a new measurement, and write the measurement here.
 
 Owner's rules for this line: v6.0.1 is the recipe (v5 -> v6 -> v6.0.1); v7-v10 are deleted; no reinforcement
@@ -21,9 +21,9 @@ learning; one bible per base model.
 | Item | Locked value | Why |
 |---|---|---|
 | Base | Qwen3-4B-Instruct-2507, frozen | owner's choice (4B) |
-| Shipped file | `C:/llm/models/qwen3-4b-steer/Qwen3-4B-Instruct-2507-Q8_0.gguf` + experts -> `C:/llm/models/qwen3-4b-steer/qwen4b/<run>_<ckpt>.gguf` (llama.cpp arch `hy_v3`, stock runtime) | owner: Q8 |
-| Writer | the same Q8_0 file in llama.cpp (`C:/llm/tq-vulkan`), both cards | training data comes from the model that ships |
-| Learner | PyTorch, Qwen's own bf16 weights from `C:/llm/models/qwen3-4b-steer/hf`, one card (HIP 0), base frozen | llama.cpp cannot train; bf16 is closest to Q8 of what loads, fits (9.9 GB peak), fastest on RDNA4 |
+| Shipped file | `<models>/qwen3-4b-steer/Qwen3-4B-Instruct-2507-Q8_0.gguf` + experts -> `<models>/qwen3-4b-steer/qwen4b/<run>_<ckpt>.gguf` (llama.cpp arch `hy_v3`, stock runtime) | owner: Q8 |
+| Writer | the same Q8_0 file in llama.cpp (a local Vulkan build), both cards | training data comes from the model that ships |
+| Learner | PyTorch, Qwen's own bf16 weights from `<models>/qwen3-4b-steer/hf`, one card (HIP 0), base frozen | llama.cpp cannot train; bf16 is closest to Q8 of what loads, fits (9.9 GB peak), fastest on RDNA4 |
 | Selected by | `MOSV_MODEL=qwen4b` before any `python -m v6_0_1.<stage>` (default stays Gemma 4 12B) | `v6_0_1/model.py` |
 | Sampling | Qwen's own: temperature 0.7, top-k 20, top-p 0.8, every other sampler off, thinking off | read from `generation_config.json` |
 
@@ -98,29 +98,34 @@ held-out loss; only checkpoint scored on dev).
 
 Dev, built Q8 GGUF vs plain Qwen, no rules given (`results/qwen4b_eval_dev_qwen_sd_dbg_steer_0069.json`):
 
-| Topic | Behavior | Guard | Tokens | Trained better |
+| Topic | Behavior | Guard | Tokens | Trained better / worse / same (of 60) |
 |---|---|---|---|---|
-| debugging | 0.11 -> 0.60 | 0.97 -> 1.00 | 1,532 -> 888 | 96.7 % |
-| system_design | 0.37 -> 0.65 | 0.63 -> 0.83 | 1,741 -> 1,052 | 83.3 % |
-| explanation (untrained) | 0.28 -> 0.27 | 0.60 -> 0.60 | 762 -> 754 | 49.2 % |
-| teaching (untrained) | 0.84 -> 0.79 | 0.50 -> 0.55 | 957 -> 959 | 40.8 % |
-| story (untrained) | 0.30 -> 0.33 | 0.93 -> 0.93 | 984 -> 1,067 | 50.0 % |
-| professional_email (untrained) | 0.50 -> 0.47 | 0.97 -> 0.97 | 421 -> 432 | 47.5 % |
+| debugging | 0.11 -> 0.60 | 0.97 -> 1.00 | 1,532 -> 888 | 56 / 0 / 4 |
+| system_design | 0.37 -> 0.65 | 0.63 -> 0.83 | 1,741 -> 1,052 | 44 / 4 / 12 |
+| explanation (untrained) | 0.28 -> 0.27 | 0.60 -> 0.60 | 762 -> 754 | 14 / 15 / 31 |
+| teaching (untrained) | 0.84 -> 0.79 | 0.50 -> 0.55 | 957 -> 959 | 11 / 22 / 27 |
+| story (untrained) | 0.30 -> 0.33 | 0.93 -> 0.93 | 984 -> 1,067 | 17 / 17 / 26 |
+| professional_email (untrained) | 0.50 -> 0.47 | 0.97 -> 0.97 | 421 -> 432 | 14 / 17 / 29 |
+
+Better / worse / same = prompts where the trained answer passes more, fewer or the same number of behavior checks as
+the base answer to the same prompt. (Corrected 2026-12-02 in both tables: this column used to show one percentage that
+counted a tie as half a win; dev 96.7 / 83.3 / 49.2 / 40.8 / 50.0 / 47.5 %, test 97.7 / 79.2 / 41.9 / 50.0 / 54.7 /
+41.9 %. The result files still hold it as `trained_wins_pct`.)
 
 Test, once (locked 300 for the v6 topics, 43 each; system_design's own 60; built Q8 GGUF vs plain Qwen;
 `results/qwen4b_eval_test_qwen_sd_dbg_steer_0069.json`):
 
-| Topic | Prompts | Behavior | Guard | Tokens | Trained better |
+| Topic | Prompts | Behavior | Guard | Tokens | Trained better / worse / same |
 |---|---|---|---|---|---|
-| **debugging** | 43 | **0.11 -> 0.63** | 1.00 -> 1.00 | 1,438 -> 839 | **97.7 %** |
-| **system_design** | 60 | **0.41 -> 0.68** | 0.70 -> 0.78 | 1,772 -> 1,042 | **79.2 %** |
-| explanation (untrained) | 43 | 0.26 -> 0.23 | 0.58 -> 0.77 | 734 -> 713 | 41.9 % |
-| teaching (untrained) | 43 | 0.80 -> 0.81 | 0.47 -> 0.40 | 942 -> 923 | 50.0 % |
-| story (untrained) | 43 | 0.35 -> 0.40 | 0.93 -> 0.93 | 1,045 -> 1,002 | 54.7 % |
-| professional_email (untrained) | 43 | 0.50 -> 0.44 | 0.98 -> 0.98 | 456 -> 441 | 41.9 % |
+| **debugging** | 43 | **0.11 -> 0.63** | 1.00 -> 1.00 | 1,438 -> 839 | **41** / 0 / 2 |
+| **system_design** | 60 | **0.41 -> 0.68** | 0.70 -> 0.78 | 1,772 -> 1,042 | **43** / 8 / 9 |
+| explanation (untrained) | 43 | 0.26 -> 0.23 | 0.58 -> 0.77 | 734 -> 713 | 5 / 12 / 26 |
+| teaching (untrained) | 43 | 0.80 -> 0.81 | 0.47 -> 0.40 | 942 -> 923 | 10 / 10 / 23 |
+| story (untrained) | 43 | 0.35 -> 0.40 | 0.93 -> 0.93 | 1,045 -> 1,002 | 14 / 10 / 19 |
+| professional_email (untrained) | 43 | 0.50 -> 0.44 | 0.98 -> 0.98 | 456 -> 441 | 9 / 16 / 18 |
 
-Compared with the shipped Gemma 4 12B v6.0.1 on the same 43 locked debugging prompts: 0.174 -> 0.442, better on
-81.4 %. Qwen3-4B: 0.11 -> 0.63, better on 97.7 %. Untrained topics move by up to 0.07 behavior and 0.19 guard in
+Compared with the shipped Gemma 4 12B v6.0.1 on the same 43 locked debugging prompts: 0.174 -> 0.442, 29 prompts
+better and 2 worse. Qwen3-4B: 0.11 -> 0.63, 41 better and 0 worse. Untrained topics move by up to 0.07 behavior and 0.19 guard in
 either direction on 43 prompts (one prompt = 0.023): within noise, no topic falls on both behavior and guard.
 
 ## 8. Commands (PowerShell, repo root, `ai-training-rocm-windows` venv, both cards free)
@@ -134,7 +139,8 @@ python -m v6_0_1.evaluate --run <name> --checkpoint steer_XXXX.pt --split test  
 
 Side-by-side PDF of every test answer (base vs trained, each check's verdict):
 `python reports/compare_pdf.py --eval-dir data_review/qwen4b/eval --tag test_qwen_sd_dbg_steer_0069 --topics debugging system_design --title "MoSV Qwen3-4B v6.0.1" --out results/qwen4b_test_answers.pdf`
-(Edge prints it; 103 prompts, 12.8 MB).
+(Edge prints it; 103 prompts, 12.8 MB). The PDF holds locked test prompts, so it is not in git: it is in the model's
+Hugging Face repo.
 
 Released 2026-12-01: `MoSV-Qwen3-4B-v6.0.1-Q8_0.gguf` (= `qwen_sd_dbg_steer_0069.gguf`, 4,298,191,552 bytes) at
 `huggingface.co/mhndayesh/MoSV-Qwen3-4B-v6.0.1`, in the MoSV collection; card `release/MoSV-Qwen3-4B-v6.0.1/README.md`.

@@ -9,8 +9,9 @@ import torch
 
 from mosv.core import use_gguf_py
 
-use_gguf_py()
-gguf = pytest.importorskip("gguf")
+use_gguf_py()  # [tools] gguf_py of your mosv.toml, carried over by tests/conftest.py
+gguf = pytest.importorskip("gguf", reason="needs llama.cpp's gguf package: pip install gguf, or set [tools] gguf_py "
+                                          "in mosv.toml to the gguf-py folder of a llama.cpp checkout")
 from mosv import packed  # noqa: E402
 
 

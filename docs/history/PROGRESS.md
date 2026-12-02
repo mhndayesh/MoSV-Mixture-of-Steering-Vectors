@@ -1,12 +1,12 @@
 # Progress log
 
-> **History.** This page describes an earlier stage of the project. Files it names that are not on `main` are at the git tag
-> `pre-cleanup-2026-12-01` or commit `8de5985`. To make a model today: [QUICKSTART.md](QUICKSTART.md).
+> **History.** A record of an earlier generation, true when written. Its commands no longer run on `main`: the code it
+> names is at git tag `pre-cleanup-2026-12-01` (up to v6.0.1 on Gemma) or commit `8de5985` (after it). Current method: [QUICKSTART.md](../QUICKSTART.md).
 
 Goal: replace LoRA with tiny steering vectors inside a frozen model, trained by RL, with one router choosing at
-most one vector per request. Research only. Failed ideas, old runs and their verdicts are in
-[`../archive/FAILED_IDEAS.md`](../archive/FAILED_IDEAS.md). The reusable recipe, data structure, data rules and training
-methods are in [REFERENCE.md](REFERENCE.md).
+most one vector per request. Research only. The list of failed ideas, old runs and their verdicts is kept in the
+owner's local archive, not in git. The reusable recipe, data structure, data rules and training methods are in
+[REFERENCE.md](REFERENCE.md).
 
 Inspiration: Meral et al., "RL Post-Training in Diffusion Transformers Is Activation Steering"
 ([arXiv:2611.26627](https://arxiv.org/abs/2611.26627)). That paper uses one shared vector set on diffusion models.
@@ -24,10 +24,10 @@ This project adapts it to a text LLM, with one vector per topic and a router (se
 | Review | Full-length blind test on 86 prompts, PDF `data_review/reports/qwen4b_full_answers.pdf` |
 | Earlier shipped model | **v4**: one GGUF (`hy_v3` MoE), stock llama.cpp and LM Studio, blind average 3.61 (normal 2.89). See Result 4 |
 | v3 | Control vectors + proxy, folder `v3/` (tag `v3-control-vectors`). Replaced by v4 as the main version; its vectors and router are v4's teacher |
-| **v5 (2026-11-26, branch `bonsai`)** | Bonsai-4B 1-bit, expert trained by RL straight into the GGUF (llama.cpp sampling). Engineering only so far: locked test 66.2% of prompts better than base, 2.42 vs 1.95, answers 268 vs 1,212 tokens. See Result 5 and [V5_BONSAI.md](V5_BONSAI.md) |
-| **v6 / v6.0.1 (2026-11-26, branch `bonsai`)** | Gemma 4 12B. v6.0 (the v5 RL method) gave no gain: the test had no room and the reward was noise. v6.0.1 replaces it with a headroom gate, yes/no behavior checks and supervised "tell, check, train". **Shipped 2026-11-27:** debugging, teaching, story trained; locked test: trained better on 81% / 98% / 62% of prompts. See Result 6, [V6_GEMMA.md](V6_GEMMA.md) and [paper_v6_0_1.md](../paper/archive/paper_v6_0_1.md) |
+| **v5 (2026-11-26, branch `bonsai`)** | Bonsai-4B 1-bit, expert trained by RL straight into the GGUF (llama.cpp sampling). Engineering only so far: locked test 137 of 300 prompts better than base, 40 worse, 123 the same; 2.42 vs 1.95, answers 268 vs 1,212 tokens. See Result 5 and [V5_BONSAI.md](V5_BONSAI.md) |
+| **v6 / v6.0.1 (2026-11-26, branch `bonsai`)** | Gemma 4 12B. v6.0 (the v5 RL method) gave no gain: the test had no room and the reward was noise. v6.0.1 replaces it with a headroom gate, yes/no behavior checks and supervised "tell, check, train". **Shipped 2026-11-27:** debugging, teaching, story trained; locked test (43 prompts per topic): trained better on 29 / 41 / 17 prompts, worse on 2 / 0 / 7. See Result 6, [V6_GEMMA.md](V6_GEMMA.md) and [paper_v6_0_1.md](../../paper/archive/paper_v6_0_1.md) |
 | **Shipped model (main)** | **v6.0.1 on Gemma 4 12B** (HF `mhndayesh/MoSV-Gemma-4-12B-v6.0.1`): teaching, debugging, story experts |
-| v7-v10 (2026-11-27 to 11-29) | **Retracted 2026-11-30** by the owner: removed from this branch, kept on branch `retracted-post-v6.0.1` (`../READ_FIRST.md`) |
+| v7-v10 (2026-11-27 to 11-29) | **Retracted 2026-11-30** by the owner and deleted for good on 2026-12-01 (commit `1693c55`). They are not in this repository; no branch holds them |
 
 ## Result 1: training scores (Haiku, 256-token answers)
 
@@ -99,12 +99,12 @@ re-exporting from `moe.pt` gave the identical GGUF. Details: [V4_MOE.md](V4_MOE.
 
 ## Result 5: v5, Bonsai-4B 1-bit, engineering (2026-11-26, branch `bonsai`)
 
-New engineering data (self-oss, Magpie coder medium/hard, Code Review; 3,000 train), a Fable-written behavior
-rubric, and RL that trains the gated expert directly in the GGUF layout while llama.cpp writes the answers.
-Dev win rate vs base (96 prompts, blind pairs): 53.6% (update 25), 55.7% (50), 64.6% (75), **72.9% (100)**,
+New engineering data (self-oss, Magpie coder medium/hard, Code Review; 3,000 train), a behavior rubric written by
+an AI assistant, and RL that trains the gated expert directly in the GGUF layout while llama.cpp writes the answers.
+Dev win rate vs base (96 prompts, blind pairs; a tie counts as half a win): 53.6% (update 25), 55.7% (50), 64.6% (75), **72.9% (100)**,
 70.3% (125), 58.3% (150); the length penalty over-shortened after 100, so the run stopped and checkpoint 100 ships.
-Locked test, 300 prompts, each answer scored alone by Haiku: overall 1.95 -> **2.42**, trained higher on **66.2%**
-of prompts, 1,212 -> **268** tokens, loops 30 -> 0, cut answers 107 -> 0, 865 s -> 167 s for all 300. Code Review
+Locked test, 300 prompts, each answer scored alone by Haiku: overall 1.95 -> **2.42**, trained higher on **137**
+prompts, lower on 40, the same on 123 (the old "66.2%" counted a tie as half a win), 1,212 -> **268** tokens, loops 30 -> 0, cut answers 107 -> 0, 865 s -> 167 s for all 300. Code Review
 gains least (1.37 -> 1.71). Details, settings and reproduce steps: [V5_BONSAI.md](V5_BONSAI.md).
 
 ## Result 6: v6 on Gemma 4 12B gave no gain; v6.0.1 fixes the method (2026-11-26, branch `bonsai`)
@@ -132,17 +132,21 @@ supervised training on told answers that passed the checks. Measured so far, on 
 **Final (2026-11-27), checkpoint 100 of run `gemma_v601`, locked test (300 prompts, plain prompts, the GGUF in
 llama.cpp):**
 
-| Topic | Behavior, base -> trained | Trained better on | Guard, base -> trained | Tokens, base -> trained |
-|---|---|---|---|---|
-| **Teaching** | 0.58 -> **0.97** | **98%** | 0.95 -> 0.91 | 986 -> 325 |
-| **Debugging** | 0.17 -> **0.44** | **81%** | 0.98 -> 0.95 | 828 -> 544 |
-| **Story** | 0.73 -> **0.81** | **62%** | 1.00 -> 1.00 | 860 -> 711 |
-| Explanation (not trained) | 0.34 -> 0.34 | 50% | 0.70 -> 0.81 | 736 -> 739 |
-| Email (not trained) | 0.69 -> 0.69 | 49% | 1.00 -> 0.98 | 292 -> 286 |
-| Engineering (not trained) | 0.77 -> 0.71 | 39% | 0.69 -> 0.79 | 785 -> 765 |
+| Topic | Prompts | Behavior, base -> trained | Trained better / worse / same | Guard, base -> trained | Tokens, base -> trained |
+|---|---|---|---|---|---|
+| **Teaching** | 43 | 0.58 -> **0.97** | **41** / 0 / 2 | 0.95 -> 0.91 | 986 -> 325 |
+| **Debugging** | 43 | 0.17 -> **0.44** | **29** / 2 / 12 | 0.98 -> 0.95 | 828 -> 544 |
+| **Story** | 43 | 0.73 -> **0.81** | **17** / 7 / 19 | 1.00 -> 1.00 | 860 -> 711 |
+| Explanation (not trained) | 43 | 0.34 -> 0.34 | 9 / 9 / 25 | 0.70 -> 0.81 | 736 -> 739 |
+| Email (not trained) | 43 | 0.69 -> 0.69 | 11 / 12 / 20 | 1.00 -> 0.98 | 292 -> 286 |
+| Engineering (not trained) | 42 | 0.77 -> 0.71 | 7 / 16 / 19 | 0.69 -> 0.79 | 785 -> 765 |
+
+Better / worse / same = prompts where the trained answer passes more, fewer or the same number of behavior checks as
+the base answer. (Corrected 2026-12-02: the column used to show 98 / 81 / 62 / 50 / 49 / 39 %, a figure that counted a
+tie as half a win.)
 
 Shipped as `MoSV-Gemma-4-12B-v6.0.1-Q4_K_M.gguf` (Q4_K_M base + 36 MB). Everything else: [V6_GEMMA.md](V6_GEMMA.md),
-[paper_v6_0_1.md](../paper/archive/paper_v6_0_1.md).
+[paper_v6_0_1.md](../../paper/archive/paper_v6_0_1.md).
 
 ## Open items
 

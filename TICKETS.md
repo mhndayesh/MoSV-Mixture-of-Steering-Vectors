@@ -1,6 +1,6 @@
 # Tickets
 
-Open work that spans sessions. Closed ones move to CHANGES.md.
+Open work that spans sessions. A closed ticket is deleted from this file; the commit history keeps it.
 
 ## T-001 New paper, from scratch, with new charts (open, 2026-12-02)
 
@@ -61,10 +61,10 @@ Where each doc is short:
 | `README.md` (method table, line 160 "router first, then all experts in one run") | two steps | step 3, the between-layers point in the Router row |
 | `docs/QUICKSTART.md` section 7 ("Step 1 fits the router, step 2 the experts") | two steps | step 3 and its command; what to read in the log |
 | `docs/ROUTER_PIPELINE.md` run list (steps 0-7) | ends at the experts | step 8 the tune; result table: experts off vs on |
-| `docs/MAINTAINER.md` ("Step 1 of every run is the router ... then the experts train") | two steps | the three-step order, the Gemma run names |
-| `docs/REFERENCE.md` line 292 ("Router: fitted once before training") | out of date after T-002 | the three-step order |
-| `docs/TRAINING_BIBLE.md` | no rule on router order | one rule: tune the router with the experts on, and why |
-| `docs/V6_GEMMA.md` line 290 ("not refitted afterwards") | true for v6.0.1 | leave (history); add a pointer to the current order |
+| `docs/MAINTAINER.md` | taken off `main` on 2026-12-02 (last at commit `cdc134a`) | nothing, unless it is written again: then the three-step order, the Gemma run names |
+| `docs/history/REFERENCE.md` line 292 ("Router: fitted once before training") | out of date after T-002 | the three-step order |
+| `docs/history/TRAINING_BIBLE.md` | no rule on router order | one rule: tune the router with the experts on, and why |
+| `docs/history/V6_GEMMA.md` line 303 ("not refitted afterwards") | true for v6.0.1 | leave (history); add a pointer to the current order |
 | `paper/mosv.md` 4.4, 4.5, 8 Limits | two steps; the gap is not in Limits | goes into the rewrite (T-001): step 3, the measured off/on numbers |
 | `release/MoSV-Qwen3-4B-Coder/README.md` | "Router first" | a limit line: its routers were not tuned with the experts on |
 | New `release/MoSV-Gemma-4-12B` card | not written | the three-step order and its numbers |

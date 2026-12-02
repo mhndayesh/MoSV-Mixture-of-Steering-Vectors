@@ -100,7 +100,7 @@ v3 answers were written with vLLM (no length cap; 4 of 172 were stopped for loop
 | `code/` | Snapshot of an older state of the [GitHub repo](https://github.com/mhndayesh/MoSV-Mixture-of-Steering-Vectors) (v3 in `code/v3/`, v4 in `code/moe/`, papers in `code/paper/`). On GitHub, `main` no longer has `v3/` or `moe/`: the current code is in `mosv/`, and the old code is at git tag `pre-cleanup-2026-12-01` |
 
 v5 (Bonsai-4B, one engineering expert) is not described on this card. Its write-up is
-[docs/V5_BONSAI.md](https://github.com/mhndayesh/MoSV-Mixture-of-Steering-Vectors/blob/main/docs/V5_BONSAI.md) in the
+[docs/history/V5_BONSAI.md](https://github.com/mhndayesh/MoSV-Mixture-of-Steering-Vectors/blob/main/docs/history/V5_BONSAI.md) in the
 GitHub repo.
 
 ## Credit and license

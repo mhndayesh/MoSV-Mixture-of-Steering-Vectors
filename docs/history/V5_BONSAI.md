@@ -1,7 +1,7 @@
 # v5: MoSV on Bonsai-4B (1-bit), trained straight into the GGUF with llama.cpp sampling
 
-> **History.** This page describes an earlier stage of the project. Files it names that are not on `main` are at the git tag
-> `pre-cleanup-2026-12-01` or commit `8de5985`. To make a model today: [QUICKSTART.md](QUICKSTART.md).
+> **History.** A record of an earlier generation, true when written. Its commands no longer run on `main`: the code it
+> names is at git tag `pre-cleanup-2026-12-01` (up to v6.0.1 on Gemma) or commit `8de5985` (after it). Current method: [QUICKSTART.md](../QUICKSTART.md).
 
 Branch `bonsai` (forked from v4). Code: `v5/` (trainer), `behaviors/prepare_v5.py` (data), `reports/answer_v5.py`,
 `reports/score_v5.py`, `reports/compare_v5.py`, `moe/live_gguf.py`. Status 2026-11-26: **engineering topic done.**
@@ -38,7 +38,7 @@ the builder refuses to change it without `--force`); 0 overlap with train/dev by
 
 ## Rubric
 
-Written by a Fable subagent from the data and the base model's answers (`rl/judge_rubrics.py`, engineering): does
+Written by an AI assistant from the data and the base model's answers (`rl/judge_rubrics.py`, engineering): does
 the asked task; gets to the work at once; careful and consistent; simple and proportionate; clear to a reader; minus
 for restarts ("Wait", "Actually"), repeats, unsupported claims, boilerplate. Judge window 768 words for engineering.
 
@@ -57,7 +57,8 @@ for restarts ("Wait", "Actually"), repeats, unsupported claims, boilerplate. Jud
 
 ## Result
 
-Dev check (96 dev prompts, base vs trained side by side, blind): 53.6% at update 25, 55.7% at 50, 64.6% at 75,
+Dev check (96 dev prompts, base vs trained side by side, blind; share of prompts the trained answer wins, a tie
+counting as half): 53.6% at update 25, 55.7% at 50, 64.6% at 75,
 **72.9% at 100**, 70.3% at 125, 58.3% at 150. The length penalty kept pushing answers shorter after update 100 and
 quality fell, so the run was stopped and **checkpoint 100** is the model.
 
@@ -66,7 +67,7 @@ quality fell, so the run was stopped and **checkpoint 100** is the model.
 | | Base Bonsai-4B | **MoSV-Bonsai-4B, checkpoint 100** |
 |---|---|---|
 | Overall (1-5) | 1.95 | **2.42** |
-| Trained scores higher on the same prompt | | **66.2%** |
+| Trained scores higher / lower / the same on the same prompt | | **137** / 40 / 123 of 300 (the old "66.2%" counted a tie as half a win) |
 | Mean answer length | 1,212 tokens | **268** |
 | Loops / cut at 2,048 tokens | 30 / 107 | **0 / 0** |
 | Time for all 300 (both cards) | 865 s | **167 s** |

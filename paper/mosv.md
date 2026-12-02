@@ -1,7 +1,8 @@
 # MoSV: teaching a frozen language model new habits with per-token steering experts
 
 > **Draft.** This page will be rewritten from scratch, with new charts, once MoSV-Gemma-4-12B is trained, so that
-> Qwen3-4B and Gemma 4 12B are compared on the same footing (TICKETS.md, T-001).
+> Qwen3-4B and Gemma 4 12B are compared on the same footing (TICKETS.md, T-001). `docs/MAINTAINER.md`, cited below,
+> was taken off `main` on 2026-12-02: read it at commit `cdc134a`.
 
 *The current, end-to-end write-up of MoSV (Mixture of Steering Vectors), as of 2026-12-02. Earlier write-ups:
 [paper.md](archive/paper.md) (v3), [paper_v4.md](archive/paper_v4.md) (v4), [paper_v6_0_1.md](archive/paper_v6_0_1.md) (v6.0.1).*
@@ -9,13 +10,14 @@
 > **At a glance.**
 > - **What it is.** A frozen base model gets one small expert per topic at three of its layers, and one linear
 >   router per layer that sends every token to one expert, or to "none", which adds zero. The result is one GGUF
->   that stock llama.cpp and LM Studio run.
+>   in a layout llama.cpp already has. Tested with one local Vulkan build of llama.cpp; LM Studio was tested with
+>   the v4 file only.
 > - **What it teaches.** Habits: how to answer a kind of request. Not facts, not skill.
 > - **How it is trained now.** Step 1 fits the router on labeled text. Step 2 trains all experts in one supervised
 >   run: cross-entropy on answers the same model wrote when it was told the topic's rules, with the plain prompt
 >   (no rules) as input. No reinforcement learning.
 > - **Newest model, MoSV-Qwen3-4B-Coder** (debugging, performance, security). On 40 unseen prompts per topic,
->   share of yes/no habit checks passed, base → MoSV: debugging 0.09 → 0.59, performance 0.21 → 0.47, security
+>   share of yes/no habit checks passed, base → MoSV: debugging 0.09 → 0.59, performance 0.21 → 0.48, security
 >   0.34 → 0.78 (`release/MoSV-Qwen3-4B-Coder/README.md`). No locked test was run for it.
 > - **Router lesson.** Six overlapping system-design branches: 61-63 % of unseen tokens routed right. Two groups:
 >   86-87 % (`docs/ROUTER_PIPELINE.md`).
@@ -34,7 +36,7 @@ MoSV tries to make the model behave as if it had been told, without being told, 
 The base model stays frozen. Small add-on experts learn the habit, and a router turns them on only for the requests
 they belong to. Everything else is answered by the plain model.
 
-Three rules have held through every version (`docs/TRAINING_BIBLE.md`, section 1):
+Three rules have held through every version (`docs/history/TRAINING_BIBLE.md`, section 1):
 
 1. **Behavior, not knowledge.** Experts change how the model answers, not what it knows. Topics whose score depends
    on being right (math) measured as a tie or worse every time they were tried.
@@ -54,10 +56,10 @@ finished answers (`README.md`, "Where the idea comes from").
 
 | Version | Date | Base | What changed | Result | Source |
 |---|---|---|---|---|---|
-| v1-v3 | to 2026-11-25 | Qwen3-4B | one fixed steering vector per topic (8 topics), trained by RL with a Haiku judge; a router picks one vector per prompt | blind full-length test, 80 prompts: 2.89 → 3.54 of 5 | `paper/archive/paper.md`, `docs/PROGRESS.md` |
-| v4 | 2026-11-25 | Qwen3-4B | v3 vectors distilled into small MoE experts in llama.cpp's `hy_v3` layout; routing per token; one GGUF | 3.61 on the same test (55 MB added to the 8 GB model) | `docs/V4_MOE.md`, `paper/archive/paper_v4.md` |
-| v5 | 2026-11-26 | Bonsai-4B (1-bit) | RL straight into the GGUF layout, answers written by llama.cpp | engineering, locked 300: 1.95 → 2.42, better on 66.2 %, answers 1,212 → 268 tokens | `docs/V5_BONSAI.md` |
-| v6.0 | 2026-11-26 | Gemma 4 12B | v5's RL moved to a strong model | **no gain**: dev 3.39 base vs 3.30-3.41 trained | `docs/V6_GEMMA.md`, `paper/archive/paper_v6_0_1.md` |
+| v1-v3 | to 2026-11-25 | Qwen3-4B | one fixed steering vector per topic (8 topics), trained by RL with a Haiku judge; a router picks one vector per prompt | blind full-length test, 80 prompts: 2.89 → 3.54 of 5 | `paper/archive/paper.md`, `docs/history/PROGRESS.md` |
+| v4 | 2026-11-25 | Qwen3-4B | v3 vectors distilled into small MoE experts in llama.cpp's `hy_v3` layout; routing per token; one GGUF | 3.61 on the same test (55 MB added to the 8 GB model) | `docs/history/V4_MOE.md`, `paper/archive/paper_v4.md` |
+| v5 | 2026-11-26 | Bonsai-4B (1-bit) | RL straight into the GGUF layout, answers written by llama.cpp | engineering, locked 300: 1.95 → 2.42, 137 prompts better / 40 worse / 123 the same, answers 1,212 → 268 tokens | `docs/history/V5_BONSAI.md` |
+| v6.0 | 2026-11-26 | Gemma 4 12B | v5's RL moved to a strong model | **no gain**: dev 3.39 base vs 3.30-3.41 trained | `docs/history/V6_GEMMA.md`, `paper/archive/paper_v6_0_1.md` |
 | v6.0.1 | 2026-11-27 | Gemma 4 12B | headroom gate, yes/no checks, supervised "tell, check, train" | locked test: teaching 0.58 → 0.97, debugging 0.17 → 0.44, story 0.73 → 0.81 | `release/MoSV-Gemma-4-12B-v6.0.1/README.md` |
 | v6.0.1 on Qwen | 2026-12-01 | Qwen3-4B | same method, debugging and system design | debugging 0.11 → 0.63, system design 0.41 → 0.68 | `release/MoSV-Qwen3-4B-v6.0.1/README.md` |
 | direct training | 2026-12-01 | Qwen3-4B | train on a file of finished answers in one command; reproduces the released experts exactly | 5,898,240 of 5,898,240 expert numbers identical | `docs/MAINTAINER.md` |
@@ -66,7 +68,7 @@ finished answers (`README.md`, "Where the idea comes from").
 | packed 4-bit training | 2026-12-02 | Gemma 4 12B | train on the shipped Q4_0 GGUF itself | 97.8 % same top word as llama.cpp | `docs/QUICKSTART.md` |
 
 The v3 and v4 scores are 1-5 rubric averages, not the yes/no check shares used from v6.0.1 on; the two scales do
-not compare. (The plain model was judged twice on the 80 prompts: 2.89 in the v3 test, `docs/V4_MOE.md`, and 2.86
+not compare. (The plain model was judged twice on the 80 prompts: 2.89 in the v3 test, `docs/history/V4_MOE.md`, and 2.86
 in the v4 test, `paper/archive/paper_v4.md`.)
 
 Work done after v6.0.1 under the names v7 to v10 was retracted on 2026-11-30 and deleted on 2026-12-01
@@ -113,7 +115,7 @@ Size, Qwen3-4B: per topic and layer three matrices of 128 × 2,560; 2.9 million 
 **Training = shipping.** The PyTorch experts compute exactly what llama.cpp computes from the GGUF tensors, and the
 router sees exactly what llama.cpp feeds its gate matrix (`mosv/model.py`, `router_hooks`). Two checks back this:
 an all-zero build answers like the plain model (Qwen `hy_v3`: 5 of 5 greedy answers identical, `mosv/gguf_qwen3.py`;
-Gemma: 4 of 5 identical, the fifth split by rounding, `docs/TRAINING_BIBLE.md`), and on the shipped Gemma v6.0.1
+Gemma: 4 of 5 identical, the fifth split by rounding, `docs/history/TRAINING_BIBLE.md`), and on the shipped Gemma v6.0.1
 experts the change in next-token probabilities correlates 0.89 between PyTorch and llama.cpp
 (`release/MoSV-Gemma-4-12B-v6.0.1/README.md`).
 
@@ -135,7 +137,7 @@ tables, keys or messages; say which data must stay correct and what keeps it so;
 choice costs. Its guard is the system-design guard: "a clear recommendation that fits the stated situation, with no
 claim that contradicts the request" (`mosv/behaviors.py`).
 
-Rules for writing rules, learned on Gemma (`docs/TRAINING_BIBLE.md`, section 5.2): say what to do, not only what to
+Rules for writing rules, learned on Gemma (`docs/history/TRAINING_BIBLE.md`, section 5.2): say what to do, not only what to
 avoid; keep answers whole (a rule "answer in one or two sentences" cut explanations from 807 to 102 tokens and
 correctness fell); never force one form (a forced story opening made 100 % of kept stories open with a quote and put
 one name in 60 % of them).
@@ -156,7 +158,7 @@ is kept only if it passes every guard and at least three quarters of the checks.
 
 The released v6.0.1 models used a stricter keep rule: one plain and two told answers per prompt, and a told answer
 was kept only if it passed every guard, at least 3 of 4 checks, and more checks than the plain answer to the same
-prompt (`docs/TRAINING_BIBLE.md`, section 5.4). That gate-and-keep code is archived (`docs/MAINTAINER.md`). The
+prompt (`docs/history/TRAINING_BIBLE.md`, section 5.4). That gate-and-keep code is archived (`docs/MAINTAINER.md`). The
 Coder's debugging answers are those checked v6.0.1 answers; its performance and security answers were kept only for
 finishing (section 6.3).
 
@@ -229,7 +231,7 @@ topics (`paper/archive/paper_v6_0_1.md`). The repeat rate of the performance and
 
 ### 4.7 Data rules
 
-From `docs/QUICKSTART.md`, `docs/ROUTER_PIPELINE.md` and `docs/TRAINING_BIBLE.md`:
+From `docs/QUICKSTART.md`, `docs/ROUTER_PIPELINE.md` and `docs/history/TRAINING_BIBLE.md`:
 
 1. **Behavior, not knowledge:** teach something the model already does when told.
 2. **A rule must fit every prompt of its topic.** A habit that shows in only two thirds of the training answers is
@@ -246,7 +248,7 @@ From `docs/QUICKSTART.md`, `docs/ROUTER_PIPELINE.md` and `docs/TRAINING_BIBLE.md
 
 `mosv/packed.py`. Gemma 4 12B in bf16 does not fit one 16 GB card for training. v6.0.1 trained it in 4-bit NF4 and
 shipped it on a Q4_K_M GGUF: two different roundings of the same model. A 4-bit learner and the Q4_K_M sampler agreed
-on the top token 90 % of the time (`docs/TRAINING_BIBLE.md`, section 2).
+on the top token 90 % of the time (`docs/history/TRAINING_BIBLE.md`, section 2).
 
 The current code removes that gap. It loads the text model straight from the GGUF that ships (Google's QAT Q4_0 file,
 7.0 GB), keeps each weight matrix packed on the card in its GGUF format (Q4_0, Q4_K, Q6_K, Q8_0; F16/BF16/F32 also
@@ -330,11 +332,11 @@ peak; every held-out topic's loss fell, and the build answered in llama.cpp (`do
 ### 6.2 Router: why six branches failed and two groups worked
 
 The first plan split system design into six branches (databases, security, performance, reliability and events,
-services and APIs, cloud operations), each with its own habits (`docs/SYSTEM_DESIGN_BRANCHES.md`).
+services and APIs, cloud operations), each with its own habits (`docs/history/SYSTEM_DESIGN_BRANCHES.md`).
 
 | Finding | Number | Source |
 |---|---|---|
-| Items labeled into branches by Haiku | 3,630 of 3,630 | `docs/SYSTEM_DESIGN_BRANCHES.md` |
+| Items labeled into branches by Haiku | 3,630 of 3,630 | `docs/history/SYSTEM_DESIGN_BRANCHES.md` |
 | Same main branch when 200 items were labeled twice | 91.5 % | same |
 | Same second branch | 76.5 % | same |
 | Items that got a second branch | 92 % | same |
@@ -397,11 +399,12 @@ held-out side; debugging test prompts are the first 40 bug reports of the debugg
 
 | Topic | Behavior, base → MoSV | Better / worse / same | Guard, base → MoSV | Mean tokens | Cut at 2,048 tokens |
 |---|---|---|---|---|---|
-| debugging (40) | 0.09 → **0.59** | 39 / 0 / 1 | 0.97 → 1.00 | 1,533 → 912 | 0 → 0 |
-| performance (40) | 0.21 → **0.47** | 26 / 2 / 12 | 0.50 → 0.62 | 1,544 → 1,488 | 10 → 1 |
+| debugging (40) | 0.09 → **0.59** | 39 / 0 / 1 | 0.98 → 1.00 | 1,533 → 912 | 0 → 0 |
+| performance (40) | 0.21 → **0.48** | 26 / 2 / 12 | 0.50 → 0.63 | 1,544 → 1,488 | 10 → 1 |
 | security (40) | 0.34 → **0.78** | 29 / 2 / 9 | 0.70 → 0.75 | 1,538 → 1,431 | 9 → 1 |
 
-Source: `docs/ROUTER_PIPELINE.md`, `release/MoSV-Qwen3-4B-Coder/README.md`.
+Scores are rounded half up (performance behavior is 0.475, its guard 0.625, the base debugging guard 0.975).
+Source: `results/coder_qwen3_4b.json`, `docs/ROUTER_PIPELINE.md`, `release/MoSV-Qwen3-4B-Coder/README.md`.
 
 **Limits of this result.** No locked test: the 300-prompt locked test of the earlier models was not run. One judging
 round. Untrained topics were not compared with the plain model, so leakage onto other requests is not measured for
@@ -449,15 +452,20 @@ Two more points from the base model's side: performance had the lowest base guar
 
 Same family of measures, but different test sets, so the numbers do not compare across models.
 
-| Model, topic | Test prompts | Behavior, base → MoSV | MoSV better on | Correctness | Tokens | Source |
+| Model, topic | Test prompts | Behavior, base → MoSV | MoSV better / worse / same | Correctness | Tokens | Source |
 |---|---|---|---|---|---|---|
-| Qwen3-4B v6.0.1, debugging | 43 | 0.11 → 0.63 | 97.7 % | 1.00 → 1.00 | 1,438 → 839 | `release/MoSV-Qwen3-4B-v6.0.1/README.md` |
-| Qwen3-4B v6.0.1, system design | 60 | 0.41 → 0.68 | 79.2 % | 0.70 → 0.78 | 1,772 → 1,042 | same |
-| Qwen3-4B v6.0.1, four untrained topics | 43 each | changes −0.06 to +0.05 | 42-55 % | | | same |
-| Gemma 4 12B v6.0.1, teaching | 43 | 0.58 → 0.97 | 98 % | 0.95 → 0.91 | 986 → 325 | `release/MoSV-Gemma-4-12B-v6.0.1/README.md` |
-| Gemma 4 12B v6.0.1, debugging | 43 | 0.17 → 0.44 | 81 % | 0.98 → 0.95 | 828 → 544 | same |
-| Gemma 4 12B v6.0.1, story | 43 | 0.73 → 0.81 | 62 % | 1.00 → 1.00 | 860 → 711 | same |
-| Gemma 4 12B v6.0.1, engineering (untrained) | 43 | 0.77 → 0.71 | 39 % | 0.69 → 0.79 | 785 → 765 | same |
+| Qwen3-4B v6.0.1, debugging | 43 | 0.11 → 0.63 | 41 / 0 / 2 | 1.00 → 1.00 | 1,438 → 839 | `release/MoSV-Qwen3-4B-v6.0.1/README.md` |
+| Qwen3-4B v6.0.1, system design | 60 | 0.41 → 0.68 | 43 / 8 / 9 | 0.70 → 0.78 | 1,772 → 1,042 | same |
+| Qwen3-4B v6.0.1, four untrained topics | 43 each | changes −0.06 to +0.05 | explanation 5 / 12 / 26, teaching 10 / 10 / 23, story 14 / 10 / 19, email 9 / 16 / 18 | | | same |
+| Gemma 4 12B v6.0.1, teaching | 43 | 0.58 → 0.97 | 41 / 0 / 2 | 0.95 → 0.91 | 986 → 325 | `release/MoSV-Gemma-4-12B-v6.0.1/README.md` |
+| Gemma 4 12B v6.0.1, debugging | 43 | 0.17 → 0.44 | 29 / 2 / 12 | 0.98 → 0.95 | 828 → 544 | same |
+| Gemma 4 12B v6.0.1, story | 43 | 0.73 → 0.81 | 17 / 7 / 19 | 1.00 → 1.00 | 860 → 711 | same |
+| Gemma 4 12B v6.0.1, engineering (untrained) | 42 | 0.77 → 0.71 | 7 / 16 / 19 | 0.69 → 0.79 | 785 → 765 | same |
+
+Better / worse / same: the number of prompts where the MoSV answer passes more, fewer or the same number of behavior
+checks as the base answer to the same prompt. Result files: `results/qwen4b_eval_test_qwen_sd_dbg_steer_0069.json`,
+`results/v6_0_1_eval_test_gemma_v601_steer_0100.json` (their `trained_wins_pct` field counts a tie as half a win and
+is not used here).
 
 Both used locked tests set aside before training. Gemma v6.0.1 speed on one RX 9070 XT, base → MoSV: generation
 58.1 → 60.0 tok/s (within noise); time per answer 13.8 → 9.6 s on 10 prompts, because answers are shorter. Inside
@@ -474,7 +482,7 @@ Measured on one RX 9070 XT (`docs/QUICKSTART.md`):
 | PyTorch with the packed file vs llama.cpp with the same file: same next word | 97.8 % of 640 words |
 | One training step, 16 answers | 14-21 s at 10.7-11.3 GB |
 | For comparison: Qwen3-4B in bf16 | about 11 s, 10.2 GB |
-| Earlier route (NF4 learner, Q4_K_M sampler): same top token | 90 % (`docs/TRAINING_BIBLE.md`) |
+| Earlier route (NF4 learner, Q4_K_M sampler): same top token | 90 % (`docs/history/TRAINING_BIBLE.md`) |
 
 What 97.8 % means: the learner now trains on the weights that ship, instead of a second 4-bit rounding of them. The
 remaining 2.2 % is not explained in the sources; differences in arithmetic order and bf16 rounding are the likely
@@ -534,7 +542,7 @@ prompts per topic only show that the steps run.
 - **Templated topic data.** Several topic data sets follow one template, so a router can learn the template instead
   of the topic. WildChat was added for this; its effect is not measured yet.
 - **Gate verdicts near the thresholds are not stable.** Between two 60-prompt runs with unchanged rules, explanation
-  flipped from train to skip and engineering the other way (`docs/TRAINING_BIBLE.md`, section 12).
+  flipped from train to skip and engineering the other way (`docs/history/TRAINING_BIBLE.md`, section 12).
 - **AMD only.** Built and tested on two RX 9070 XT cards, ROCm PyTorch on native Windows, llama.cpp with Vulkan.
   NVIDIA and Linux are not tested (`README.md`).
 - **Two base models.** Only Qwen3-4B and Gemma 4 12B are tested; other sizes of those families can be configured but
