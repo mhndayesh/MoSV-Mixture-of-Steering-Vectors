@@ -69,3 +69,16 @@ Where each doc is short:
 | `release/MoSV-Qwen3-4B-Coder/README.md` | "Router first" | a limit line: its routers were not tuned with the experts on |
 | New `release/MoSV-Gemma-4-12B` card | not written | the three-step order and its numbers |
 | `mosv/train.py` docstring (lines 21-22), `mosv/router.py` `collect` docstring | two steps, "base model's hidden states" | step 3 once the code exists |
+
+## T-005 Results and claims come from the current models only (open, 2026-12-02)
+
+The headline numbers in the README, the docs and the new paper were measured on older models (v6.0.1 Gemma and Qwen,
+trained the old way). Plan: train both base models with the current method, then state the claims on those.
+
+- Gemma 4 12B: in progress (router, experts, router tune with experts on: T-002).
+- Qwen3-4B: train again with the current pipeline (performance rules v2, quality-scored prompts, the same three
+  steps), so both models are the same version of the method.
+- Same test design for both: unseen prompts, base answers written the same way, strict counts
+  (better / worse / same), cut-off answers reported, one result file per model tracked in `results/`.
+- README, docs and the paper (T-001) quote only those results. Older models stay as history, with their numbers
+  corrected where they were wrong ("better on X %" counted a tie as half a win) and clearly marked as older.
