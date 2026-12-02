@@ -51,11 +51,12 @@ def main(argv=None) -> None:
     p.add_argument("--prompts", type=Path, required=True)
     p.add_argument("--out", type=Path, required=True, help="start of the report's file names")
     p.add_argument("--check", action="store_true", help="judge the answers with the topics' yes/no questions (Claude Haiku)")
+    p.add_argument("--card", help="write on this llama.cpp device only, e.g. Vulkan0 (the other card can train meanwhile)")
     args = p.parse_args(argv)
     rows, name = load(args.prompts), lambda kind: Path(f"{args.out}.{kind}")  # noqa: E731
     models, text, passed = {"base": TARGET.base_gguf, "mosv": args.model}, {}, {}
     for kind, gguf in models.items():
-        if failed := answers.record(rows, {"plain": 1}, gguf, name(f"{kind}.jsonl")):
+        if failed := answers.record(rows, {"plain": 1}, gguf, name(f"{kind}.jsonl"), card=args.card):
             raise SystemExit(f"{failed} answers failed: run again, it writes only the missing ones")
         text[kind] = {a["id"]: a for a in read_rows(name(f"{kind}.jsonl"))}
         if args.check:
