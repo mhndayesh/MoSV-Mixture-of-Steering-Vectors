@@ -3,7 +3,8 @@
 At each steer layer the original MLP stays (the GGUF's shared expert) and a gated expert is added:
     out = mlp(x) + expert_k(x),  k = argmax(gate @ x)   (llama.cpp: sigmoid, top-1, weight normalised to 1)
 Expert 0 is "none" (adds nothing). x is the layer's normed MLP input, the same tensor llama.cpp feeds its gate.
-The router (gate) is fitted first and frozen (mosv/router.py); training changes only the experts.
+The router (gate) is fitted first (mosv/router.py); expert training changes only the experts. The router tune then
+refits the later layers' gates with the experts acting.
 """
 
 from __future__ import annotations

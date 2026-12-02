@@ -25,7 +25,8 @@ experts act, and writes steer_tuned.pt (build it with `mosv.build --run NAME --c
     python -m mosv.train --run NAME --data my_data.jsonl --router-data FOLDER --tune-router
 
 Run from the repo root. PyTorch uses the card set by --torch-hip. MOSV_MODEL picks the base model (model.py), e.g.
-MOSV_MODEL=qwen4b for Qwen3-4B. Writes checkpoints/<model>/<run>/{log.jsonl, steer_XXXX.pt, steer.pt}. Next: build the
+MOSV_MODEL=qwen4b for Qwen3-4B. Writes checkpoints/<model>/<run>/{log.jsonl, router.pt, steer_XXXX.pt} and, with --tune-router,
+{steer_tuned.pt, router_tuned.pt}. Next: build the
 GGUF with mosv.build, then test it with mosv.compare. Measured on Qwen3-4B (2026-12-01): 357 answers, 3 passes,
 13.2 min, 10 GB.
 """
@@ -237,6 +238,8 @@ def tune_router(torch, args, log, model, tok, steer, checkpoint: Path, texts: li
     after = router.measure(torch, model, tok, steer, held, args.seed, cache)
     torch.save({**saved, "steer": steer.state(), "tuned_from": checkpoint.name}, RUNS / args.run / "steer_tuned.pt")
     router.save(torch, RUNS / args.run / "router_tuned.pt", steer, TARGET.name, after)
+    for line in router.weak_spots(after["held_out_accuracy"]):
+        print("router: WEAK", line)
     log.write("log.jsonl", event="router_tune", checkpoint=checkpoint.name, texts={"fit": len(texts), "held_out": len(held)},
               kept=kept, before=before, after=after, seconds=round(time.time() - t0))
 

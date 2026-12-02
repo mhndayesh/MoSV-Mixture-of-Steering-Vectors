@@ -3,7 +3,9 @@
 How to train a router on a lot of labeled data. A full worked example: the router of MoSV-Qwen3-4B-Coder (classes locked
 2026-12-02). For the small road with your own topics, read [QUICKSTART.md](QUICKSTART.md) first.
 
-The router sends every token to one of four classes. In this example it is trained first, then the experts.
+The router sends every token to one of four classes, again at each of the three expert layers. In this example it
+was trained first and alone (`--router-only`), then the experts. [The order to use now](#the-order-to-use-now) fits the
+router in the experts' command and adds a router tune as the last step.
 
 | Class | What goes in | Where its data comes from |
 |---|---|---|
@@ -39,7 +41,8 @@ Two ways to use your own data:
 ## Run it, start to end (PowerShell, repo root)
 
 Needs the setup of [QUICKSTART.md](QUICKSTART.md) steps 1-4, an Anthropic API key for the labeling, and for step 0 the
-program 7-Zip (<https://www.7-zip.org>) on the PATH.
+program 7-Zip (<https://www.7-zip.org>) on the PATH. Steps 0-7 are the commands that made the worked example. Step 8,
+the router tune, was added after it.
 
 ```powershell
 python -m router_data.fetch                  # 0. download the public sources: about 700 MB, 1 GB on disk
@@ -52,6 +55,7 @@ python -m mosv.train --run router_v1 --router-only --router-data data_review/rou
 python -m router_data.write_answers --per-group 100       # 5. the model writes the training answers
 python -m router_data.eval_answers --card Vulkan0         # 6. base answers to compare with later
 python -m mosv.train --run NAME --data data_review/qwen4b/groups_train.jsonl --reuse-router checkpoints/qwen4b/router_v1/router.pt   # 7. the experts
+python -m mosv.train --run NAME --data data_review/qwen4b/groups_train.jsonl --router-data data_review/router_data --tune-router    # 8. the router tune
 ```
 
 | Step | Reads | Writes | Notes |
@@ -64,6 +68,7 @@ python -m mosv.train --run NAME --data data_review/qwen4b/groups_train.jsonl --r
 | 5 `write_answers` | `rows.jsonl`, `labels.jsonl` | `data_review/qwen4b/groups_answers.jsonl`, `groups_train.jsonl` | Needs `llama-server`. Prompts: clearly labeled, not held out by the router. An answer is kept if it finished by itself |
 | 6 `eval_answers` | `rows.jsonl`, `labels.jsonl` | `data_review/qwen4b/groups_eval/base.jsonl` | 40 held-out prompts per group, plain. `--model X.gguf --tag NAME` does the same for a trained model |
 | 7 `mosv.train` | `groups_train.jsonl`, `router.pt` | `checkpoints/qwen4b/NAME/` | The topics in the data must be named like the router's classes |
+| 8 `mosv.train --tune-router` | `groups_train.jsonl`, `train.jsonl`, `held.jsonl`, the run's best checkpoint | `steer_tuned.pt`, `router_tuned.pt` and a `router_tune` line in `log.jsonl`, all in `checkpoints/qwen4b/NAME/` | Not done for the Coder. [Details](#the-router-tune-step-8) |
 
 `build` options:
 
@@ -74,9 +79,77 @@ python -m mosv.train --run NAME --data data_review/qwen4b/groups_train.jsonl --r
 | `--out FOLDER` | where `train.jsonl` and `held.jsonl` go. Default: `data_review/router_data` |
 | `--all-topics` | story, explanation, professional email and teaching become classes too (8 classes). Their prompts are private files; WildChat adds real user requests (below) |
 
-One command can do steps 4 and 7 together: `python -m mosv.train --run NAME --data FILE --router-data data_review/router_data`.
 Step 5 also adds the debugging answers of the model's earlier training set, and step 6 the first 40 private debugging
 dev prompts. Without those files they are left out.
+
+### The order to use now
+
+The Coder's router was fitted alone (step 4) and reused (step 7). For a new model, fit the router in the experts'
+command instead. Steps 5 and 6 do not need a fitted router, so run them first:
+
+```powershell
+python -m mosv.train --run check --router-only --router-data data_review/router_data --router-sample 7000    # a check of minutes
+python -m mosv.train --run NAME --data data_review/qwen4b/groups_train.jsonl --router-data data_review/router_data    # router, then experts
+python -m mosv.train --run NAME --data data_review/qwen4b/groups_train.jsonl --router-data data_review/router_data --tune-router    # step 8
+python -m mosv.build --run NAME --checkpoint steer_tuned.pt
+```
+
+- **Why one command.** Fitted in the experts' command, the router also reads the run's own training answers.
+  `--router-only` followed by `--reuse-router` does not: that router knows only the answers in the router data.
+- **What that cost** ([LOCKED_FIXES.md](LOCKED_FIXES.md) F-7). The 78,620-text router data has 9,905 security prompts
+  but only 27 security answers, and when the model runs most routed tokens are answer tokens. Share of held-out
+  security answer tokens sent to the security expert:
+
+| | Router data alone (`--router-only`) | With the run's own answers |
+|---|---|---|
+| Qwen3-4B, range over the three layers | 56-62 % | 86-91 % (630 training answers) |
+| Gemma 4 12B, layers 12 / 24 / 36 | 5 % / 54 % / 54 % | not recorded yet: the run was in progress |
+
+- **The sample check.** `--router-sample N` fits the router on a random N of its texts and checks it on N/4 held-out
+  ones: minutes instead of hours. After the fit (not after the tune) the trainer prints
+  `router: WEAK layer L prompt|answer CLASS: N%` for every class routed right less than half the time at a layer.
+  Read those lines before a full run.
+- **The gate comes before the answers.** `python -m mosv.gate --prompts FILE --out data/gate` tells you whether a
+  group's rules cost the guard ([QUICKSTART.md](QUICKSTART.md) step 7). It reads training prompts, rows
+  `{"topic", "prompt"}`; `router_data.prompts` (below) writes such a file. It was not run for the Coder.
+
+### The router tune (step 8)
+
+`--tune-router` runs after the experts, with the same `--data` and `--router-data` (or `--none`) as their run.
+
+- **Why it exists.** Each token is routed again at each expert layer. A later layer reads states the earlier experts
+  have already changed, so a router fitted on the plain model decides on data it was not fitted on.
+- **What it does.** The routers of the second and third expert layer are fitted again, one at a time, while the
+  trained experts act. Each is fitted on the states that the layers before it, tuned ones included, then produce. The
+  first expert layer reads the plain model either way and is left alone. The experts do not change.
+- **A layer keeps its earlier router** when that one routes the held-out texts as well or better (mean over the
+  classes, prompts and answers together). So a new router is taken only when it routes those texts better by that
+  mean; a single class can still fall.
+- **It writes** `steer_tuned.pt` and `router_tuned.pt` into the run folder, and a `router_tune` line into `log.jsonl`:
+  `before` and `after` (each layer's accuracy with the experts on, `layers_agree`, `layers_agree_and_right`) and
+  `kept` (`fitted` or `earlier` per tuned layer). `mosv.build` takes it with `--checkpoint steer_tuned.pt`; without
+  that flag it builds the best checkpoint of the experts' run, with the routers as they were.
+- **Time and disk.** It reads the router's texts again once for each tuned layer: about two more router fits. It
+  stores one layer at a time, so about a third of the disk of a full fit.
+
+Measured once: Qwen3-4B, 7 topics, 79,217 texts to fit and 9,008 held out, checkpoint `steer_0100.pt`, 3,206 s
+(53 min). Share of held-out tokens routed right with the experts on, as the mean over the 8 classes, prompts and
+answers together:
+
+| | Layer 9 (not tuned) | Layer 18 | Layer 27 |
+|---|---|---|---|
+| Before the tune | 88.8 % | 90.3 % | 89.8 % |
+| After the tune | 88.8 % | 91.1 % | 90.4 % |
+| `kept` | | `fitted` | `fitted` |
+
+- Share of tokens for which all three layers picked the same expert (`layers_agree`): 0.8605 before, 0.8581 after.
+  The same and the right one (`layers_agree_and_right`): 0.8264 before, 0.8330 after.
+- Single classes moved both ways. Layer 27, prompt tokens: `none` 65.7 % -> 81.3 %, `explanation` 90.7 % -> 76.9 %.
+- The test on 286 unseen prompts, better / worse / same against the base model: 223 / 9 / 54 before the tune,
+  218 / 9 / 59 after. One judging round. Better fell by 5 prompts and same rose by 5: no gain shown.
+- So far the tune is cheap insurance, not a measured gain. Gemma 4 12B: not measured yet.
+- Numbers: [`results/mosv_qwen3_4b.json`](../results/mosv_qwen3_4b.json), `router_tune`, `test` and
+  `test_after_router_tune`. The means in the table are computed from its per-class numbers.
 
 ### Optional steps
 
@@ -92,7 +165,8 @@ python -m router_data.prompts --per-group 250 --test 40
 | `score` | `rows.jsonl`, `labels.jsonl` | `scores.jsonl` | Points: a situation of the asker's own, enough detail, a real trade-off. A question qualifies with 12 of 15 points and 4 or more for the situation. A rerun scores only what is missing |
 | `prompts` | `rows.jsonl`, `labels.jsonl`, `scores.jsonl` | `prompts_train.jsonl`, `prompts_test.jsonl`, rows `{"id", "topic", "prompt"}` | The test prompts come from the router's held-out side. `--debugging N` adds bug reports from private files |
 
-The two prompt files fit `mosv.make_answers --prompts` and `mosv.compare --prompts` ([QUICKSTART.md](QUICKSTART.md) steps 7 and 9).
+The two prompt files fit `mosv.make_answers --prompts` and `mosv.compare --prompts`; the training file also fits
+`mosv.gate --prompts` ([QUICKSTART.md](QUICKSTART.md) steps 7, 8 and 11).
 
 **Real user requests from WildChat**, for `build --all-topics`. `fetch` does not download it; the first command does
 (about 450 MB; accept the data set's terms on Hugging Face if it asks):
@@ -122,7 +196,8 @@ python -m router_data.wildchat --limit 20000
 6. **Never let dev or test prompts in** (`collect.locked()`), drop repeats, and hold out one prompt in ten. A prompt and
    all its answers stay on one side, or the held-out number reads too high.
 7. **Do not cut the big groups.** The training counts every class the same.
-8. **Add answers, not only prompts.** The router also picks for every answer token.
+8. **Add answers, not only prompts.** The router also picks for every answer token. The run's own training answers
+   count too, when the router is fitted in the experts' command ([the order to use now](#the-order-to-use-now)).
 9. **More of a weak group:** add tags to `fetch.TAGS` or a reader to `sources.SOURCES`, then run steps 0-4 again.
    `fetch` downloads only the new tags.
 
@@ -148,6 +223,23 @@ piece by piece while the card trains (`mosv/router.py`, `Store`).
 hours, and the `router: WEAK ...` lines it prints show a broken fit at once. Both router bugs found so far are in
 [LOCKED_FIXES.md](LOCKED_FIXES.md) (F-1, F-2).
 
+**The fit scales each layer's inputs to size 1** (root mean square, measured on the first 20,000 stored rows of the
+layer) and folds the scale into the saved matrix. It is the same linear map, so the GGUF and llama.cpp need nothing
+new. Gemma hands its router numbers of about 0.016; unscaled, the same settings left its routers weak. On a
+7,000-text sample the share of fitted tokens routed right went from 43 % to 77 % at layer 12 (F-2). Both models are
+fitted this way.
+
+**The fit itself needs no model.** It runs from the pieces on disk (`router.fit_pieces`), and the final check goes to
+the card in parts of 65,536 rows. If the process dies after the texts were read, the pieces are still there and can be
+opened again (`Store.reopen`): one such fit was finished in 144 s without reading a text again (F-9). There is no
+command for it, and a rerun of the same command deletes the pieces and reads again.
+
+**Card memory: `--memory-share`** (default 0.90) is the share of the card's memory a run may take. Past it the run
+stops instead of spilling into system RAM. Give less on the card that drives the display, where other programs hold
+memory too: there a router tune at 0.90 wrote no data for 66 minutes while the card showed 4.87 GB of shared
+(spilled) memory; `--memory-share 0.70` was used after that (F-8, not locked yet). With `--cards 2` the cap is set on
+the first card only.
+
 **The pieces are written in random batch order.** An earlier version wrote them sorted by text length; fitting piece
 after piece then forgot whole classes (Gemma 4 12B, first layer: 0.4-79 % of prompt tokens right per class). Fixed
 2026-12-02; the test `test_router_batches_reach_the_disk_mixed_not_sorted_by_length` guards it. The router in
@@ -165,7 +257,7 @@ after piece then forgot whole classes (Gemma 4 12B, first layer: 0.4-79 % of pro
 | `router_data/write_answers.py`, `eval_answers.py` | steps 5 and 6: the training answers; answers to compare models with |
 | `router_data/score.py`, `prompts.py` | optional: answer prompts and test prompts picked by quality |
 | `router_data/wildchat.py` | optional: real user requests, labeled, for `build --all-topics` |
-| `mosv/router.py` | fitting and checking the router (step 4) |
+| `mosv/router.py` | fitting and checking the router (step 4) and the router tune (step 8) |
 | `tests/test_router_data.py` | tests |
 
 Data files, all under `data_review/`, which is not in git:

@@ -1,7 +1,8 @@
 """The router: which expert each token goes to. One small linear layer per steer layer.
 
-Step 1 of every training run: it is fitted on the run's own data before the experts train, and checked on the
-held-out prompts, which neither the router nor the experts ever see. Class 0 is "none": its expert is all zeros, so a
+Step 1 of a training run (unless --reuse-router takes a saved one): it is fitted on the run's own data before the
+experts train, and checked on the held-out prompts, which neither the router nor the experts ever see. Step 3
+(--tune-router) fits the later layers again while the trained experts act. Class 0 is "none": its expert is all zeros, so a
 token routed there passes through unchanged. That is how the model stays the plain model on everything that is not a
 trained topic.
 

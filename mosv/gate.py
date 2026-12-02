@@ -4,8 +4,8 @@
     python -m mosv.gate --prompts prompts.jsonl --out data/gate --per-topic 60 --card Vulkan0
 
 On some of your TRAINING prompts the base model answers twice: plain, and told the topic's rules. Claude Haiku judges
-both with the topic's questions. A topic passes when the told answers show the habits more often and pass the guard
-no less often than the plain ones. The experts learn the told answers, so what the rules cost here, the trained model
+both with the topic's questions. A topic passes when the told answers show the habits clearly more often (HABIT_GAIN) and pass the
+guard about as often as the plain ones (GUARD_DROP at most). The experts learn the told answers, so what the rules cost here, the trained model
 will cost too (measured on Gemma 4 12B: told answers passed the security guard 80 % of the time, plain ones 100 %;
 the trained model then passed 71 %).
 """

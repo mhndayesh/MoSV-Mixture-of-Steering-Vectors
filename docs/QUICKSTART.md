@@ -15,7 +15,7 @@ You need:
 | GPU | one card. Qwen3-4B trained on a 16 GB card and peaked at 10.2 GB, so 12 GB may be enough: not tested |
 | Disk | about 20 GB for Qwen3-4B: the model folder 7.6 GB, its Q8_0 GGUF 4.3 GB, each model you build 4.3 GB, plus PyTorch |
 | `llama-server` | from llama.cpp, see step 2 |
-| An Anthropic API key | only for `--check` (Claude Haiku judges the answers). Without it the road still runs |
+| An Anthropic API key | for the gate (step 7) and for `--check`: Claude Haiku judges the answers. Without it the other steps still run |
 
 ## 1. Install
 
@@ -41,7 +41,7 @@ Then:
 ```powershell
 python -c "import torch; print(torch.__version__, torch.cuda.is_available())"    # must end with True
 pip install -r requirements.txt
-python -m pytest                    # no GPU, no API call; 59 tests on the tested machine
+python -m pytest                    # no GPU, no API call; 67 tests on the tested machine
 ```
 
 The tests put your `MOSV_MODEL`, `mosv.toml` and `topics.toml` aside (`tests/conftest.py`), so they also pass after the
@@ -101,11 +101,11 @@ Edit `mosv.toml` (it is not in git). Use forward slashes. Relative paths start a
 | `[writer] cards`, `ports` | the card name from `--list-devices` and a free port, one of each per card |
 | `[models.qwen4b]` | `hf` and `base_gguf` from step 3; `gguf_dir` is where built models go by default |
 
-Then pick the model and, for `--check`, give the key. Do this in every new shell:
+Then pick the model and give the key (for the gate and `--check`). Do this in every new shell:
 
 ```powershell
 $env:MOSV_MODEL = "qwen4b"                  # bash: export MOSV_MODEL=qwen4b
-$env:ANTHROPIC_API_KEY = "sk-ant-..."       # bash: export ANTHROPIC_API_KEY=...   (only for --check)
+$env:ANTHROPIC_API_KEY = "sk-ant-..."       # bash: export ANTHROPIC_API_KEY=...   (for the gate and --check)
 ```
 
 **`MOSV_MODEL` must be set.** Without it the code picks `gemma`, the setup of an older released model, and stops when
@@ -126,6 +126,7 @@ questions, yes = the habit is there) and **guards** (yes/no questions that must 
   ([why](ROUTER_PIPELINE.md#how-to-make-data-in-groups)).
 - A rule must fit every prompt of its topic. A habit that shows in only two thirds of the answers is learned weakly.
 - A topic cannot be named `none` or take the name of a built-in topic such as `debugging`.
+- Step 7 measures what the rules do to the answers before anything is trained on them.
 
 ## 6. Your prompts
 
@@ -139,7 +140,33 @@ Three files, one JSON object per line. The example's files are in `examples/`.
 
 The example has 28 training prompts and 6 test prompts per topic, and 50 everyday prompts.
 
-## 7. Make the answers
+## 7. Check the rules first: the gate
+
+```powershell
+python -m mosv.gate --prompts examples/prompts_train.jsonl --out data/gate
+```
+
+Run it before any training answer is written (in the method's own count this is step 0). On some of your **training**
+prompts, never test prompts, the base model answers twice: plain, and told the topic's rules. Claude Haiku judges both
+with the topic's checks and guards, so the gate needs the key from step 4.
+
+- **A topic passes** when, from plain to told, the share of checks passed rises by at least 0.10 (the habits rise)
+  and the share of guards passed falls by at most 0.05 (the guard holds).
+- **Why:** the experts learn the told answers. What the rules cost there, the trained model costs too. Measured on
+  Gemma 4 12B, guard passed by plain / told / trained answers: security 100 % / 80 % / 71 %
+  ([LOCKED_FIXES.md](LOCKED_FIXES.md) F-10, `../TICKETS.md` T-006). That model was trained before the gate existed.
+- It prints one line per topic: `PASS` or `FAIL`, then habits and guard, plain -> told.
+- `data/gate.json` holds the numbers, `data/gate.answers.jsonl` the answers, `data/gate.checks.jsonl` the verdicts.
+  A rerun writes only what is missing.
+- `--per-topic N`: prompts per topic, picked at random with a fixed seed (default 40; a topic with fewer gives all it
+  has). `--card Vulkan0`: write on that card only.
+- **A topic that fails:** rewrite its rules and gate again, or leave the topic out. The gate only reports: the later
+  steps do not read its result.
+- One judge and 40 prompts make a result near the limit rough. Measured on Qwen3-4B, seven topics, 40 prompts each:
+  five passed; `explanation` failed (guard 0.65 -> 0.48) and `story` failed (guard 0.93 -> 0.78), but the trained
+  model's `story` guard did not fall on the test (T-006). Use more prompts before you drop a topic.
+
+## 8. Make the answers
 
 ```powershell
 python -m mosv.make_answers --prompts examples/prompts_train.jsonl --out data/answers.jsonl --check
@@ -154,14 +181,25 @@ The base model answers each prompt while it is told the topic's rules.
 - A topic needs 20 kept answers to be trained.
 - A rerun writes only what is missing. `data/answers.raw.jsonl` holds every answer, `data/answers.checks.jsonl` the verdicts.
 
-## 8. Train
+## 9. Train
 
 ```powershell
 python -m mosv.train --run my_first --data data/answers.jsonl --none examples/everyday.jsonl
 ```
 
-It first fits the router, then trains the experts. `--none` is the file of everyday prompts: the router learns to send
-them to no expert. `--torch-hip 1` trains on the second card (default: `0`).
+It first fits the router, then trains the experts (the trainer calls them step 1 and step 2).
+
+- **The router** is fitted on the run's own training answers, each labeled with its topic, and on the everyday prompts
+  of `--none`: it learns to send those to no expert. The fit scales each layer's inputs to size 1 and folds the scale
+  into the saved router, so llama.cpp needs nothing new.
+- **After the router fit** the trainer prints `router: WEAK layer L prompt|answer CLASS: N%` for every class that is
+  routed right less than half the time at a layer. No such line is the good case. If one shows, stop the run and fix
+  the data first: at that layer most tokens of that class go to the wrong place.
+- **The experts** then train with that router picking. It does not change in this step.
+- `--torch-hip 1` trains on the second card (default: `0`).
+- `--memory-share` (default 0.90) is the share of the card's memory the run may take. Past it the run stops instead of
+  spilling into system RAM. Give less on the card that drives the display, where other programs hold memory too:
+  0.70 was used there ([LOCKED_FIXES.md](LOCKED_FIXES.md) F-8).
 
 Everything is printed and saved in `checkpoints/qwen4b/my_first/log.jsonl`, one line per event:
 
@@ -177,18 +215,59 @@ Everything is printed and saved in `checkpoints/qwen4b/my_first/log.jsonl`, one 
 - An `eval` comes every 25 steps and at the end (`--eval-every`). A short run has only one, so compare it with
   `base_ce`, not with an earlier `eval`.
 - A class under about 0.8 in `router`: more data for it, or topics that overlap.
+- The router tune (step 10) adds one more line, `router_tune`.
 - In the example run below the router sent only 0.60-0.67 of the held-out `cooking` prompt tokens to the cooking expert
   (answer tokens: 1.00). That is under the 0.8 mark. With 28 prompts per topic and 10 held-out texts the number is rough,
   and it means the cooking expert misses part of each cooking prompt. A real model needs more prompts.
 
-## 9. Build, compare, use
+## 10. Tune the router
+
+```powershell
+python -m mosv.train --run my_first --data data/answers.jsonl --none examples/everyday.jsonl --tune-router
+```
+
+Optional, and part of the full method (the trainer calls it step 3). Give the same `--run`, `--data` and `--none` (or
+`--router-data`) as in step 9.
+
+- **Why:** each token is routed again at each of the three expert layers. The second and third layer read states that
+  the experts before them have already changed. Their routers were fitted on the plain model, so they decide on data
+  they were not fitted on.
+- **What it does:** the routers of the second and third expert layer are fitted again, one after the other, while the
+  trained experts act. Each is fitted on the states the layers before it then produce. The first expert layer reads
+  the plain model either way and is left alone. The experts do not change.
+- **A layer keeps its earlier router** when that one routes the held-out texts as well or better (mean over the
+  classes). So a new router is taken only when it routes those texts better by that mean; a single class can still
+  fall.
+- It takes the run's best checkpoint. Another one: `--tune-router FILE`, a checkpoint in the run folder such as
+  `steer_0050.pt`.
+- It writes `steer_tuned.pt` (the same experts with the tuned routers) and `router_tuned.pt` into the run folder, and
+  a `router_tune` line into `log.jsonl`:
+
+| Read | Meaning |
+|---|---|
+| `before`, `after` | measured with the experts on, on the held-out texts: `held_out_accuracy` per layer, as in `router` |
+| `layers_agree` (in both) | share of tokens that all three layers send to the same expert |
+| `layers_agree_and_right` (in both) | share of tokens that all three layers send to the right expert |
+| `kept` | per tuned layer: `fitted` = the new router was taken, `earlier` = the router of step 9 stayed |
+
+- **Time:** it reads the router's texts again once for each tuned layer, so plan for about two more router fits.
+- **What it gained so far: little.** Measured once, on Qwen3-4B: at the two tuned layers the mean share of held-out
+  tokens routed right rose by under 1 point, and the test counts hardly moved: 223 / 9 / 54 before and 218 / 9 / 59
+  after, better / worse / same of 286 prompts ([numbers](ROUTER_PIPELINE.md#the-router-tune-step-8)). It is cheap
+  insurance, not a measured gain. Gemma 4 12B: not measured yet. On the example files: not run.
+
+## 11. Build, compare, use
 
 ```powershell
 python -m mosv.build --run my_first --out data/my_model.gguf
 python -m mosv.compare --model data/my_model.gguf --prompts examples/prompts_test.jsonl --out data/report --check
 ```
 
-`build` runs on the CPU. `compare` lets the base model and your model answer the test prompts, plain, with no rules told.
+- `build` runs on the CPU. As written it takes the best checkpoint of step 9. After the tune of step 10, name the tuned
+  one: `python -m mosv.build --run my_first --checkpoint steer_tuned.pt --out data/my_model.gguf`.
+- `compare` lets the base model and your model answer the test prompts, plain, with no rules told. `--card Vulkan0`
+  writes them on that card only, so the other card can train meanwhile.
+
 `data/report.md` holds every answer of both models. `data/report.json` holds the numbers per topic:
 
 | Field | Meaning |
@@ -196,10 +275,19 @@ python -m mosv.compare --model data/my_model.gguf --prompts examples/prompts_tes
 | `behavior_base`, `behavior_mosv` | share of the topic's checks passed (with `--check`) |
 | `guard_base`, `guard_mosv` | share of the guards passed (with `--check`) |
 | `better`, `worse`, `same` | prompts where your model passes more, fewer or as many checks as the base model |
-| `tokens_base`, `tokens_mosv` | mean answer length |
-| `cut_off_base`, `cut_off_mosv` | answers that did not finish within 2,048 tokens |
+| `tokens_base`, `tokens_mosv` | mean answer length. An answer stopped for looping has no token count and is left out |
+| `cut_off_base`, `cut_off_mosv` | answers that did not finish by themselves: cut at 2,048 tokens, or stopped for looping |
 
 **Read the answers.** The checks measure the habits you taught, not whether the facts are right.
+
+One result file for the model, numbers only, no prompts and no answers, from the run's log and the report:
+
+```powershell
+python -m mosv.summary --run my_first --report data/report --model data/my_model.gguf --out data/my_model.json
+```
+
+`--model` records the tested file's name, size and sha256. If you also compared the tuned model, add its report and
+file with `--tuned-report` and `--tuned-model`.
 
 Run the model with the base model's recommended sampling. For Qwen3-4B, every sampler written out because
 `llama-server` turns some on by itself:
@@ -218,6 +306,9 @@ The steps above with the example files, from a clean clone on 2026-12-02: Qwen3-
 old package name (`v6_0_1` in place of `mosv` in each command). It has **not been rerun since the rename**. The answers
 were written by the fork build of `llama-server` named in step 2.
 
+It was also made before the gate (step 7), the scaled router fit (step 9) and the router tune (step 10) existed. None
+of the three is in these numbers; what a run with them gives on these files is not measured.
+
 | Step | Result |
 |---|---|
 | make_answers `--check` | 56 written in about 2 min, 54 kept (27 per topic) |
@@ -228,7 +319,8 @@ were written by the fork build of `llama-server` named in step 2.
 | compare, `cooking` (6 prompts) | behavior 0.75 -> 0.75, 1 better / 2 worse / 3 same, guard 1.0 -> 1.0, tokens 894 -> 542 |
 
 Cooking did not improve: the base model already shows most of those habits (0.75), so there was little to teach. Check
-that before you train a topic. Six prompts per topic only show that the steps work; use 40 or more for a result.
+that before you train a topic: the gate (step 7) now does, but it did not exist for this run. Six prompts per topic
+only show that the steps work; use 40 or more for a result.
 
 ## Gemma 4 12B
 
@@ -259,10 +351,15 @@ $env:MOSV_MODEL = "gemma12b"                # bash: export MOSV_MODEL=gemma12b
   `held.jsonl` with rows `{"label", "prompt"}` and an optional `"answer"`. Two rules:
   the files must contain rows labeled `none`, and every topic name in `--data` must be a label in them. `--none` is then
   not needed. A full worked example: [ROUTER_PIPELINE.md](ROUTER_PIPELINE.md).
-- **Answers you already have** (any source): skip step 7 and give `--data` a file of `{"topic", "prompt", "answer"}`
-  lines. The experts learn what the answers contain, so filter them first.
+  - Give `--router-data` in the same command as `--data`. The router then also reads the run's own answers
+    ([why](ROUTER_PIPELINE.md#the-order-to-use-now)).
+  - Check on a sample before a fit of hours: `--router-sample N` fits the router on a random N of its texts (and
+    checks on N/4 held-out ones). Read the `router: WEAK` lines it prints.
+- **Answers you already have** (any source): skip steps 7 and 8 and give `--data` a file of
+  `{"topic", "prompt", "answer"}` lines. The experts learn what the answers contain, so filter them first.
 - **Another model:** add a `[models.NAME]` section to `mosv.toml` (families `qwen3` and `gemma4`; `packed = true` trains
   on a Gemma 4 GGUF in Q4_0, Q4_K, Q6_K or Q8_0). Only Qwen3-4B and Gemma 4 12B in Q4_0 were trained.
 - **A model too big for one card:** `--cards 2` puts whole layers on each of two cards. It makes the model fit; it is
-  slower than one card. Tested on native Windows only, and refused under WSL.
-- **The same run again:** `--reuse-router FILE` skips the router step and takes a saved `router.pt`.
+  slower than one card. Tested on native Windows only, and refused under WSL. `--memory-share` caps the first card only.
+- **The same run again:** `--reuse-router FILE` skips the router step and takes a saved `router.pt`. A router saved by
+  a `--router-only` run has not read this run's answers ([what that cost](ROUTER_PIPELINE.md#the-order-to-use-now)).

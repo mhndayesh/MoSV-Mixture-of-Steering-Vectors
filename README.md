@@ -28,7 +28,7 @@ tested with the older v4 file only.
 | You want to | Use |
 |---|---|
 | understand the idea | [How it works](#how-it-works), then [the paper draft](paper/mosv.md) |
-| make a model with your own topics | [docs/QUICKSTART.md](docs/QUICKSTART.md): 9 steps, with a small example to run first |
+| make a model with your own topics | [docs/QUICKSTART.md](docs/QUICKSTART.md): 11 steps, with a small example to run first |
 | train a router on a lot of data | [docs/ROUTER_PIPELINE.md](docs/ROUTER_PIPELINE.md) |
 | see the measured numbers | [Results so far](#results-so-far), [results/](results/README.md), the model cards in [release/](release/README.md) |
 | see how the earlier models were made | [docs/history/](docs/history/README.md) |
@@ -36,23 +36,30 @@ tested with the older v4 file only.
 The road:
 
 ```
-topics.toml + prompts -> make_answers -> train (router, then experts) -> build -> compare -> your GGUF
+topics.toml + prompts -> gate -> make_answers -> train (router, then experts) -> tune the router -> build -> compare -> your GGUF
 ```
 
 The same road as commands. They run **after the setup in [docs/QUICKSTART.md](docs/QUICKSTART.md)** (steps 1-4: PyTorch,
-`llama-server`, the model files, `mosv.toml`, and an Anthropic API key for `--check`). PowerShell, the tested shell:
+`llama-server`, the model files, `mosv.toml`, and an Anthropic API key for the gate and `--check`). PowerShell, the
+tested shell:
 
 ```powershell
 $env:MOSV_MODEL = "qwen4b"                    # picks the base model, here Qwen3-4B. bash: export MOSV_MODEL=qwen4b
 Copy-Item examples/topics.toml topics.toml    # the example's two topics. bash: cp
+python -m mosv.gate         --prompts examples/prompts_train.jsonl --out data/gate
 python -m mosv.make_answers --prompts examples/prompts_train.jsonl --out data/answers.jsonl --check
 python -m mosv.train        --run my_first --data data/answers.jsonl --none examples/everyday.jsonl
-python -m mosv.build        --run my_first --out data/my_model.gguf
+python -m mosv.train        --run my_first --data data/answers.jsonl --none examples/everyday.jsonl --tune-router
+python -m mosv.build        --run my_first --checkpoint steer_tuned.pt --out data/my_model.gguf
 python -m mosv.compare      --model data/my_model.gguf --prompts examples/prompts_test.jsonl --out data/report --check
 ```
 
+- `mosv.gate`: prints `PASS` or `FAIL` per topic. It only reports; you decide what to train.
 - `--check`: Claude Haiku answers each topic's yes/no questions about every answer. Without it nothing is judged.
 - `--none FILE`: everyday prompts of any kind. The router learns to send them to no expert.
+- `--tune-router`: optional. Without it, build with `python -m mosv.build --run my_first --out data/my_model.gguf`.
+- The gate and the tune were not run on the example files: the recorded example run is older than both
+  ([docs/QUICKSTART.md](docs/QUICKSTART.md#example-run)).
 
 ## How it works
 
@@ -80,6 +87,10 @@ flowchart LR
 | **Expert**, one per topic | a small gated network at each of three layers (Qwen: 9, 18, 27; Gemma: 12, 24, 36). In Qwen: 3 matrices of 128 x 2,560 per layer, 2.9 million numbers per topic, about 6 MB | computes a **steering vector** from the current token and adds it to the output of that layer's MLP (Gemma rescales both before adding). It teaches *how to answer*, not new facts |
 | **Router** | one linear layer at each of the three layers | at each layer, picks exactly one expert for each token. "none" adds zero, so tokens sent there pass through as in the plain model |
 
+**Every token is routed again at each of the three layers,** so the expert can change between layers of one pass. The
+second and third layer read states that the experts before them have already changed. That is why training ends with a
+router tune (step 6 [below](#how-a-model-is-trained)): those two routers are fitted again while the trained experts act.
+
 **Where the name comes from.** The first versions (v1-v3) added one fixed vector per topic. The experts replace that fixed
 vector with one computed for each token; "mixture" is the router choosing among them.
 
@@ -103,14 +114,25 @@ model passed 0.09 of the debugging checks and this model 0.59 ([Results so far](
 | Step | What happens | Command |
 |---|---|---|
 | 1. Write the habits | each topic gets a short list of rules, such as "say how to confirm each cause", and yes/no checks for them | `topics.toml` |
-| 2. Make the answers | the **same base model** answers real questions while it is told the rules. Answers that did not finish are dropped; with `--check`, also answers that do not show the habits | `mosv.make_answers` |
-| 3. Train the router | a linear layer per expert layer learns from labeled texts which topic their tokens belong to | `mosv.train`, first part |
-| 4. Train the experts | **supervised**: the model sees the question **without** the rules and learns to give the answer it gave **with** them. All experts in one run | `mosv.train`, second part |
-| 5. Build | the base GGUF plus the router and the experts become one GGUF | `mosv.build` |
-| 6. Compare | unseen questions, plain prompts, base model and your model side by side | `mosv.compare` |
+| 2. Check the rules (the gate) | on some training questions the base model answers twice, plain and told the rules, and Claude Haiku judges both. A topic passes when the habits rise by at least 0.10 and the guard falls by at most 0.05 | `mosv.gate` |
+| 3. Make the answers | the **same base model** answers real questions while it is told the rules. Answers that did not finish are dropped; with `--check`, also answers that do not show the habits | `mosv.make_answers` |
+| 4. Train the router | a linear layer per expert layer learns from labeled texts, the run's own training answers among them, which topic their tokens belong to | `mosv.train`, its step 1 |
+| 5. Train the experts | **supervised**: the model sees the question **without** the rules and learns to give the answer it gave **with** them. All experts in one run | `mosv.train`, its step 2 |
+| 6. Tune the router | the routers of the second and third expert layer are fitted again, one at a time, while the trained experts act. A layer keeps its earlier router when that one routes held-out texts as well or better | `mosv.train --tune-router`, its step 3 |
+| 7. Build | the base GGUF plus the router and the experts become one GGUF | `mosv.build` |
+| 8. Compare | unseen questions, plain prompts, base model and your model side by side | `mosv.compare` |
 
 In short: the model is told how to behave, its usable answers are kept, and the experts learn to behave that way without
 being told.
+
+- **Why the gate:** the experts learn the told answers, so what the rules cost there, the trained model costs too
+  ([docs/LOCKED_FIXES.md](docs/LOCKED_FIXES.md) F-10). The gate only reports. The released models were trained before
+  it existed.
+- **What the tune gained so far:** little. Measured once, on Qwen3-4B: the two tuned layers routed under 1 point more
+  of the held-out tokens right (mean over the classes), and the test counts hardly moved
+  ([numbers](docs/ROUTER_PIPELINE.md#the-router-tune-step-8)). It is cheap insurance, not a measured gain. Gemma 4 12B:
+  not measured yet.
+- `python -m mosv.summary` writes one result file per trained model: numbers only, no prompts and no answers.
 
 **No reinforcement learning (RL) in the current method.** v1-v3, v5 and v6.0 used RL; v4 was distilled from v3's vectors.
 v6.0, RL on Gemma 4 12B, gave no gain, and v6.0.1 replaced it with the supervised training above
@@ -181,11 +203,13 @@ v5 (Bonsai-4B, one engineering expert) is described in [docs/history/V5_BONSAI.m
 
 | Path | Job |
 |---|---|
+| `mosv/gate.py` | before training: the base model answers plain and told the rules, and each topic passes or fails |
 | `mosv/make_answers.py` | the base model writes the training answers, told each topic's rules |
-| `mosv/train.py` | fits the router, then trains all experts in one run |
+| `mosv/train.py` | fits the router, then trains all experts in one run; `--tune-router` refits the later routers afterwards |
 | `mosv/build.py` | writes the GGUF, the base model plus the router and the experts |
 | `mosv/compare.py` | base model and your model side by side, with optional yes/no checks |
-| `mosv/router.py` | fits and checks the router; keeps the hidden states on disk so memory stays flat |
+| `mosv/summary.py` | one result file per trained model, from the run's log and the compare reports: numbers only |
+| `mosv/router.py` | fits, checks and tunes the router; keeps the hidden states on disk so memory stays flat |
 | `mosv/packed.py` | trains Gemma 4 on its own 4-bit GGUF, weights kept packed |
 | `mosv/two_cards.py` | `--cards 2`: a model too big for one card, whole layers on each of two cards |
 | `mosv/experts_qwen3.py`, `experts_gemma4.py` | the experts in PyTorch, laid out as llama.cpp runs them |
@@ -198,8 +222,8 @@ v5 (Bonsai-4B, one engineering expert) is described in [docs/history/V5_BONSAI.m
 | `examples/`, `mosv.example.toml` | a small example to run first; the settings file to copy |
 | `docs/`, `paper/`, `release/`, `results/` | guides and history; the paper draft; model cards; measured numbers |
 
-Older code (RL trainers, the gate, distillation, research scripts) is in git: tag `pre-cleanup-2026-12-01` and commit
-`8de5985`. The training prompts of the released models are research data and are not in the repo.
+Older code (RL trainers, the earlier gate, distillation, research scripts) is in git: tag `pre-cleanup-2026-12-01` and
+commit `8de5985`. The training prompts of the released models are research data and are not in the repo.
 
 ## Where the idea comes from
 

@@ -34,41 +34,33 @@ test that it equals the two-step result on a small run.
 
 ## T-004 Docs: record the training order and the between-layers point (open, 2026-12-02)
 
-Do after T-002 is finished and measured, before the Gemma release is pushed. Docs read on 2026-12-02: every one
-describes two steps (router, then experts) and none says the routers are tuned with the experts on.
+Done on 2026-12-02 for `README.md`, `docs/QUICKSTART.md`, `docs/ROUTER_PIPELINE.md` and `docs/README.md`: the gate
+before the answers, the router fitted with the run's own answers, the experts, the router tune (`--tune-router`) with
+what it measured on Qwen3-4B, and the point that every token is routed again at each expert layer.
 
-The method to record, in the same words everywhere:
+Still open, not touched by that pass:
 
-1. Router on the plain model (labeled texts, no experts).
-2. All experts in one run, with that router picking.
-3. Router-only tuning run with the experts on and frozen (T-002). Report accuracy with experts off vs on.
+| File | Needs |
+|---|---|
+| `release/MoSV-Qwen3-4B-Coder/README.md` (line 105, "Router first") | a limit line: its routers were not tuned with the experts on, and it was not gated |
+| New `release/MoSV-Gemma-4-12B` card | not written: the current order and its numbers |
+| `paper/mosv.md` 4.4, 4.5, 8 Limits | goes into the rewrite (T-001): the gate, the tune, the measured before / after numbers |
+| `docs/history/REFERENCE.md` line 292, `TRAINING_BIBLE.md` line 209 ("Fitted once") | a pointer to the current order |
+| `docs/history/V6_GEMMA.md` line 303 ("not refitted afterwards") | true for v6.0.1: leave, add a pointer to the current order |
+| `docs/ROUTER_PIPELINE.md` Result table, `README.md` "Results so far", `results/README.md` | the results update: the new models' numbers; `results/mosv_qwen3_4b.json` is not listed in `results/README.md` yet |
+| `docs/LOCKED_FIXES.md` | F-5 and F-10 name quickstart steps by their old numbers (the gate is step 7 now); "after every router fit" (the WEAK lines are printed after the fit of step 1, not after the tune); F-7 Gemma numbers pending |
+| `mosv/router.py` lines 3-4 | docstring: "Step 1 of every training run": not with `--reuse-router`, and the tune (step 3) is not named |
+| `mosv/experts_qwen3.py` line 6 | docstring: "fitted first and frozen": the tune refits the later layers' routers afterwards |
+| `mosv/train.py` line 28 | docstring: the list of written files lacks `router.pt`, `steer_tuned.pt`, `router_tuned.pt` |
+| `mosv/gate.py` lines 7-8 | docstring: "pass the guard no less often"; the code allows a fall of 0.05 and asks for a habit gain of 0.10 |
 
-Facts that are written nowhere yet:
+Facts of the first version of this ticket that are still written in no doc:
 
-- Each token is routed again at each of the three layers, so the expert can change between layers of one pass.
-  Routers at the 2nd and 3rd layer read data the earlier experts already changed; fitted on the plain model alone
-  they decide on data they never saw. Step 3 is the fix.
 - A router cannot be trained from the answer loss: the pick is a hard top-1 (no learning signal) and without labels it
   drifts to one or two experts.
 - Gemma has one output strength (`w2`) per layer, shared by all experts (llama.cpp `gemma4` stores one). So Gemma's
   experts train in one run; separate runs would each learn their own strength. Qwen has none.
 - Experts can be trained without a router by routing each answer by its label (not built; option kept for T-003).
-
-Where each doc is short:
-
-| File | Now | Needs |
-|---|---|---|
-| `README.md` (method table, line 160 "router first, then all experts in one run") | two steps | step 3, the between-layers point in the Router row |
-| `docs/QUICKSTART.md` section 7 ("Step 1 fits the router, step 2 the experts") | two steps | step 3 and its command; what to read in the log |
-| `docs/ROUTER_PIPELINE.md` run list (steps 0-7) | ends at the experts | step 8 the tune; result table: experts off vs on |
-| `docs/MAINTAINER.md` | taken off `main` on 2026-12-02 (last at commit `cdc134a`) | nothing, unless it is written again: then the three-step order, the Gemma run names |
-| `docs/history/REFERENCE.md` line 292 ("Router: fitted once before training") | out of date after T-002 | the three-step order |
-| `docs/history/TRAINING_BIBLE.md` | no rule on router order | one rule: tune the router with the experts on, and why |
-| `docs/history/V6_GEMMA.md` line 303 ("not refitted afterwards") | true for v6.0.1 | leave (history); add a pointer to the current order |
-| `paper/mosv.md` 4.4, 4.5, 8 Limits | two steps; the gap is not in Limits | goes into the rewrite (T-001): step 3, the measured off/on numbers |
-| `release/MoSV-Qwen3-4B-Coder/README.md` | "Router first" | a limit line: its routers were not tuned with the experts on |
-| New `release/MoSV-Gemma-4-12B` card | not written | the three-step order and its numbers |
-| `mosv/train.py` docstring (lines 21-22), `mosv/router.py` `collect` docstring | two steps, "base model's hidden states" | step 3 once the code exists |
 
 ## T-005 Results and claims come from the current models only (open, 2026-12-02)
 
