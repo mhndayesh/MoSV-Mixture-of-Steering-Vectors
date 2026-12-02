@@ -145,7 +145,7 @@ answers together:
 - Share of tokens for which all three layers picked the same expert (`layers_agree`): 0.8605 before, 0.8581 after.
   The same and the right one (`layers_agree_and_right`): 0.8264 before, 0.8330 after.
 - Single classes moved both ways. Layer 27, prompt tokens: `none` 65.7 % -> 81.3 %, `explanation` 90.7 % -> 76.9 %.
-- The test on 286 unseen prompts, better / worse / same against the base model: 223 / 9 / 54 before the tune,
+- The test on 286 held-out prompts (same sources and templates as the training prompts), better / worse / same against the base model: 223 / 9 / 54 before the tune,
   218 / 9 / 59 after. One judging round. Better fell by 5 prompts and same rose by 5: no gain shown.
 - So far the tune is cheap insurance, not a measured gain. Gemma 4 12B: the same (layer 24 kept its earlier router, layer 36 moved from 88.6 % to 89.1 %; `results/mosv_gemma4_12b.json`).
 - Numbers: [`results/mosv_qwen3_4b.json`](../results/mosv_qwen3_4b.json), `router_tune`, `test` and

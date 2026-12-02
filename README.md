@@ -120,7 +120,7 @@ model passed 0.09 of the debugging checks and this model 0.59 ([Earlier models](
 | 5. Train the experts | **supervised**: the model sees the question **without** the rules and learns to give the answer it gave **with** them. All experts in one run | `mosv.train`, its step 2 |
 | 6. Tune the router | the routers of the second and third expert layer are fitted again, one at a time, while the trained experts act. A layer keeps its earlier router when that one routes held-out texts as well or better | `mosv.train --tune-router`, its step 3 |
 | 7. Build | the base GGUF plus the router and the experts become one GGUF | `mosv.build` |
-| 8. Compare | unseen questions, plain prompts, base model and your model side by side | `mosv.compare` |
+| 8. Compare | held-out questions, plain prompts, base model and your model side by side | `mosv.compare` |
 
 In short: the model is told how to behave, its usable answers are kept, and the experts learn to behave that way without
 being told.

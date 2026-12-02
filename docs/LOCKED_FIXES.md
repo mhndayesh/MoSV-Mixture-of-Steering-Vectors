@@ -79,7 +79,7 @@ there measured with the experts on. Read the first lines before training experts
 | | |
 |---|---|
 | Status | **Locked** (2026-12-02) |
-| Symptom | 13 + 16 parallel answers (Qwen's numbers) on Gemma 12B: 1.19 / 0.79 GB spilled into shared memory and 59 GB of RAM in use. |
+| Symptom | 13 + 16 parallel answers (the numbers of the older Gemma setup) on Gemma 12B's QAT file: 1.19 / 0.79 GB spilled into shared memory and 59 GB of RAM in use. |
 | Cause | Gemma 12B needs far more memory per answer than Qwen3-4B, and with the model file mapped each server also held about 19 GB of RAM. |
 | Fix | Per-model settings: `slots = [6, 8]` and `server_flags = ["--no-mmap"]` for `gemma12b` (`mosv/model.py`, `mosv.toml`). |
 | Proof | 500 + 114 + 250 answers written with shared memory at its resting level (0.40 / 0.15 GB). |

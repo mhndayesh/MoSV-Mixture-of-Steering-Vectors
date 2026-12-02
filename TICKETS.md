@@ -2,18 +2,15 @@
 
 Open work that spans sessions. A closed ticket is deleted from this file; the commit history keeps it.
 
-## T-001 New paper, from scratch, with new charts (open, 2026-12-02)
+## T-001 New paper, from scratch, with new charts (done, 2026-12-02)
 
-Write `paper/mosv.md` again from scratch for the current method (router first, direct supervised training, packed 4-bit
-training, the router data pipeline) once MoSV-Gemma-4-12B is trained.
+`paper/mosv.md` is written again from scratch for the current method, with both current models side by side (MoSV on
+Qwen3-4B and on Gemma 4 12B, 7 topics each). Six new charts in `paper/figures/` are made by `paper/make_figures.py`
+from the two result files only. A script checked 612 table numbers against those files: 0 mismatches. The older papers
+and the RL-era charts stay in `paper/archive/`.
 
-- Results of both models side by side: MoSV-Qwen3-4B-Coder and MoSV-Gemma-4-12B (router accuracy per class, habits per
-  check, guard, answer length, cut-off answers, training time and memory).
-- New charts made from the result files, for both models. No chart from the RL era: those papers and figures are in
-  `paper/archive/`.
-- Every number cited to its file; limits stated plainly.
-
-Waits for: Gemma router (`router_g6`), Gemma training answers, expert training, the comparison on the 114 test prompts.
+Still open: the audit figures that are in no tracked file (verdict flip rate, strict scores, shared-opening counts)
+are stated in words only; the mermaid diagram was not checked in a renderer.
 
 ## T-002 Tune the routers with the experts on (done, 2026-12-02)
 
