@@ -15,7 +15,7 @@ The reusable recipe, the data structure, the data rules and the training methods
   instead of trial and error.
 - Status of v6.0.1: **done and shipped** (2026-11-27). Three topics trained (debugging, teaching, story). On the
   locked test the trained model passes more behavior checks on 98% / 81% / 62% of prompts. Section 5.6 has the
-  final result; the write-up is [paper/paper_v6_0_1.md](../paper/paper_v6_0_1.md).
+  final result; the write-up is [paper/archive/paper_v6_0_1.md](../paper/archive/paper_v6_0_1.md).
 
 Words used below: **plain** = the user's prompt alone. **Told** = the same prompt with the topic's rules in a system
 message. **Guard** = a yes/no question about correctness that must not get worse.
@@ -232,8 +232,8 @@ logs); images by `reports/speed_chart_v6_0_1.py`.
 - **Lesson:** the first run was thrown away because LM Studio had a model loaded on the same GPUs, and llama.cpp's
   Vulkan "free memory" figure did not show it. The script now reads Windows' GPU memory counters before each load.
 
-![Speed summary](../paper/figures_v6_0_1/4_speed_summary.png)
-![Answer length on the locked test](../paper/figures_v6_0_1/5_answer_length_locked_test.png)
+![Speed summary](../paper/archive/figures_v6_0_1/4_speed_summary.png)
+![Answer length on the locked test](../paper/archive/figures_v6_0_1/5_answer_length_locked_test.png)
 
 ## 6. v6.0.1: the code
 

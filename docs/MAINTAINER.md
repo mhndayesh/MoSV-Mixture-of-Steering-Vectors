@@ -9,7 +9,7 @@ Last updated: 2026-12-01. Version map: `docs/README.md`.
 | | |
 |---|---|
 | **Main released model** | **v6.0.1**, Gemma 4 12B, HF `mhndayesh/MoSV-Gemma-4-12B-v6.0.1` (teaching, debugging, story experts) |
-| **Method** | Headroom gate, yes/no behavior checks (Claude Haiku), supervised "tell, check, train". Doc: `docs/V6_GEMMA.md` sections 6-8, paper `paper/paper_v6_0_1.md` |
+| **Method** | Headroom gate, yes/no behavior checks (Claude Haiku), supervised "tell, check, train". Doc: `docs/V6_GEMMA.md` sections 6-8, paper `paper/archive/paper_v6_0_1.md` |
 | **Locked test** | Trained better than base on 81% (debugging) / 98% (teaching) / 62% (story) of prompts; debugging behavior 0.174 -> 0.442 |
 | **Code** | `mosv/` (one package since 2026-12-02; before that `v6_0_1/`, `v5/`, `v6/`, `moe/`) |
 
@@ -55,7 +55,7 @@ version." What the released models were made with:
 |---|---|---|
 | v5 | Experts written straight into the GGUF; llama.cpp writes the answers (stock runtime, both cards) | `docs/V5_BONSAI.md` |
 | v6 | Gated experts on a few layers, one expert per topic, base model frozen (`mosv/experts_gemma4.py`) | `docs/V6_GEMMA.md` sections 1-5 |
-| **v6.0.1** | **The method:** headroom gate first; yes/no behavior checks (Haiku, one answer per call, repeat >= 85%); **tell, check, train** (told answers, keep only those that pass and beat the plain answer, supervised training on the plain prompt); pick on dev, locked test once | `docs/V6_GEMMA.md` sections 6-8, `paper/paper_v6_0_1.md` |
+| **v6.0.1** | **The method:** headroom gate first; yes/no behavior checks (Haiku, one answer per call, repeat >= 85%); **tell, check, train** (told answers, keep only those that pass and beat the plain answer, supervised training on the plain prompt); pick on dev, locked test once | `docs/V6_GEMMA.md` sections 6-8, `paper/archive/paper_v6_0_1.md` |
 
 Not part of the recipe: the RL training of v5 and v6.0 (v6.0 gave no gain; v6.0.1 replaced it with supervised
 training).

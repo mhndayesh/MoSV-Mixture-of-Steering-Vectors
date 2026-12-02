@@ -1,7 +1,7 @@
 # MoSV v6.0.1: teaching a strong model behaviors it already has, without telling it
 
 > **History.** This page describes an earlier stage of the project. Files it names that are not on `main` are at the git tag
-> `pre-cleanup-2026-12-01` or commit `8de5985`. To make a model today: [QUICKSTART.md](../docs/QUICKSTART.md).
+> `pre-cleanup-2026-12-01` or commit `8de5985`. To make a model today: [QUICKSTART.md](../../docs/QUICKSTART.md).
 
 *Gemma 4 12B with three trained steering experts (debugging, teaching, story), one GGUF for stock llama.cpp and
 LM Studio. And why the RL method that worked on small models failed here.*
@@ -53,7 +53,7 @@ Four measurements explain it:
 
 The plumbing was sound: the experts act the same in PyTorch and in the GGUF (agreement 0.81), and the one-answer
 scorer repeats itself (88% identical scores). The method did not fit the model. The full account:
-[docs/V6_GEMMA.md](../docs/V6_GEMMA.md).
+[docs/V6_GEMMA.md](../../docs/V6_GEMMA.md).
 
 ## 3. The fix: measure, tell, check, train (v6.0.1)
 
@@ -266,7 +266,7 @@ All requests, answers and raw llama.cpp logs: `results/speed_v6_0_1/` (`README.m
 ## 7. Reproduce
 
 Windows, `ai-training-rocm-windows` venv, from the repo root (full commands and pass rules:
-[docs/REFERENCE.md](../docs/REFERENCE.md); rules: [docs/TRAINING_BIBLE.md](../docs/TRAINING_BIBLE.md)):
+[docs/REFERENCE.md](../../docs/REFERENCE.md); rules: [docs/TRAINING_BIBLE.md](../../docs/TRAINING_BIBLE.md)):
 
 ```
 python -m v6_0_1.gate

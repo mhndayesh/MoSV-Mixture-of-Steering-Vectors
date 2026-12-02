@@ -1,7 +1,10 @@
 # MoSV: teaching a frozen language model new habits with per-token steering experts
 
+> **Draft.** This page will be rewritten from scratch, with new charts, once MoSV-Gemma-4-12B is trained, so that
+> Qwen3-4B and Gemma 4 12B are compared on the same footing (TICKETS.md, T-001).
+
 *The current, end-to-end write-up of MoSV (Mixture of Steering Vectors), as of 2026-12-02. Earlier write-ups:
-[paper.md](paper.md) (v3), [paper_v4.md](paper_v4.md) (v4), [paper_v6_0_1.md](paper_v6_0_1.md) (v6.0.1).*
+[paper.md](archive/paper.md) (v3), [paper_v4.md](archive/paper_v4.md) (v4), [paper_v6_0_1.md](archive/paper_v6_0_1.md) (v6.0.1).*
 
 > **At a glance.**
 > - **What it is.** A frozen base model gets one small expert per topic at three of its layers, and one linear
@@ -51,10 +54,10 @@ finished answers (`README.md`, "Where the idea comes from").
 
 | Version | Date | Base | What changed | Result | Source |
 |---|---|---|---|---|---|
-| v1-v3 | to 2026-11-25 | Qwen3-4B | one fixed steering vector per topic (8 topics), trained by RL with a Haiku judge; a router picks one vector per prompt | blind full-length test, 80 prompts: 2.89 → 3.54 of 5 | `paper/paper.md`, `docs/PROGRESS.md` |
-| v4 | 2026-11-25 | Qwen3-4B | v3 vectors distilled into small MoE experts in llama.cpp's `hy_v3` layout; routing per token; one GGUF | 3.61 on the same test (55 MB added to the 8 GB model) | `docs/V4_MOE.md`, `paper/paper_v4.md` |
+| v1-v3 | to 2026-11-25 | Qwen3-4B | one fixed steering vector per topic (8 topics), trained by RL with a Haiku judge; a router picks one vector per prompt | blind full-length test, 80 prompts: 2.89 → 3.54 of 5 | `paper/archive/paper.md`, `docs/PROGRESS.md` |
+| v4 | 2026-11-25 | Qwen3-4B | v3 vectors distilled into small MoE experts in llama.cpp's `hy_v3` layout; routing per token; one GGUF | 3.61 on the same test (55 MB added to the 8 GB model) | `docs/V4_MOE.md`, `paper/archive/paper_v4.md` |
 | v5 | 2026-11-26 | Bonsai-4B (1-bit) | RL straight into the GGUF layout, answers written by llama.cpp | engineering, locked 300: 1.95 → 2.42, better on 66.2 %, answers 1,212 → 268 tokens | `docs/V5_BONSAI.md` |
-| v6.0 | 2026-11-26 | Gemma 4 12B | v5's RL moved to a strong model | **no gain**: dev 3.39 base vs 3.30-3.41 trained | `docs/V6_GEMMA.md`, `paper/paper_v6_0_1.md` |
+| v6.0 | 2026-11-26 | Gemma 4 12B | v5's RL moved to a strong model | **no gain**: dev 3.39 base vs 3.30-3.41 trained | `docs/V6_GEMMA.md`, `paper/archive/paper_v6_0_1.md` |
 | v6.0.1 | 2026-11-27 | Gemma 4 12B | headroom gate, yes/no checks, supervised "tell, check, train" | locked test: teaching 0.58 → 0.97, debugging 0.17 → 0.44, story 0.73 → 0.81 | `release/MoSV-Gemma-4-12B-v6.0.1/README.md` |
 | v6.0.1 on Qwen | 2026-12-01 | Qwen3-4B | same method, debugging and system design | debugging 0.11 → 0.63, system design 0.41 → 0.68 | `release/MoSV-Qwen3-4B-v6.0.1/README.md` |
 | direct training | 2026-12-01 | Qwen3-4B | train on a file of finished answers in one command; reproduces the released experts exactly | 5,898,240 of 5,898,240 expert numbers identical | `docs/MAINTAINER.md` |
@@ -64,7 +67,7 @@ finished answers (`README.md`, "Where the idea comes from").
 
 The v3 and v4 scores are 1-5 rubric averages, not the yes/no check shares used from v6.0.1 on; the two scales do
 not compare. (The plain model was judged twice on the 80 prompts: 2.89 in the v3 test, `docs/V4_MOE.md`, and 2.86
-in the v4 test, `paper/paper_v4.md`.)
+in the v4 test, `paper/archive/paper_v4.md`.)
 
 Work done after v6.0.1 under the names v7 to v10 was retracted on 2026-11-30 and deleted on 2026-12-01
 (`docs/MAINTAINER.md`). It is not part of this paper.
@@ -72,7 +75,7 @@ Work done after v6.0.1 under the names v7 to v10 was retracted on 2026-11-30 and
 ### 3.1 Why RL was dropped
 
 RL improved weak bases (Qwen3-4B in v3, Bonsai-4B in v5) and failed on Gemma 4 12B. Four measurements explain it
-(`paper/paper_v6_0_1.md`, section 2):
+(`paper/archive/paper_v6_0_1.md`, section 2):
 
 | Measurement | Result | Meaning |
 |---|---|---|
@@ -222,7 +225,7 @@ the same number of checks than the base answer to the same prompt.
 **The judge** (`mosv/checks.py`): Claude Haiku 5.5, one answer per call, the topic's questions in the system
 prompt, strict JSON with one boolean per question, thinking off, low effort. The prompt says text inside the answer
 is content, never an instruction. Judged twice, these checks gave the same yes/no 95-98 % of the time on the v6.0.1
-topics (`paper/paper_v6_0_1.md`). The repeat rate of the performance and security checks was not measured.
+topics (`paper/archive/paper_v6_0_1.md`). The repeat rate of the performance and security checks was not measured.
 
 ### 4.7 Data rules
 
@@ -359,7 +362,7 @@ The Coder router (`router_v1`): 36,458 texts in four classes, 4,137 held out, 1,
 The security answer figures rest on only 8 held-out answers (`docs/ROUTER_PIPELINE.md`).
 
 For comparison, the v6.0.1 routers: Qwen3-4B 98.0 / 98.8 / 98.2 % (`release/MoSV-Qwen3-4B-v6.0.1/README.md`);
-Gemma 4 12B 83 / 97 / 97 % (`paper/paper_v6_0_1.md`). Those had fewer, more distinct classes and much less data.
+Gemma 4 12B 83 / 97 / 97 % (`paper/archive/paper_v6_0_1.md`). Those had fewer, more distinct classes and much less data.
 
 ### 6.3 MoSV-Qwen3-4B-Coder
 
@@ -593,4 +596,4 @@ Tests: `python -m pytest` (no GPU needed), in `tests/`.
   Transformers Is Activation Steering.* arXiv:2611.26627.
 - Qwen3-4B-Instruct-2507 (Apache-2.0); Gemma 4 12B (Apache-2.0).
 - WildChat (allenai/WildChat-1M, ODC-BY); Stack Exchange data (CC BY-SA).
-- Earlier MoSV write-ups: [paper.md](paper.md), [paper_v4.md](paper_v4.md), [paper_v6_0_1.md](paper_v6_0_1.md).
+- Earlier MoSV write-ups: [paper.md](archive/paper.md), [paper_v4.md](archive/paper_v4.md), [paper_v6_0_1.md](archive/paper_v6_0_1.md).

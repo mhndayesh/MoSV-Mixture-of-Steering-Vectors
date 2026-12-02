@@ -16,7 +16,7 @@ tags:
 # MoSV: Mixture of Steering Vectors (Qwen3-4B)
 
 > **Newest: [MoSV-Qwen3-4B-Coder](https://huggingface.co/mhndayesh/MoSV-Qwen3-4B-Coder)** - Qwen3-4B with debugging, performance and
-> security experts, trained supervised (no RL). **Also: [MoSV-Gemma-4-12B v6.0.1](https://huggingface.co/mhndayesh/MoSV-Gemma-4-12B-v6.0.1)** - Gemma 4 12B with debugging, teaching and story experts. On 300 locked test prompts it passes more behavior checks than base on 98% of teaching, 81% of debugging and 62% of story prompts. Write-up: [paper_v6_0_1.md](https://github.com/mhndayesh/MoSV-Mixture-of-Steering-Vectors/blob/main/paper/paper_v6_0_1.md).
+> security experts, trained supervised (no RL). **Also: [MoSV-Gemma-4-12B v6.0.1](https://huggingface.co/mhndayesh/MoSV-Gemma-4-12B-v6.0.1)** - Gemma 4 12B with debugging, teaching and story experts. On 300 locked test prompts it passes more behavior checks than base on 98% of teaching, 81% of debugging and 62% of story prompts. Write-up: [paper_v6_0_1.md](https://github.com/mhndayesh/MoSV-Mixture-of-Steering-Vectors/blob/main/paper/archive/paper_v6_0_1.md).
 
 **GitHub:** [GitHub](https://github.com/mhndayesh/MoSV-Mixture-of-Steering-Vectors): code, training pipeline, tests and
 write-ups (v3 to v6.0.1). A snapshot of that repo is also in this repo's [`code/`](./code) folder.

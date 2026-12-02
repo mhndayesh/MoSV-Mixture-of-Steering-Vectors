@@ -1,7 +1,7 @@
 # Outline: Behavior vectors for a frozen LLM
 
 > **History.** This page describes an earlier stage of the project. Files it names that are not on `main` are at the git tag
-> `pre-cleanup-2026-12-01` or commit `8de5985`. To make a model today: [QUICKSTART.md](../docs/QUICKSTART.md).
+> `pre-cleanup-2026-12-01` or commit `8de5985`. To make a model today: [QUICKSTART.md](../../docs/QUICKSTART.md).
 
 Format: an honest technical write-up for GitHub / Hugging Face, by someone trying things out. Not a journal paper.
 Plain language, real numbers, and failures shown as well as wins.

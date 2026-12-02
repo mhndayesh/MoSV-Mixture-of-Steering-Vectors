@@ -21,7 +21,7 @@ prompts, without being told.** One GGUF that stock llama.cpp and LM Studio run. 
 Part of **MoSV (Mixture of Steering Vectors)**: the base model stays frozen; small experts at three layers
 (12, 24, 36) are picked per token by a router, or "none", in which case the model answers as plain Gemma.
 Code and full write-up: [GitHub](https://github.com/mhndayesh/MoSV-Mixture-of-Steering-Vectors) ·
-paper: [paper_v6_0_1.md](https://github.com/mhndayesh/MoSV-Mixture-of-Steering-Vectors/blob/main/paper/paper_v6_0_1.md) ·
+paper: [paper_v6_0_1.md](https://github.com/mhndayesh/MoSV-Mixture-of-Steering-Vectors/blob/main/paper/archive/paper_v6_0_1.md) ·
 earlier versions: [mhndayesh/mosv](https://huggingface.co/mhndayesh/mosv).
 
 ## What the experts do

@@ -25,7 +25,7 @@ This project adapts it to a text LLM, with one vector per topic and a router (se
 | Earlier shipped model | **v4**: one GGUF (`hy_v3` MoE), stock llama.cpp and LM Studio, blind average 3.61 (normal 2.89). See Result 4 |
 | v3 | Control vectors + proxy, folder `v3/` (tag `v3-control-vectors`). Replaced by v4 as the main version; its vectors and router are v4's teacher |
 | **v5 (2026-11-26, branch `bonsai`)** | Bonsai-4B 1-bit, expert trained by RL straight into the GGUF (llama.cpp sampling). Engineering only so far: locked test 66.2% of prompts better than base, 2.42 vs 1.95, answers 268 vs 1,212 tokens. See Result 5 and [V5_BONSAI.md](V5_BONSAI.md) |
-| **v6 / v6.0.1 (2026-11-26, branch `bonsai`)** | Gemma 4 12B. v6.0 (the v5 RL method) gave no gain: the test had no room and the reward was noise. v6.0.1 replaces it with a headroom gate, yes/no behavior checks and supervised "tell, check, train". **Shipped 2026-11-27:** debugging, teaching, story trained; locked test: trained better on 81% / 98% / 62% of prompts. See Result 6, [V6_GEMMA.md](V6_GEMMA.md) and [paper_v6_0_1.md](../paper/paper_v6_0_1.md) |
+| **v6 / v6.0.1 (2026-11-26, branch `bonsai`)** | Gemma 4 12B. v6.0 (the v5 RL method) gave no gain: the test had no room and the reward was noise. v6.0.1 replaces it with a headroom gate, yes/no behavior checks and supervised "tell, check, train". **Shipped 2026-11-27:** debugging, teaching, story trained; locked test: trained better on 81% / 98% / 62% of prompts. See Result 6, [V6_GEMMA.md](V6_GEMMA.md) and [paper_v6_0_1.md](../paper/archive/paper_v6_0_1.md) |
 | **Shipped model (main)** | **v6.0.1 on Gemma 4 12B** (HF `mhndayesh/MoSV-Gemma-4-12B-v6.0.1`): teaching, debugging, story experts |
 | v7-v10 (2026-11-27 to 11-29) | **Retracted 2026-11-30** by the owner: removed from this branch, kept on branch `retracted-post-v6.0.1` (`../READ_FIRST.md`) |
 
@@ -142,7 +142,7 @@ llama.cpp):**
 | Engineering (not trained) | 0.77 -> 0.71 | 39% | 0.69 -> 0.79 | 785 -> 765 |
 
 Shipped as `MoSV-Gemma-4-12B-v6.0.1-Q4_K_M.gguf` (Q4_K_M base + 36 MB). Everything else: [V6_GEMMA.md](V6_GEMMA.md),
-[paper_v6_0_1.md](../paper/paper_v6_0_1.md).
+[paper_v6_0_1.md](../paper/archive/paper_v6_0_1.md).
 
 ## Open items
 

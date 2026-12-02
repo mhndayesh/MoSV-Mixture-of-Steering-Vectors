@@ -1,7 +1,7 @@
 # Teaching a small model how to work, not what to know
 
 > **History.** This page describes an earlier stage of the project. Files it names that are not on `main` are at the git tag
-> `pre-cleanup-2026-12-01` or commit `8de5985`. To make a model today: [QUICKSTART.md](../docs/QUICKSTART.md).
+> `pre-cleanup-2026-12-01` or commit `8de5985`. To make a model today: [QUICKSTART.md](../../docs/QUICKSTART.md).
 
 *RL-trained steering vectors with a router, on a frozen Qwen3-4B*
 
@@ -404,7 +404,7 @@ Roughly from cheapest to biggest:
 ## 8. How to reproduce
 
 The full pipeline, with the exact commands and settings used for this run, is in the repository's
-[README](../README.md):
+[README](../../README.md):
 
 1. Prepare the data (`behaviors/`, `rl/prepare_v4.py`).
 2. Train the router (`router/pipeline.py`).
