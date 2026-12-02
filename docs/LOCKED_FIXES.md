@@ -116,3 +116,14 @@ less than half the time (`mosv/router.py`, `weak_spots`). Read those lines befor
 | Fix | The check runs in parts of 65,536 rows (`router.routed`). The fit is its own function that needs no model (`router.fit_pieces`), and the pieces on disk can be opened again (`Store.reopen`). |
 | Proof | The same run was finished from its pieces in 144 s with 1.19 GB of card memory, and no text was read again. |
 | Guard | `tests/test_method.py::test_router_store_can_be_reopened_from_disk` |
+
+## F-10 Topics were trained without checking what their rules cost
+
+| | |
+|---|---|
+| Status | **Guard built, fix not applied** (2026-12-02): the released models were trained before the gate existed; see `TICKETS.md` T-006 |
+| Symptom | MoSV on Gemma 4 12B showed the trained habits more often than base Gemma on 186 of 286 test prompts, but passed the guard less often: 231 against 252. The loss sat in three topics: security 34 -> 24 of 34, professional_email 42 -> 35 of 43, explanation 32 -> 25 of 43. |
+| Cause | The experts learn the answers the base model writes when told a topic's rules. For these topics the told answers already passed the guard less often than plain ones (security 80 % against 100 %, email 78 % against 98 %, explanation 63 % against 74 %). Keeping only told answers that pass the guard does not help: the model learns the style and uses it everywhere. An earlier version of the method had this check (the "gate"); it was dropped when training became direct. |
+| Fix | `python -m mosv.gate`: before any answers are written for training, the base model answers some training prompts plain and told; a topic is trained only when the habits rise and the guard holds. Rules that fail are rewritten and gated again, or the topic is left out. |
+| Proof | Qwen3-4B, 40 training prompts per topic: five topics pass; explanation fails (guard 0.65 -> 0.48) and its trained expert indeed did not gain on the guard (26 -> 24 of 43). |
+| Guard | `tests/test_own_model.py::test_the_gate_passes_only_when_habits_rise_and_the_guard_holds`; the gate is step 0 of the quickstart. |
