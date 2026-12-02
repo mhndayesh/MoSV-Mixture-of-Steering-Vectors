@@ -282,6 +282,8 @@ def fit(torch, model, tok, steer, rows: list[dict], held: list[dict], seed: int,
     sampled = len(train.labels)
     train.remove()
     check.remove()
+    del w, gate, earlier, opt
+    torch.cuda.empty_cache()  # give the pieces' memory back: the next pass (tune: the next layer) needs it for the model's activations
     return {"texts": {"fit": len(rows), "held_out": len(held)}, "sampled_tokens": sampled, "epochs": epochs,
             "held_out_accuracy": accuracy, **({"kept": kept} if keep_better else {})}
 
@@ -305,6 +307,7 @@ def measure(torch, model, tok, steer, held: list[dict], seed: int, cache: Path) 
             wanted.append(torch.from_numpy(y))
             in_answer.append(torch.from_numpy(answer))
     check.remove()
+    torch.cuda.empty_cache()
     picked, wanted, in_answer = {l: torch.cat(v) for l, v in picked.items()}, torch.cat(wanted), torch.cat(in_answer)
     return {"held_out_accuracy": {l: report(steer.classes, picked[l], wanted, in_answer) for l in steer.layers},
             **agreement(torch, list(picked.values()), wanted)}

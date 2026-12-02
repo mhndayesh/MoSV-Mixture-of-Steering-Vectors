@@ -94,3 +94,14 @@ less than half the time (`mosv/router.py`, `weak_spots`). Read those lines befor
 | Fix | Fit the router in the same command that trains the experts (`--data FILE --router-data FOLDER`): step 1 then also reads the run's own training answers, which is the pipeline's normal path. `--router-only` plus `--reuse-router` skips them. |
 | Proof | Pending: the full runs `g_all7` (Gemma) and `all7c` (Qwen). The router-only numbers above stay as the comparison. |
 | Guard | `router: WEAK` lines after every fit (`router.weak_spots`); `docs/ROUTER_PIPELINE.md` says which path includes the answers. |
+
+## F-8 A run on the display card spilled into system RAM and crawled
+
+| | |
+|---|---|
+| Status | **Proven on the runs in progress**; locks when a full run on the display card ends with no spill |
+| Symptom | The router tune of Qwen3-4B on the card that drives the display wrote no data for 66 minutes. That card showed 4.87 GB of shared (spilled) memory; its resting level is 0.34 GB. |
+| Cause | Two things together. The trainer may take 90 % of the card (14.4 GB of 16), but other programs already held 3.6 GB there. And the router fit did not hand the memory of its data pieces back before the next pass, so PyTorch kept the full 14.4 GB. |
+| Fix | `--memory-share` (give 0.70 on the display card): past it the run stops instead of spilling. The router fit and measure release the card's memory when they end (`torch.cuda.empty_cache()` in `mosv/router.py`). |
+| Proof | Pending: run `all7c` (Qwen, display card, `--memory-share 0.70`). |
+| Guard | The cap makes a too-big run fail at once instead of crawling. Check for a spill in the first minutes of any run on the display card (Task Manager, GPU, "Shared GPU memory"). |

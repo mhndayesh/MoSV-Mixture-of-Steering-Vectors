@@ -75,6 +75,10 @@ def parse_args(argv=None):
     p.add_argument("--tune-router", nargs="?", const="best", default=None, metavar="CHECKPOINT",
                    help="step 3, after the experts: refit the routers of the later layers with the run's trained experts acting "
                         "(a checkpoint file of --run; default: its best). Needs the same --data and --router-data / --none as the run")
+    p.add_argument("--memory-share", type=float, default=MEMORY_SHARE,
+                   help="share of the card's memory this run may take; past it the run stops instead of spilling into system RAM. "
+                        "Give less on the card that drives the display: other programs hold memory there too "
+                        "(measured: 3.6 GB at rest; a run at 0.90 spilled 4.9 GB and crawled, 0.70 fits)")
     p.add_argument("--torch-hip", default="0", help="the card PyTorch trains on: its number for HIP_VISIBLE_DEVICES / CUDA_VISIBLE_DEVICES")
     p.add_argument("--cards", type=int, choices=(1, 2), default=1,
                    help="2 = split a model too big for one card over both (two_cards.py): slower, refused under WSL")
@@ -241,7 +245,7 @@ def main(argv=None):
     args = parse_args(argv)
     os.environ["HIP_VISIBLE_DEVICES"] = os.environ["CUDA_VISIBLE_DEVICES"] = "0,1" if args.cards == 2 else args.torch_hip  # before torch is imported
     import torch
-    torch.cuda.set_per_process_memory_fraction(MEMORY_SHARE, 0)
+    torch.cuda.set_per_process_memory_fraction(args.memory_share, 0)
 
     from mosv import router
 
