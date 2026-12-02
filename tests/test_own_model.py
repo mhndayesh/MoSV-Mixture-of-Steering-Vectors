@@ -99,3 +99,14 @@ def test_the_result_file_totals_a_report_and_holds_no_text(tmp_path):
     assert got["total"] == {"prompts": 6, "better": 4, "worse": 1, "same": 1, "cut_off_base": 2, "cut_off_mosv": 0,
                             "guard_passed_base": 4, "guard_passed_mosv": 5}
     assert "prompt" not in json.dumps(got["topics"]).replace("prompts", "")
+
+
+def test_the_report_leaves_a_looped_answer_out_of_the_token_mean():
+    """A loop-stopped answer is stored with no token count; counted as 0 it pulled a topic's mean down (1025 for 1049)."""
+    from mosv import compare
+
+    rows = [{"id": "a", "topic": "t"}, {"id": "b", "topic": "t"}]
+    text = {"base": {"a": {"tokens": 100, "finish": "stop"}, "b": {"tokens": 0, "finish": "loop"}},
+            "mosv": {"a": {"tokens": 50, "finish": "stop"}, "b": {"tokens": 70, "finish": "stop"}}}
+    got = compare.numbers(rows, text, None)["t"]
+    assert (got["tokens_base"], got["cut_off_base"], got["tokens_mosv"]) == (100, 1, 60)

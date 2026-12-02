@@ -25,7 +25,8 @@ def numbers(rows: list[dict], text: dict, passed: dict | None) -> dict:
     mean = lambda values: round(sum(values) / max(len(values), 1), 3)  # noqa: E731
     for topic in sorted({r["topic"] for r in rows}):
         ids = [r["id"] for r in rows if r["topic"] == topic]
-        entry = {"prompts": len(ids), **{f"tokens_{k}": round(mean([text[k][i]["tokens"] for i in ids])) for k in text},
+        entry = {"prompts": len(ids), # an answer stopped for looping has no token count: it is left out of the mean (it counts as cut off)
+                 **{f"tokens_{k}": round(mean([text[k][i]["tokens"] for i in ids if text[k][i]["tokens"]])) for k in text},
                  **{f"cut_off_{k}": sum(text[k][i]["finish"] != "stop" for i in ids) for k in text}}
         if passed:
             share = {k: [checks.shares(passed[k][i]) for i in ids] for k in text}
