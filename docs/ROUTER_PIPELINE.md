@@ -144,6 +144,10 @@ each of the three expert layers. The biggest run so far is the all-topics data o
 So the hidden states go to disk in pieces of 2.5 GB, under `checkpoints/<model>/<run>/router_cache`, and are read back
 piece by piece while the card trains (`mosv/router.py`, `Store`).
 
+**Check on a sample first.** Before a full fit, run the same command with `--router-sample 7000`: minutes instead of
+hours, and the `router: WEAK ...` lines it prints show a broken fit at once. Both router bugs found so far are in
+[LOCKED_FIXES.md](LOCKED_FIXES.md) (F-1, F-2).
+
 **The pieces are written in random batch order.** An earlier version wrote them sorted by text length; fitting piece
 after piece then forgot whole classes (Gemma 4 12B, first layer: 0.4-79 % of prompt tokens right per class). Fixed
 2026-12-02; the test `test_router_batches_reach_the_disk_mixed_not_sorted_by_length` guards it. The router in

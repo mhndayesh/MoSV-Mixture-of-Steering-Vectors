@@ -169,3 +169,33 @@ def test_router_batches_reach_the_disk_mixed_not_sorted_by_length():
     lengths = [len(batch[0][2]) for batch in mixed]
     assert sorted(map(id, (t for b in mixed for t in b))) == sorted(map(id, (t for b in plain for t in b)))  # nothing lost
     assert lengths != sorted(lengths) and len(mixed) == len(plain) > 10
+
+
+def test_router_agreement_counts_tokens_all_layers_send_to_one_expert():
+    import torch
+
+    from mosv import router
+
+    picks = [torch.tensor([1, 2, 0, 3]), torch.tensor([1, 2, 1, 3]), torch.tensor([1, 0, 0, 3])]
+    assert router.agreement(torch, picks, torch.tensor([1, 2, 0, 0])) == {"layers_agree": 0.5, "layers_agree_and_right": 0.25}
+
+
+def test_router_store_gives_the_scale_that_makes_its_inputs_size_one(tmp_path):
+    """Gemma's router inputs are about 1/sqrt(width); fitted unscaled, its routers stayed underfit (2026-12-02)."""
+    import numpy as np
+
+    from mosv import router
+
+    store = router.Store(tmp_path / "s", (3,))
+    x = (np.random.default_rng(0).standard_normal((500, 64)) * 0.016).astype(np.float16)
+    store.add({3: x}, [0] * 500, [False] * 500)
+    store.close()
+    scaled = x.astype(np.float32) * store.unit_scale(3)
+    assert abs(float(np.sqrt((scaled ** 2).mean())) - 1) < 0.01
+
+
+def test_router_report_names_the_classes_it_mostly_misses():
+    from mosv import router
+
+    accuracy = {12: {"prompt": {"none": 0.9, "teaching": 0.004}, "answer": {"none": 0.8, "teaching": None}}}
+    assert router.weak_spots(accuracy) == ["layer 12 prompt teaching: 0%"]

@@ -1,0 +1,85 @@
+# Locked fixes
+
+Mistakes this project made, what fixed them, and what stops each one from coming back. A fix is **locked** only when a
+full run has succeeded with it and a test or a guard in the code holds it. Until then it says **proven on a sample**.
+
+Rule for new entries: symptom with its numbers, cause in one sentence, the fix, the proof, the guard. No entry without
+a guard.
+
+## The rule these mistakes taught
+
+**Run the new code on a small part of the data before a run of hours.** Two router bugs cost about 3 hours of full
+runs; the second was found in 10 minutes on 7,000 texts.
+
+```
+python -m mosv.train --run check --router-only --router-data FOLDER --router-sample 7000
+```
+
+After every router fit the trainer prints `router: WEAK layer L prompt|answer CLASS: N%` for each class routed right
+less than half the time (`mosv/router.py`, `weak_spots`). Read those lines before training experts on that router.
+
+## F-1 Router pieces were written sorted by text length
+
+| | |
+|---|---|
+| Status | **Locked** (2026-12-02) |
+| Symptom | Gemma 4 12B, 8 classes, first layer: 0.4 % to 79 % of held-out prompt tokens routed right per class (teaching 0.4 %, performance 5 %, security 9 %). Run `router_g6`. |
+| Cause | To keep memory flat, hidden states go to disk in 2.5 GB pieces. Texts were read sorted by length, so each piece held one kind of text. The fit reads piece after piece and forgot the earlier ones. |
+| Fix | The batches (like-length texts, for a fast forward pass) are written in random order: `router.mixed_batches`. |
+| Proof | Qwen3-4B, same data, run `router_all`: 69-94 % of prompt tokens right per class at all three layers. |
+| Guard | `tests/test_method.py::test_router_batches_reach_the_disk_mixed_not_sorted_by_length` |
+
+## F-2 Gemma's router was fitted on numbers too small for the settings
+
+| | |
+|---|---|
+| Status | **Proven on a sample**; the full runs `router_g8` (Gemma) and `router_all2` (Qwen) are in progress |
+| Symptom | With F-1 fixed, Gemma was still weak (run `router_g7`): first layer 1-68 % per class, later layers 40-87 %, while Qwen got 69-94 % on the same data. More steps did not help (43 % -> 45 % of fitted tokens right). |
+| Cause | Gemma hands its router vectors of length 1: each number is about 1/sqrt(3840) = 0.016. The learning rate and the weight penalty were set for Qwen's much larger inputs, so Gemma's router could not grow strong enough weights. |
+| Fix | The fit scales each layer's inputs to size 1 (`Store.unit_scale`) and folds the scale into the saved matrix. It is the same linear map, so the GGUF and llama.cpp need nothing new. Both models are fitted this way. |
+| Proof | Gemma, 7,000 texts, share of fitted tokens right: layer 12 43 % -> 77 %, layer 24 76 % -> 92 %, layer 36 80 % -> 92 %. |
+| Guard | `tests/test_method.py::test_router_store_gives_the_scale_that_makes_its_inputs_size_one`; the `router: WEAK` lines after every fit. |
+
+## F-3 The new performance rules were saved under the wrong name
+
+| | |
+|---|---|
+| Status | **Locked** (2026-12-02) |
+| Symptom | Base Gemma, told the rules, showed all four performance habits in only 48 % of 250 answers; the weakest habit in 61 %. |
+| Cause | The rewritten rules were added to the dict of the six older branches as a second `"performance"` key. Python keeps the last key, and the two-group rules that the code uses were never changed. |
+| Fix | The rules are in `GROUPS["performance"]` (`mosv/branches.py`); the duplicate keys are gone. The 250 answers were written again. |
+| Proof | Same 250 prompts with the right rules: all four habits in 68 %, weakest habit 78 %. |
+| Guard | `tests/test_released_topics.py::test_no_rule_set_is_written_twice` (no dict in `branches.py` may repeat a key) |
+
+## F-4 "Better on X % of prompts" counted a tie as half a win
+
+| | |
+|---|---|
+| Status | **Locked** (2026-12-02) |
+| Symptom | Cards and docs said MoSV-Gemma-4-12B-v6.0.1 was "better on 98 % / 81 % / 62 %" of teaching, debugging and story prompts. Strictly better: 41, 29 and 17 of 43 (95 %, 67 %, 40 %); worse on 0, 2, 7. |
+| Cause | The old evaluation script reported (wins + half of ties) / prompts under the label "better on". |
+| Fix | That script is removed. `mosv.compare` reports better / worse / same as counts. Every card and doc was corrected (`release/`, `docs/history/`, `results/README.md`). |
+| Proof | Counts recomputed from the saved per-prompt checks of all three released models. |
+| Guard | `tests/test_own_model.py` checks the fields `mosv.compare` writes; `results/README.md` states the rule: counts, never a share that mixes in ties. |
+
+## F-5 The tests failed after following the quickstart
+
+| | |
+|---|---|
+| Status | **Locked** (2026-12-02) |
+| Symptom | `python -m pytest` failed once `MOSV_MODEL=qwen4b` was set (quickstart step 3) or a `topics.toml` was in the repo root (step 4). |
+| Cause | Two tests read the user's environment. |
+| Fix | `tests/conftest.py` gives every test run the same clean settings. |
+| Proof | 59 passed three ways: plain, with `MOSV_MODEL=qwen4b`, with a root `topics.toml`. |
+| Guard | `tests/conftest.py` itself. |
+
+## F-6 Writing answers on Gemma 12B spilled out of the card
+
+| | |
+|---|---|
+| Status | **Locked** (2026-12-02) |
+| Symptom | 13 + 16 parallel answers (Qwen's numbers) on Gemma 12B: 1.19 / 0.79 GB spilled into shared memory and 59 GB of RAM in use. |
+| Cause | Gemma 12B needs far more memory per answer than Qwen3-4B, and with the model file mapped each server also held about 19 GB of RAM. |
+| Fix | Per-model settings: `slots = [6, 8]` and `server_flags = ["--no-mmap"]` for `gemma12b` (`mosv/model.py`, `mosv.toml`). |
+| Proof | 500 + 114 + 250 answers written with shared memory at its resting level (0.40 / 0.15 GB). |
+| Guard | The numbers are the model's built-in defaults in `mosv/model.py`. Note: `--no-mmap` is a flag of the llama.cpp build used here; upstream llama.cpp names it differently (see `docs/QUICKSTART.md`). |

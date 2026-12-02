@@ -6,6 +6,7 @@
 |---|---|
 | **[QUICKSTART.md](QUICKSTART.md)** | make your own MoSV model: 9 steps, with a small example to run first |
 | **[ROUTER_PIPELINE.md](ROUTER_PIPELINE.md)** | train a router on a lot of labeled data (worked example: MoSV-Qwen3-4B-Coder) |
+| [LOCKED_FIXES.md](LOCKED_FIXES.md) | mistakes made, what fixed each, and the test or guard that stops it from coming back |
 | [../paper/mosv.md](../paper/mosv.md) | the paper, **a draft**: the method end to end, results and limits |
 | [../results/README.md](../results/README.md) | the measured numbers, one file per run or test, and which doc cites each |
 | [../release/README.md](../release/README.md) | the model cards: results, limits and how to run each released model |

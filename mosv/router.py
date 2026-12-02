@@ -148,17 +148,25 @@ class Store:
     def remove(self) -> None:
         shutil.rmtree(self.folder, ignore_errors=True)
 
+    def unit_scale(self, layer: int, rows: int = 20000) -> float:
+        """What to multiply this layer's stored inputs by so that their numbers have size 1 (root mean square), from
+        the first rows of the first piece."""
+        x = np.load(self.folder / "0000" / f"x_{layer}.npy", mmap_mode="r")[:rows].astype(np.float32)
+        return float(1 / max(np.sqrt((x ** 2).mean()), 1e-12))
+
 
 def collect(torch, model, steer, items: list[tuple], rng: random.Random, store: Store) -> None:
-    """Run the (class index, prompt tokens, answer tokens) texts through the model in batches; put the router inputs at
-    sampled tokens into `store`. Expert strength is still zero here, so these are the base model's hidden states."""
+    """Run the (class index, prompt tokens, answer tokens) texts through the model in batches; put the router inputs of
+    the store's layers, at sampled tokens, into `store`. Before the experts are trained their strength is zero, so
+    these are the base model's hidden states. With trained experts in `steer` they act as they will when the model
+    runs (each layer's router picks), so a later layer's states are the ones its router will really see."""
     from mosv.model import router_hooks
 
     def stop(*_):
         raise Done
 
     core, grabbed = text_core(model), {}
-    hooks = [*router_hooks(core, steer, grabbed), core.layers[max(steer.layers) + 1].register_forward_pre_hook(stop)]
+    hooks = [*router_hooks(core, steer, grabbed), core.layers[max(store.layers) + 1].register_forward_pre_hook(stop)]
     texts = sorted(((label, len(head), (head + answer)[:MAX_TOKENS]) for label, head, answer in items), key=lambda t: len(t[2]))
     try:
         for batch in mixed_batches(texts, rng):
@@ -176,7 +184,7 @@ def collect(torch, model, steer, items: list[tuple], rng: random.Random, store: 
             rows = torch.tensor([j for j, pos in enumerate(picks) for _ in pos], device="cuda:0")
             cols = torch.tensor([p for pos in picks for p in pos], device="cuda:0")
             # grabbed[l] is on its layer's card (--cards 2 puts some layers on the second one); already scaled as llama.cpp scales it
-            store.add({l: grabbed[l][same_card(rows, grabbed[l]), same_card(cols, grabbed[l])].half().cpu().numpy() for l in steer.layers},
+            store.add({l: grabbed[l][same_card(rows, grabbed[l]), same_card(cols, grabbed[l])].half().cpu().numpy() for l in store.layers},
                       [label for (label, _, _), pos in zip(batch, picks) for _ in pos],
                       [p >= head for (_, head, _), pos in zip(batch, picks) for p in pos])
     finally:
@@ -206,25 +214,34 @@ def batches(texts: list[tuple]):
         yield part
 
 
-def fit(torch, model, tok, steer, rows: list[dict], held: list[dict], seed: int, cache: Path) -> dict:
+def fit(torch, model, tok, steer, rows: list[dict], held: list[dict], seed: int, cache: Path, layers=None) -> dict:
     """Fit steer.gate from labeled texts ({"label", "prompt", "answer" (may be missing)}); returns its accuracy on
     `held`, per layer. Nothing is cut to equal sizes: every class counts the same in the loss. The hidden states pass
-    through `cache` on disk (Store), so memory stays flat however many texts there are."""
+    through `cache` on disk (Store), so memory stays flat however many texts there are.
+
+    layers = only these layers are read and fitted (default: all). The router tune fits one layer at a time, each on
+    the states that the already-tuned layers before it produce."""
     rng = random.Random(seed)
     torch.manual_seed(seed)
     if missing := set(steer.classes) - {r["label"] for r in rows}:
         raise SystemExit(f"router: no texts for {sorted(missing)}")
     item = lambda r: (steer.classes.index(r["label"]), *tokens(tok, r))  # noqa: E731
-    need = (sum(POSITIONS[bool(r.get("answer"))] for r in rows + held) * steer.width * 2 * len(steer.layers))
+    layers = tuple(layers or steer.layers)
+    need = (sum(POSITIONS[bool(r.get("answer"))] for r in rows + held) * steer.width * 2 * len(layers))
     if shutil.disk_usage(cache.parent if cache.parent.exists() else Path.cwd()).free < need * 1.2:
         raise SystemExit(f"router: about {need / 1e9:.0f} GB of free disk needed for the hidden states in {cache}")
-    train, check = Store(cache / "train", steer.layers), Store(cache / "held", steer.layers)
+    train, check = Store(cache / "train", layers), Store(cache / "held", layers)
     collect(torch, model, steer, [item(r) for r in rows], rng, train)
     collect(torch, model, steer, [item(r) for r in held], rng, check)
 
-    n, layers = len(steer.classes), steer.layers
+    n = len(steer.classes)
     counts = np.bincount(np.asarray(train.labels), minlength=n)
     weight = torch.tensor(len(train.labels) / (n * np.maximum(counts, 1)), dtype=torch.float32, device="cuda")  # every class counts the same
+    # The fit works on inputs scaled to size 1, and the scale is folded into the saved matrix afterwards (the same
+    # linear map, so llama.cpp needs nothing new). Gemma hands its router vectors of length 1, numbers of about
+    # 1/sqrt(width): unscaled, the same settings left its routers underfit (first layer, 7,000 texts: 43 % of the
+    # fitted tokens right, 77 % with the scale).
+    scale = {l: train.unit_scale(l) for l in layers}
     w = {l: torch.zeros(n, steer.width, device="cuda", requires_grad=True) for l in layers}
     opt = {l: torch.optim.Adam([w[l]], lr=LR) for l in layers}
     epochs = max(EPOCHS, math.ceil(MIN_STEPS / math.ceil(len(train.labels) / STEP_TOKENS)))
@@ -235,28 +252,64 @@ def fit(torch, model, tok, steer, rows: list[dict], held: list[dict], seed: int,
             for l in layers:  # one layer of one piece on the card at a time
                 x = torch.from_numpy(xs.pop(l)).cuda()
                 for part in order.split(STEP_TOKENS):
-                    loss = torch.nn.functional.cross_entropy(x[part].float() @ w[l].T, y[part], weight=weight) + L2 * (w[l] ** 2).sum()
+                    loss = torch.nn.functional.cross_entropy(x[part].float() * scale[l] @ w[l].T, y[part], weight=weight) + L2 * (w[l] ** 2).sum()
                     opt[l].zero_grad()
                     loss.backward()
                     opt[l].step()
                 del x
+    gate = {l: w[l].detach() * scale[l] for l in layers}  # what llama.cpp multiplies the raw input with
     picked, wanted, in_answer = {l: [] for l in layers}, [], []
     with torch.no_grad():
         for xs, y, answer in check.pieces():
             for l in layers:
-                picked[l].append((torch.from_numpy(xs[l]).cuda().float() @ w[l].T).argmax(-1).cpu())
+                picked[l].append((torch.from_numpy(xs[l]).cuda().float() @ gate[l].T).argmax(-1).cpu())
             wanted.append(torch.from_numpy(y))
             in_answer.append(torch.from_numpy(answer))
     wanted, in_answer = torch.cat(wanted), torch.cat(in_answer)
     accuracy = {}
     for l in layers:
-        steer.gate[l].copy_(w[l].detach().cpu())  # through the CPU: the layer may be on another card (two_cards.py); this matrix is written into the GGUF as the layer's router
+        steer.gate[l].copy_(gate[l].cpu())  # through the CPU: the layer may be on another card (two_cards.py); this matrix is written into the GGUF as the layer's router
         accuracy[l] = report(steer.classes, torch.cat(picked[l]), wanted, in_answer)
     sampled = len(train.labels)
     train.remove()
     check.remove()
     return {"texts": {"fit": len(rows), "held_out": len(held)}, "sampled_tokens": sampled, "epochs": epochs,
             "held_out_accuracy": accuracy}
+
+
+def measure(torch, model, tok, steer, held: list[dict], seed: int, cache: Path) -> dict:
+    """How the routers in `steer` do on `held` as the model stands (experts acting, if trained): each layer's accuracy,
+    and how often all layers send a token to the same expert."""
+    check = Store(cache / "measure", steer.layers)
+    collect(torch, model, steer, [(steer.classes.index(r["label"]), *tokens(tok, r)) for r in held], random.Random(seed), check)
+    picked, wanted, in_answer = {l: [] for l in steer.layers}, [], []
+    with torch.no_grad():
+        for xs, y, answer in check.pieces():
+            for l in steer.layers:
+                picked[l].append((torch.from_numpy(xs[l]).cuda().float() @ steer.gate[l].to("cpu").cuda().float().T).argmax(-1).cpu())
+            wanted.append(torch.from_numpy(y))
+            in_answer.append(torch.from_numpy(answer))
+    check.remove()
+    picked, wanted, in_answer = {l: torch.cat(v) for l, v in picked.items()}, torch.cat(wanted), torch.cat(in_answer)
+    return {"held_out_accuracy": {l: report(steer.classes, picked[l], wanted, in_answer) for l in steer.layers},
+            **agreement(torch, list(picked.values()), wanted)}
+
+
+def agreement(torch, picks: list, wanted) -> dict:
+    """Share of tokens that all layers send to one expert, and to the right one."""
+    same = torch.stack([p == picks[0] for p in picks]).all(0)
+    return {"layers_agree": round(float(same.float().mean()), 4),
+            "layers_agree_and_right": round(float((same & (picks[0] == wanted)).float().mean()), 4)}
+
+
+WEAK = 0.5  # a class routed right less often than this at a layer is reported: its expert would mostly not act there
+
+
+def weak_spots(accuracy: dict) -> list[str]:
+    """One line per (layer, prompt or answer, class) of a router report that is under WEAK. Read them before training
+    experts on this router: twice a fitting bug showed up only here (classes at 0.4-9 %)."""
+    return [f"layer {layer} {part} {name}: {share:.0%}" for layer, parts in accuracy.items() for part, shares in parts.items()
+            for name, share in shares.items() if share is not None and share < WEAK]
 
 
 def report(classes: list[str], picked, wanted, in_answer) -> dict:

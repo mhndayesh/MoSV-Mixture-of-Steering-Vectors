@@ -20,6 +20,9 @@ gap_closed = (base_ce - val_ce) / (base_ce - teacher_ce): 0 = nothing learned, 1
 
 Step 1 fits the router (which expert each token goes to) on this data and checks it on the held-out prompts; step 2
 trains the experts. --reuse-router skips step 1 and takes the model's saved router: use it to repeat a released run.
+Step 3 is its own command, after the experts: --tune-router refits the routers of the later layers while the trained
+experts act, and writes steer_tuned.pt (build it with `mosv.build --run NAME --checkpoint steer_tuned.pt`):
+    python -m mosv.train --run NAME --data my_data.jsonl --router-data FOLDER --tune-router
 
 Run from the repo root. PyTorch uses the card set by --torch-hip. MOSV_MODEL picks the base model (model.py), e.g.
 MOSV_MODEL=qwen4b for Qwen3-4B. Writes checkpoints/<model>/<run>/{log.jsonl, steer_XXXX.pt, steer.pt}. Next: build the
@@ -64,9 +67,14 @@ def parse_args(argv=None):
                    help="jsonl of everyday prompts ({\"prompt\"} or {\"prompt\", \"answer\"}): what the router must leave alone. Not needed with --router-data")
     p.add_argument("--router-data", type=Path, default=None,
                    help="folder with train.jsonl and held.jsonl from router_data.build: more labeled texts for step 1")
+    p.add_argument("--router-sample", type=int, default=0, metavar="N",
+                   help="fit the router on a random N of its texts (and N/4 held-out ones): a check of minutes before the full run")
     p.add_argument("--router-only", action="store_true", help="stop after step 1 (needs --router-data; --data is not needed)")
     p.add_argument("--reuse-router", nargs="?", type=Path, const=RUNS / "router.pt", default=None, metavar="FILE",
                    help="skip step 1: take a saved router (default: the model's, which repeats released runs)")
+    p.add_argument("--tune-router", nargs="?", const="best", default=None, metavar="CHECKPOINT",
+                   help="step 3, after the experts: refit the routers of the later layers with the run's trained experts acting "
+                        "(a checkpoint file of --run; default: its best). Needs the same --data and --router-data / --none as the run")
     p.add_argument("--torch-hip", default="0", help="the card PyTorch trains on: its number for HIP_VISIBLE_DEVICES / CUDA_VISIBLE_DEVICES")
     p.add_argument("--cards", type=int, choices=(1, 2), default=1,
                    help="2 = split a model too big for one card over both (two_cards.py): slower, refused under WSL")
@@ -187,6 +195,47 @@ def teach(torch, model, softcap: float, opt, steer, items: list[tuple], chunk_to
     return loss
 
 
+def router_texts(args, train_rows: list[dict], held_rows: list[dict], more: dict, topics: list[str]) -> tuple[list[dict], list[dict]]:
+    """(texts to fit the router on, texts to check it on): the run's own answers, the everyday texts or the router data."""
+    from mosv import router
+
+    label = lambda rows: [{**r, "label": r["topic"]} for r in rows]  # noqa: E731
+    everyday = [] if args.router_data else router.everyday_texts(*([args.none] if args.none else [RUNS / "router_texts.jsonl", DATA / "router.jsonl"]), topics=topics)
+    everyday, everyday_held = split(everyday)
+    # a prompt held out on one side (experts, router data) must not be fitted from the other
+    seen = lambda rows: {" ".join(r["prompt"].split())[:300] for r in rows}  # noqa: E731
+    out = seen(held_rows) | seen(everyday_held) | seen(more["held"])
+    texts = [r for r in label(train_rows) + everyday + more["train"] if " ".join(r["prompt"].split())[:300] not in out]
+    held = label(held_rows) + everyday_held + more["held"]
+    if args.router_sample:  # the same code on a small part of the data: minutes instead of hours
+        pick = random.Random(args.seed)
+        texts, held = pick.sample(texts, min(args.router_sample, len(texts))), pick.sample(held, min(args.router_sample // 4, len(held)))
+    return texts, held
+
+
+def tune_router(torch, args, log, model, tok, steer, checkpoint: Path, texts: list[dict], held: list[dict]) -> None:
+    """Step 3: the routers of the later layers, refitted while the trained experts act.
+
+    Step 1 fits every router on the plain model. When the model runs, a later layer reads states that the experts
+    before it have already changed, so its router decides on data it was not fitted on. Here each later layer is
+    refitted, in order, on the states the layers before it really produce; the first expert layer reads the plain
+    model either way and is left alone. The experts are not changed.
+    """
+    from mosv import router
+
+    saved = torch.load(checkpoint, weights_only=False)
+    steer.load(saved["steer"])
+    cache, t0 = RUNS / args.run / "router_cache", time.time()
+    before = router.measure(torch, model, tok, steer, held, args.seed, cache)
+    for layer in steer.layers[1:]:
+        router.fit(torch, model, tok, steer, texts, held, args.seed, cache, layers=(layer,))
+    after = router.measure(torch, model, tok, steer, held, args.seed, cache)
+    torch.save({**saved, "steer": steer.state(), "tuned_from": checkpoint.name}, RUNS / args.run / "steer_tuned.pt")
+    router.save(torch, RUNS / args.run / "router_tuned.pt", steer, TARGET.name, after)
+    log.write("log.jsonl", event="router_tune", checkpoint=checkpoint.name, texts={"fit": len(texts), "held_out": len(held)},
+              before=before, after=after, seconds=round(time.time() - t0))
+
+
 def main(argv=None):
     args = parse_args(argv)
     os.environ["HIP_VISIBLE_DEVICES"] = os.environ["CUDA_VISIBLE_DEVICES"] = "0,1" if args.cards == 2 else args.torch_hip  # before torch is imported
@@ -216,6 +265,12 @@ def main(argv=None):
         classes = router.saved_classes(args.reuse_router) or []
         if missing := [t for t in topics if t not in classes]:
             raise SystemExit(f"the saved router does not know {missing}: run without --reuse-router")
+    tuned = None
+    if args.tune_router:
+        from mosv.build import best_checkpoint
+        tuned = best_checkpoint(args.run) if args.tune_router == "best" else RUNS / args.run / args.tune_router
+        need(tuned)
+        classes = torch.load(tuned, weights_only=False, map_location="cpu")["steer"]["classes"]
     train_rows, held_rows = split([r for r in rows if r["topic"] in topics])
     log.write("log.jsonl", event="start", args=settings, data=str(source), classes=classes, kept=counts,
               train=len(train_rows), held_out=len(held_rows), layers=TARGET.layers, model=TARGET.name)
@@ -228,20 +283,18 @@ def main(argv=None):
         two_cards.place_steer(steer, text_core(model).layers)
     steer.attach(model)  # hooks at the three layers; expert strength is 0, so the model is still unchanged
 
+    if tuned:
+        tune_router(torch, args, log, model, tok, steer, tuned, *router_texts(args, train_rows, held_rows, more, topics))
+        return
     t0 = time.time()
     if args.reuse_router:
         log.write("log.jsonl", event="router", fitted=False, **router.load_into(torch, args.reuse_router, steer, TARGET.name))
     else:  # step 1: the router, on this data
-        label = lambda rows: [{**r, "label": r["topic"]} for r in rows]  # noqa: E731
-        everyday = [] if args.router_data else router.everyday_texts(*([args.none] if args.none else [RUNS / "router_texts.jsonl", DATA / "router.jsonl"]), topics=topics)
-        everyday, everyday_held = split(everyday)
-        # a prompt held out on one side (experts, router data) must not be fitted from the other
-        seen = lambda rows: {" ".join(r["prompt"].split())[:300] for r in rows}  # noqa: E731
-        out = seen(held_rows) | seen(everyday_held) | seen(more["held"])
-        texts = [r for r in label(train_rows) + everyday + more["train"] if " ".join(r["prompt"].split())[:300] not in out]
-        report = router.fit(torch, model, tok, steer, texts, label(held_rows) + everyday_held + more["held"], args.seed,
-                            RUNS / args.run / "router_cache")
+        texts, check = router_texts(args, train_rows, held_rows, more, topics)
+        report = router.fit(torch, model, tok, steer, texts, check, args.seed, RUNS / args.run / "router_cache")
         router.save(torch, RUNS / args.run / "router.pt", steer, TARGET.name, report)
+        for line in router.weak_spots(report["held_out_accuracy"]):
+            print("router: WEAK", line)
         log.write("log.jsonl", event="router", fitted=True, **report, seconds=round(time.time() - t0))
         torch.cuda.empty_cache()
         if args.router_only:
