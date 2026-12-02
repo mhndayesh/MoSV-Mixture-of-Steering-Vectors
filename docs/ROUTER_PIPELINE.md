@@ -103,10 +103,10 @@ python -m mosv.build --run NAME --checkpoint steer_tuned.pt
 | | Router data alone (`--router-only`) | With the run's own answers |
 |---|---|---|
 | Qwen3-4B, range over the three layers | 56-62 % | 86-91 % (630 training answers) |
-| Gemma 4 12B, layers 12 / 24 / 36 | 5 % / 54 % / 54 % | not recorded yet: the run was in progress |
+| Gemma 4 12B, layers 12 / 24 / 36 | 5 % / 54 % / 54 % | 39 % / 87 % / 87 % (layer 12 stays weak) |
 
 - **The sample check.** `--router-sample N` fits the router on a random N of its texts and checks it on N/4 held-out
-  ones: minutes instead of hours. After the fit (not after the tune) the trainer prints
+  ones: minutes instead of hours. After the fit and after the tune the trainer prints
   `router: WEAK layer L prompt|answer CLASS: N%` for every class routed right less than half the time at a layer.
   Read those lines before a full run.
 - **The gate comes before the answers.** `python -m mosv.gate --prompts FILE --out data/gate` tells you whether a
@@ -147,7 +147,7 @@ answers together:
 - Single classes moved both ways. Layer 27, prompt tokens: `none` 65.7 % -> 81.3 %, `explanation` 90.7 % -> 76.9 %.
 - The test on 286 unseen prompts, better / worse / same against the base model: 223 / 9 / 54 before the tune,
   218 / 9 / 59 after. One judging round. Better fell by 5 prompts and same rose by 5: no gain shown.
-- So far the tune is cheap insurance, not a measured gain. Gemma 4 12B: not measured yet.
+- So far the tune is cheap insurance, not a measured gain. Gemma 4 12B: the same (layer 24 kept its earlier router, layer 36 moved from 88.6 % to 89.1 %; `results/mosv_gemma4_12b.json`).
 - Numbers: [`results/mosv_qwen3_4b.json`](../results/mosv_qwen3_4b.json), `router_tune`, `test` and
   `test_after_router_tune`. The means in the table are computed from its per-class numbers.
 
@@ -237,7 +237,7 @@ command for it, and a rerun of the same command deletes the pieces and reads aga
 **Card memory: `--memory-share`** (default 0.90) is the share of the card's memory a run may take. Past it the run
 stops instead of spilling into system RAM. Give less on the card that drives the display, where other programs hold
 memory too: there a router tune at 0.90 wrote no data for 66 minutes while the card showed 4.87 GB of shared
-(spilled) memory; `--memory-share 0.70` was used after that (F-8, not locked yet). With `--cards 2` the cap is set on
+(spilled) memory; `--memory-share 0.70` was used after that (F-8). With `--cards 2` the cap is set on
 the first card only.
 
 **The pieces are written in random batch order.** An earlier version wrote them sorted by text length; fitting piece
@@ -307,3 +307,11 @@ by Claude Haiku:
 - One judging round. Not a locked test: the 40 debugging prompts are a dev split of the earlier models.
 - Numbers: [`results/coder_qwen3_4b.json`](../results/coder_qwen3_4b.json) and the
   [model card](../release/MoSV-Qwen3-4B-Coder/README.md), which lists the limits.
+
+**Newer results, on the 8-class router data.** The tables above are the four-class router of the Coder and are not
+changed by them. The 8-class router (`build --all-topics`, the data described under [Memory](#memory)) was fitted on
+Qwen3-4B and on Gemma 4 12B on 2026-12-02. Its accuracy per layer and class is in
+[`results/mosv_qwen3_4b.json`](../results/mosv_qwen3_4b.json) and
+[`results/mosv_gemma4_12b.json`](../results/mosv_gemma4_12b.json): `router.held_out_accuracy` with the experts off,
+`router_tune.before` and `after` with the experts on. The same files hold both models' tests, and the Gemma file holds
+the router tune measured on Gemma 4 12B. Summary and limits: [../README.md](../README.md#results-so-far).

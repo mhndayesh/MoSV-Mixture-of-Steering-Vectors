@@ -15,15 +15,36 @@ training, the router data pipeline) once MoSV-Gemma-4-12B is trained.
 
 Waits for: Gemma router (`router_g6`), Gemma training answers, expert training, the comparison on the 114 test prompts.
 
-## T-002 Tune the routers with the experts on (open, 2026-12-02)
+## T-002 Tune the routers with the experts on (done, 2026-12-02)
 
-All three routers are fitted on the plain model's hidden states. When the model runs, the expert at layer 12 has
-already nudged what reaches layers 24 and 36, so those two routers decide on data they never saw.
+Built (`python -m mosv.train ... --tune-router`, `docs/ROUTER_PIPELINE.md`) and measured on both current models.
+Numbers: `results/mosv_qwen3_4b.json` and `results/mosv_gemma4_12b.json` (`router_tune`, `test`,
+`test_after_router_tune`). The layer means are computed from the per-class numbers: 8 classes, prompts and answers
+together.
 
-- After the experts train: collect hidden states with the experts on and refit the routers (same labels, same data).
-- Report each layer's accuracy with experts off vs on, and how often the three layers pick the same expert per token.
-- If the routers change a lot, run one short expert round with the new routers.
-- Train the routers live from a hook while the model runs (no disk cache) where it is faster.
+| | Qwen3-4B | Gemma 4 12B |
+|---|---|---|
+| Tuned layers, `kept` | 18 `fitted`, 27 `fitted` | 24 `earlier` (the new router was not better), 36 `fitted` |
+| Texts, fitted / held out | 79,217 / 9,008 | 79,367 / 9,044 |
+| Time | 3,206 s | 9,678 s |
+| Held-out tokens routed right with the experts on, before -> after | layer 18: 90.3 % -> 91.1 %; layer 27: 89.8 % -> 90.4 % | layer 24: 90.1 % -> 90.1 % (router kept); layer 36: 88.6 % -> 89.1 % |
+| All three layers pick the same expert (`layers_agree`) | 0.8605 -> 0.8581 | 0.7760 -> 0.7535 |
+| All three layers pick the right expert (`layers_agree_and_right`) | 0.8264 -> 0.8330 | 0.7407 -> 0.7354 |
+| Test, better / worse / same of 286 | 223 / 9 / 54 -> 218 / 9 / 59 | 186 / 29 / 71 -> 186 / 20 / 80 |
+| Test, guard passes of 286 (base) | 227 -> 227 (206) | 231 -> 241 (252) |
+
+Conclusion: a small effect on both models. No tuned layer gained 1 point of routing accuracy, the three layers did
+not agree more often afterwards, and on Gemma the share of tokens that all three layers route right fell slightly.
+The test results before and after are within the noise of one judging round, so no gain is shown. The step stays
+optional: cheap insurance, not a gain.
+
+The between-layers gap that this ticket was opened for is small. The same routers measured with the experts off
+(`router.held_out_accuracy`) and on (`router_tune.before`), mean per layer: Qwen layer 18 91.0 % and 90.3 %, layer 27
+89.8 % and 89.8 %; Gemma layer 24 90.4 % and 90.1 %, layer 36 88.8 % and 88.6 %. The two measurements do not use
+exactly the same held-out texts (Gemma: 9,014 and 9,044), so read them as close, not as equal.
+
+Not done: a second expert round with the tuned routers, and fitting the routers live from a hook without the disk
+cache. With an effect this small neither looks worth it.
 
 ## T-003 New training method: routers and experts in one run (open, 2026-12-02)
 
@@ -48,7 +69,6 @@ Still open, not touched by that pass:
 | `docs/history/REFERENCE.md` line 292, `TRAINING_BIBLE.md` line 209 ("Fitted once") | a pointer to the current order |
 | `docs/history/V6_GEMMA.md` line 303 ("not refitted afterwards") | true for v6.0.1: leave, add a pointer to the current order |
 | `docs/ROUTER_PIPELINE.md` Result table, `README.md` "Results so far", `results/README.md` | the results update: the new models' numbers; `results/mosv_qwen3_4b.json` is not listed in `results/README.md` yet |
-| `docs/LOCKED_FIXES.md` | F-5 and F-10 name quickstart steps by their old numbers (the gate is step 7 now); "after every router fit" (the WEAK lines are printed after the fit of step 1, not after the tune); F-7 Gemma numbers pending |
 | `mosv/router.py` lines 3-4 | docstring: "Step 1 of every training run": not with `--reuse-router`, and the tune (step 3) is not named |
 | `mosv/experts_qwen3.py` line 6 | docstring: "fitted first and frozen": the tune refits the later layers' routers afterwards |
 | `mosv/train.py` line 28 | docstring: the list of written files lacks `router.pt`, `steer_tuned.pt`, `router_tuned.pt` |
@@ -64,16 +84,35 @@ Facts of the first version of this ticket that are still written in no doc:
 
 ## T-005 Results and claims come from the current models only (open, 2026-12-02)
 
-The headline numbers in the README, the docs and the new paper were measured on older models (v6.0.1 Gemma and Qwen,
-trained the old way). Plan: train both base models with the current method, then state the claims on those.
+The headline numbers in the README and the docs used to come from older models (v6.0.1 Gemma and Qwen, the Coder).
+Plan: train both base models with the current method, then state the claims on those.
 
-- Gemma 4 12B: in progress (router, experts, router tune with experts on: T-002).
-- Qwen3-4B: train again with the current pipeline (performance rules v2, quality-scored prompts, the same three
-  steps), so both models are the same version of the method.
-- Same test design for both: unseen prompts, base answers written the same way, strict counts
-  (better / worse / same), cut-off answers reported, one result file per model tracked in `results/`.
-- README, docs and the paper (T-001) quote only those results. Older models stay as history, with their numbers
-  corrected where they were wrong ("better on X %" counted a tie as half a win) and clearly marked as older.
+Done, 2026-12-02:
+
+- Both models are trained and tested: same method, same data pools, same 286 held-out test prompts, seven topics each,
+  strict counts (better / worse / same), unfinished answers reported, one tracked result file per model.
+- Qwen3-4B, run `all7d` (`results/mosv_qwen3_4b.json`): 933 training answers; final test 218 / 9 / 59 better / worse /
+  same; guard passes 206 -> 227 of 286.
+- Gemma 4 12B, run `g_all7b` (`results/mosv_gemma4_12b.json`): 1,282 training answers; final test 186 / 20 / 80; guard
+  passes 252 -> 241 of 286. It passes the guard less often than its base.
+- `README.md` ("Results so far"), `docs/README.md`, `results/README.md` and `docs/LOCKED_FIXES.md` quote these files.
+  The older models stay as history, marked as earlier versions of the method.
+
+Still open:
+
+- **The publishing decision.** Neither model is on Hugging Face or in a release. Decide per model: publish as it is,
+  publish after the rules are settled (T-006), or not at all.
+- **The model cards are drafts:** `release/MoSV-Qwen3-4B-7-topics/README.md` and
+  `release/MoSV-Gemma-4-12B-7-topics/README.md`. They use the working file names and have no Hugging Face links.
+- **The paper** (T-001) has to quote these results and their limits.
+- **The rules** (T-006): the gate on Gemma, the three rule sets, then the topics that change are retrained and tested
+  again. The numbers above are of the models as trained before the gate existed.
+- **Limits stated without their counts.** Four findings of the audit are in the docs in words only, because no tracked
+  file holds their numbers: how often a single verdict flips between two near-identical checkpoints, the strict score
+  (all four habits and the guard on one answer), how many answers share their opening words, and the check that no
+  test prompt is in the training or router-fit data. Put the counts in a tracked file, then quote them.
+- **Lines that still say the tune was not measured on Gemma:** `docs/QUICKSTART.md` step 10 and
+  `docs/ROUTER_PIPELINE.md` (the tune section, and the F-7 table "not recorded yet"). The numbers are in T-002 above.
 
 ## T-006 Rules that cost soundness: gate them, then retrain those topics (open, 2026-12-02)
 

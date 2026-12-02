@@ -254,7 +254,7 @@ Optional, and part of the full method (the trainer calls it step 3). Give the sa
 - **What it gained so far: little.** Measured once, on Qwen3-4B: at the two tuned layers the mean share of held-out
   tokens routed right rose by under 1 point, and the test counts hardly moved: 223 / 9 / 54 before and 218 / 9 / 59
   after, better / worse / same of 286 prompts ([numbers](ROUTER_PIPELINE.md#the-router-tune-step-8)). It is cheap
-  insurance, not a measured gain. Gemma 4 12B: not measured yet. On the example files: not run.
+  insurance, not a measured gain. Gemma 4 12B: the same (layer 24 kept its earlier router, layer 36 moved from 88.6 % to 89.1 %; `results/mosv_gemma4_12b.json`). On the example files: not run.
 
 ## 11. Build, compare, use
 

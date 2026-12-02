@@ -15,8 +15,9 @@ runs; the second was found in 10 minutes on 7,000 texts.
 python -m mosv.train --run check --router-only --router-data FOLDER --router-sample 7000
 ```
 
-After every router fit the trainer prints `router: WEAK layer L prompt|answer CLASS: N%` for each class routed right
-less than half the time (`mosv/router.py`, `weak_spots`). Read those lines before training experts on that router.
+The trainer prints `router: WEAK layer L prompt|answer CLASS: N%` for each class routed right less than half the time
+(`mosv/router.py`, `weak_spots`). It prints them twice: after the router fit of step 1, and after the router tune,
+there measured with the experts on. Read the first lines before training experts on that router.
 
 ## F-1 Router pieces were written sorted by text length
 
@@ -67,7 +68,7 @@ less than half the time (`mosv/router.py`, `weak_spots`). Read those lines befor
 | | |
 |---|---|
 | Status | **Locked** (2026-12-02) |
-| Symptom | `python -m pytest` failed once `MOSV_MODEL=qwen4b` was set (quickstart step 3) or a `topics.toml` was in the repo root (step 4). |
+| Symptom | `python -m pytest` failed once `MOSV_MODEL=qwen4b` was set (quickstart step 4, "Settings: `mosv.toml`") or a `topics.toml` was in the repo root (step 5, "Say what to teach: `topics.toml`"). |
 | Cause | Two tests read the user's environment. |
 | Fix | `tests/conftest.py` gives every test run the same clean settings. |
 | Proof | 59 passed three ways: plain, with `MOSV_MODEL=qwen4b`, with a root `topics.toml`. |
@@ -88,22 +89,22 @@ less than half the time (`mosv/router.py`, `weak_spots`). Read those lines befor
 
 | | |
 |---|---|
-| Status | **Locked** for Qwen (2026-12-02, run `all7c`); Gemma run `g_all7` in progress |
+| Status | **Locked** for Qwen (2026-12-02, run `all7c`). On Gemma it holds at layers 24 and 36; layer 12 stays weak: 39 % of held-out security answer tokens right |
 | Symptom | Routers fitted with `--router-only` on the 78,620-text data sent held-out security *answer* tokens to the security expert 5 % (Gemma, layer 12), 54 % (Gemma, layers 24 and 36) and 56-62 % (Qwen) of the time, while every other class's answers were at 63-100 %. The trainer's `router: WEAK` line named it. |
 | Cause | The router data has 9,905 security prompts but only 27 security answers. When the model runs, most routed tokens are answer tokens. |
 | Fix | Fit the router in the same command that trains the experts (`--data FILE --router-data FOLDER`): step 1 then also reads the run's own training answers, which is the pipeline's normal path. `--router-only` plus `--reuse-router` skips them. |
-| Proof | Qwen, router fitted with its own 630 training answers (run `all7c`): security answers 56-62 % -> 86-91 % at the three layers; no class under 50 %. Gemma (`g_all7`): pending. The router-only numbers above stay as the comparison. |
+| Proof | Qwen, router fitted with its own 630 training answers (run `all7c`): security answers 56-62 % -> 86-91 % at the three layers; no class under 50 %. Gemma, router fitted with the run's own training answers (run `g_all7`; the final run `g_all7b` reused that router, and `results/mosv_gemma4_12b.json` records it under `router.held_out_accuracy`): security answers 5 % / 54 % / 54 % -> 39 % / 87 % / 87 % at layers 12 / 24 / 36. Layer 12 is still under 50 %, the only class and layer that is; measured with the experts on it is 41 % (`router_tune.before`). The router-only numbers above stay as the comparison. |
 | Guard | `router: WEAK` lines after every fit (`router.weak_spots`); `docs/ROUTER_PIPELINE.md` says which path includes the answers. |
 
 ## F-8 A run on the display card spilled into system RAM and crawled
 
 | | |
 |---|---|
-| Status | **Proven on the runs in progress**; locks when a full run on the display card ends with no spill |
+| Status | **Locked** (2026-12-02) |
 | Symptom | The router tune of Qwen3-4B on the card that drives the display wrote no data for 66 minutes. That card showed 4.87 GB of shared (spilled) memory; its resting level is 0.34 GB. |
 | Cause | Two things together. The trainer may take 90 % of the card (14.4 GB of 16), but other programs already held 3.6 GB there. And the router fit did not hand the memory of its data pieces back before the next pass, so PyTorch kept the full 14.4 GB. |
 | Fix | `--memory-share` (give 0.70 on the display card): past it the run stops instead of spilling. The router fit and measure release the card's memory when they end (`torch.cuda.empty_cache()` in `mosv/router.py`). |
-| Proof | Pending: run `all7c` (Qwen, display card, `--memory-share 0.70`). |
+| Proof | Full runs on the display card ended with no spill under caps between 0.62 and 0.70 (`--memory-share`; the values are in the runs' logs, which are not in git): the Qwen3-4B expert runs `all7c` and `all7d` and the router tune after each. One capped run was too big: the first try of `all7c` at 0.70 stopped at once with an out-of-memory error instead of spilling. F-9 is that run and what fixed it. |
 | Guard | The cap makes a too-big run fail at once instead of crawling. Check for a spill in the first minutes of any run on the display card (Task Manager, GPU, "Shared GPU memory"). |
 
 ## F-9 A router fit died at its last step and its 35 minutes of reading seemed lost
@@ -121,9 +122,9 @@ less than half the time (`mosv/router.py`, `weak_spots`). Read those lines befor
 
 | | |
 |---|---|
-| Status | **Guard built, fix not applied** (2026-12-02): the released models were trained before the gate existed; see `TICKETS.md` T-006 |
-| Symptom | MoSV on Gemma 4 12B showed the trained habits more often than base Gemma on 186 of 286 test prompts, but passed the guard less often: 231 against 252. The loss sat in three topics: security 34 -> 24 of 34, professional_email 42 -> 35 of 43, explanation 32 -> 25 of 43. |
+| Status | **Guard built, fix not applied** (2026-12-02): the two current models were trained before the gate existed; see `TICKETS.md` T-006 |
+| Symptom | MoSV on Gemma 4 12B showed the trained habits more often than base Gemma on 186 of 286 test prompts, but passed the guard less often. Numbers from `results/mosv_gemma4_12b.json`. The test before the router tune (`test`): 231 guard passes against 252; the loss sat in three topics: security 34 -> 24 of 34, professional_email 42 -> 35 of 43, explanation 32 -> 25 of 43. The final test, after the tune (`test_after_router_tune`): again 186 of 286, and 241 guard passes against 252: professional_email 42 -> 34 of 43, performance 30 -> 24 of 40, explanation 32 -> 31 of 43, security 34 -> 33 of 34. The two tests use the same experts, so single topics move by several prompts from one judging to the next; professional_email is the loss that shows in both. |
 | Cause | The experts learn the answers the base model writes when told a topic's rules. For these topics the told answers already passed the guard less often than plain ones (security 80 % against 100 %, email 78 % against 98 %, explanation 63 % against 74 %). Keeping only told answers that pass the guard does not help: the model learns the style and uses it everywhere. An earlier version of the method had this check (the "gate"); it was dropped when training became direct. |
 | Fix | `python -m mosv.gate`: before any answers are written for training, the base model answers some training prompts plain and told; a topic is trained only when the habits rise and the guard holds. Rules that fail are rewritten and gated again, or the topic is left out. |
-| Proof | Qwen3-4B, 40 training prompts per topic: five topics pass; explanation fails (guard 0.65 -> 0.48) and its trained expert indeed did not gain on the guard (26 -> 24 of 43). |
-| Guard | `tests/test_own_model.py::test_the_gate_passes_only_when_habits_rise_and_the_guard_holds`; the gate is step 0 of the quickstart. |
+| Proof | Qwen3-4B, 40 training prompts per topic: five topics pass; explanation fails (guard 0.65 -> 0.48) and its trained expert indeed did not gain on the guard (26 -> 24 of 43 in the final test, `results/mosv_qwen3_4b.json`). |
+| Guard | `tests/test_own_model.py::test_the_gate_passes_only_when_habits_rise_and_the_guard_holds`; the gate is step 7 of the quickstart ("Check the rules first: the gate"), before any training answer is written. |

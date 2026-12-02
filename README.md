@@ -107,7 +107,7 @@ Here topic A is **debugging**, B is **performance** and C is **security**. Someo
    tie each possible cause to it, and say how to confirm it, such as "open the same file in 2.2 and compare memory".
 
 *This shows the idea; it is not a real output. The habits are learned partly, not always: on 40 unseen bug reports the base
-model passed 0.09 of the debugging checks and this model 0.59 ([Results so far](#results-so-far)).*
+model passed 0.09 of the debugging checks and this model 0.59 ([Earlier models](#earlier-models)).*
 
 ## How a model is trained
 
@@ -131,7 +131,7 @@ being told.
 - **What the tune gained so far:** little. Measured once, on Qwen3-4B: the two tuned layers routed under 1 point more
   of the held-out tokens right (mean over the classes), and the test counts hardly moved
   ([numbers](docs/ROUTER_PIPELINE.md#the-router-tune-step-8)). It is cheap insurance, not a measured gain. Gemma 4 12B:
-  not measured yet.
+  measured since, see [Results so far](#results-so-far).
 - `python -m mosv.summary` writes one result file per trained model: numbers only, no prompts and no answers.
 
 **No reinforcement learning (RL) in the current method.** v1-v3, v5 and v6.0 used RL; v4 was distilled from v3's vectors.
@@ -140,8 +140,95 @@ v6.0, RL on Gemma 4 12B, gave no gain, and v6.0.1 replaced it with the supervise
 
 ## Results so far
 
-Three models are released. **All three were trained with earlier versions of the method**, so read them as what those
-versions did. New results for both base models (Gemma 4 12B and Qwen3-4B) with the current method are in progress.
+Two groups of numbers. The **two current models** were made with the current method and are not published. The
+**three published models** were made with earlier versions of the method.
+
+### The two current models
+
+Trained and tested 2026-12-02: same method, same data pools, same 286 test prompts, seven topics each (debugging,
+explanation, performance, professional email, security, story, teaching). **Not published:** neither file is on
+Hugging Face.
+
+| | MoSV on Qwen3-4B (7 topics) | MoSV on Gemma 4 12B (7 topics) |
+|---|---|---|
+| Base file | Qwen3-4B-Instruct-2507, Q8_0 | Gemma 4 12B, Google's own 4-bit file (QAT, Q4_0) |
+| Expert layers | 9, 18, 27 | 12, 24, 36 |
+| Training answers | 933: 833 trained on, 100 held out | 1,282: 1,146 trained on, 136 held out |
+| Numbers | [results/mosv_qwen3_4b.json](results/mosv_qwen3_4b.json) | [results/mosv_gemma4_12b.json](results/mosv_gemma4_12b.json) |
+| Draft card | [release/MoSV-Qwen3-4B-7-topics](release/MoSV-Qwen3-4B-7-topics/README.md) | [release/MoSV-Gemma-4-12B-7-topics](release/MoSV-Gemma-4-12B-7-topics/README.md) |
+
+**The test.** 286 held-out prompts, plain: no rules told. The base model and the MoSV model answer each prompt in
+llama.cpp with the base model's recommended sampling, at most 2,048 new tokens. Claude Haiku judges each answer alone,
+once, with the topic's four yes/no habit checks and one guard. The tables show each model's **final test**: the
+checkpoint after the router tune (`test_after_router_tune` in the result file).
+
+**MoSV on Qwen3-4B (7 topics)**, base → model:
+
+| Topic | Prompts | Habits | Better / worse / same | Guard passes | Mean tokens |
+|---|---|---|---|---|---|
+| debugging | 40 | 0.10 → 0.49 | 36 / 0 / 4 | 40 → 40 | 1,366 → 949 |
+| explanation | 43 | 0.27 → 0.70 | 38 / 0 / 5 | 26 → 24 | 718 → 213 |
+| performance | 40 | 0.41 → 0.88 | 34 / 2 / 4 | 19 → 26 | 1,790 → 1,406 |
+| professional email | 43 | 0.48 → 0.85 | 37 / 1 / 5 | 41 → 40 | 450 → 285 |
+| security | 34 | 0.46 → 0.87 | 27 / 0 / 7 | 24 → 30 | 1,791 → 1,639 |
+| story | 43 | 0.33 → 0.53 | 25 / 4 / 14 | 37 → 38 | 1,049 → 789 |
+| teaching | 43 | 0.83 → 0.98 | 21 / 2 / 20 | 19 → 29 | 936 → 297 |
+| **All** | 286 | | 218 / 9 / 59 | 206 → 227 | |
+
+**MoSV on Gemma 4 12B (7 topics)**, base → model:
+
+| Topic | Prompts | Habits | Better / worse / same | Guard passes | Mean tokens |
+|---|---|---|---|---|---|
+| debugging | 40 | 0.17 → 0.61 | 34 / 0 / 6 | 37 → 40 | 838 → 482 |
+| explanation | 43 | 0.38 → 0.52 | 22 / 6 / 15 | 32 → 31 | 776 → 239 |
+| performance | 40 | 0.46 → 0.71 | 30 / 2 / 8 | 30 → 24 | 1,057 → 614 |
+| professional email | 43 | 0.63 → 0.81 | 25 / 6 / 12 | 42 → 34 | 301 → 159 |
+| security | 34 | 0.54 → 0.71 | 17 / 3 / 14 | 34 → 33 | 1,015 → 707 |
+| story | 43 | 0.71 → 0.82 | 21 / 3 / 19 | 41 → 40 | 899 → 665 |
+| teaching | 43 | 0.63 → 0.99 | 37 / 0 / 6 | 36 → 39 | 983 → 275 |
+| **All** | 286 | | 186 / 20 / 80 | 252 → 241 | |
+
+- **Habits:** the share of the topic's four checks that an answer passes, averaged over the prompts. Rounded half up to
+  two decimals.
+- **Better / worse / same:** the number of prompts where the MoSV answer passes more, fewer or as many habit checks as
+  the base answer to the same prompt.
+- **Guard passes:** the number of answers that pass the topic's one guard question (the stored share times the prompts).
+- **Answers that did not finish** (cut at 2,048 tokens or stopped for looping), base → model: Qwen 27 → 5, Gemma 1 → 0.
+- **Before the router tune** (the same experts with the routers as first fitted; `test` in the result files),
+  better / worse / same and guard passes: Qwen 223 / 9 / 54 and 206 → 227; Gemma 186 / 29 / 71 and 252 → 231.
+
+**Read this with care**
+
+1. **Held out, not new.** No test prompt was used to train an expert or to fit a router. But the test prompts come from
+   the same data sets and templates as the training prompts. The email prompts all follow one synthetic template. The 40
+   debugging prompts are a dev split of the earlier models. The story, teaching, explanation and email prompts are the
+   locked test of the earlier models, so they were used before.
+2. **One judge, one verdict per answer, no human reading.** The same judge and questions chose the training answers.
+   Single verdicts are noisy. Each model was tested twice with the same experts, before and after the router tune, and
+   single topics moved by up to 7 prompts in "better" and 9 in guard passes (Gemma security guard: 24, then 33 of 34).
+   Read a difference of a few prompts on one topic as noise.
+3. **The checks test the taught habits, not whether the facts are right.** The guard is a weak soundness check. On
+   debugging nearly every answer passes it, base or model (Qwen 40 → 40, Gemma 37 → 40 of 40), so it says nothing there.
+4. **Qwen's guard did not get worse overall** (206 → 227). That is not "soundness improved". Part of the rise comes
+   from the length cap: 27 base answers did not finish against 5 of the model's, and an unfinished answer fails the
+   guard more easily. Teaching is the only clear gain (19 → 29 of 43). Explanation is not above base (26 → 24 of 43).
+5. **Gemma shows the habits more often but passes the guard less often than base Gemma:** 252 → 241 (231 before the
+   tune). Professional email lost in both tests (42 → 34 of 43; 35 before the tune). The cause is the rules: base
+   Gemma told the rules already passes the guard less often than plain Gemma, and the experts learn those answers
+   ([docs/LOCKED_FIXES.md](docs/LOCKED_FIXES.md) F-10, `TICKETS.md` T-006). Performance lost 6 in the final test
+   (30 → 24 of 40) and nothing before the tune (30 → 30): by point 2 that is within the noise.
+6. **Some habits were not learned,** and the topic means hide it. Debugging "states no invented name as fact": Qwen
+   0 → 2, Gemma 3 → 13 of 40. Explanation "one connected chain, no list": Qwen 0 → 7, Gemma 0 → 8 of 43. Qwen story
+   "opens on something specific": 4 → 3 of 43. Gemma explanation "gives an example" fell: 39 → 24 of 43. The draft
+   cards have every habit.
+7. **The router tune made no measurable difference** on either model: compare the "before" line with the tables.
+8. **English only, one setup, research only.** Trained and run on the hardware and software named at the top of this
+   page. What went wrong on the way and what fixed it: [docs/LOCKED_FIXES.md](docs/LOCKED_FIXES.md).
+
+### Earlier models
+
+Three models are published. **All three were trained with earlier versions of the method**, so read them as what those
+versions did, not as results of the current method.
 
 <p align="center">
   <a href="https://huggingface.co/collections/mhndayesh/mosv-mixture-of-steering-vectors-models-6b0741f6d2a1ae60f85f3dbb"><img src="docs/img/collection_card.svg" width="720" alt="MoSV collection on Hugging Face"></a>
@@ -167,10 +254,8 @@ before any training and scored once.
 | Gemma 4 12B v6.0.1 | debugging | 43 | 0.17 → 0.44 | 29 / 2 / 12 |
 | Gemma 4 12B v6.0.1 | story | 43 | 0.73 → 0.81 | 17 / 7 / 19 |
 
-- **Behavior:** the share of the topic's four yes/no checks that an answer passes, averaged over the prompts. Plain
+- **Behavior** is what the tables above call "Habits", and better / worse / same is counted the same way. Plain
   prompts, no rules told. One judge (Claude Haiku), one judging round.
-- **Better / worse / same:** the number of prompts where the MoSV answer passes more, fewer or the same number of checks
-  as the base answer to the same prompt.
 - **The checks test the taught habits, not whether the facts are right.**
 - **Topics that were not trained moved too.** Example: Gemma 4 12B v6.0.1 on its 42 engineering prompts, 0.77 → 0.71,
   7 better / 16 worse / 19 same. The cards list every topic.
@@ -196,7 +281,7 @@ Each model also has a "none" slot (all zeros): prompts outside its topics are an
 
 Not every taught habit was learned; each card lists the weak ones under "Limits".
 
-Earlier models: v3 and v4 (Qwen3-4B, 8 topics) are on Hugging Face at [mhndayesh/mosv](https://huggingface.co/mhndayesh/mosv);
+Older still: v3 and v4 (Qwen3-4B, 8 topics) are on Hugging Face at [mhndayesh/mosv](https://huggingface.co/mhndayesh/mosv);
 v5 (Bonsai-4B, one engineering expert) is described in [docs/history/V5_BONSAI.md](docs/history/V5_BONSAI.md).
 
 ## The code

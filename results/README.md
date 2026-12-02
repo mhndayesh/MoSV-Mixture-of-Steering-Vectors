@@ -12,15 +12,50 @@ are demo prompts written for a demo or a speed test and the models' answers to t
 share of prompts that got better". The docs and cards give exact counts instead (better / worse / same), recomputed
 from the per-prompt check files, which are not in git.
 
-The `gguf` field in some files is a path on the machine that ran the test.
+The `gguf` field in some older files is a path on the machine that ran the test. In the two files of the current
+models it is the tested file's name, size and sha256.
 
 ## Current models
+
+Trained and tested 2026-12-02 with the current method, seven topics each, the same 286 test prompts. Not published.
+
+| File | Model | Cited by |
+|---|---|---|
+| `mosv_qwen3_4b.json` | MoSV on Qwen3-4B (7 topics), run `all7d` | `README.md` "Results so far"; the draft card `release/MoSV-Qwen3-4B-7-topics/README.md`; `docs/ROUTER_PIPELINE.md` (the router tune); `docs/LOCKED_FIXES.md` F-10; `TICKETS.md` T-002 |
+| `mosv_gemma4_12b.json` | MoSV on Gemma 4 12B (7 topics), run `g_all7b` | `README.md` "Results so far"; the draft card `release/MoSV-Gemma-4-12B-7-topics/README.md`; `docs/LOCKED_FIXES.md` F-7 and F-10; `TICKETS.md` T-002 |
+
+**How they were made.** `python -m mosv.summary` wrote each file from the run's log and the two reports of
+`mosv.compare` (`docs/QUICKSTART.md`, step 11). Numbers only: no prompt and no answer.
+
+**Their `source` paths are not in git.** `checkpoints/...` (the run's log) and `data_review/...` (the compare reports)
+are private folders on the machine that trained the models. The paths say where each number came from; a reader of
+the repo cannot open them.
+
+Both files have the same top-level keys:
+
+| Key | What it holds |
+|---|---|
+| `model` | the model's name in the code: `qwen4b` or `gemma12b` |
+| `run` | the name of the training run |
+| `source` | the run's log file (not in git) |
+| `classes` | the router's 8 classes: `none` and the seven topics |
+| `layers` | the three expert layers |
+| `training_answers` | kept training answers per topic |
+| `trained`, `held_out` | how many of those answers were trained on, and how many were held out to measure the loss |
+| `router` | the router as first fitted, experts off: `texts` (fitted and held out), `sampled_tokens`, and `held_out_accuracy` per layer, for prompt and answer tokens, per class. In the Qwen file `texts` is the tune's count: the first fit was finished from its cache and did not count its texts |
+| `experts` | the experts' run: `steps`, `best_step`, the held-out loss of the plain model, of the plain model told the rules, and of the model at the best step (overall and per topic), `gap_closed`, the median seconds per step, the peak card memory in GB |
+| `test` | the test of the best checkpoint **before the router tune**: the tested GGUF (`file`, `bytes`, `sha256`), totals, and per topic the prompts, habit score (`behavior_*`), guard share, better / worse / same, mean tokens, unfinished answers (`cut_off_*`) and the pass share of each check (`checks`: `b1`-`b4` are the habits, `g1` the guard) |
+| `router_tune` | the tune: the checkpoint it started from, `texts`, per tuned layer whether the new router was `fitted` (taken) or the `earlier` one kept, accuracy `before` and `after` with the experts on, `layers_agree`, `layers_agree_and_right`, and `seconds` |
+| `test_after_router_tune` | the same test on the tuned checkpoint: **each model's final test** |
+
+Read them with the limits in `README.md` ("Read this with care") and on the draft cards. The totals `guard_passed_*`
+are each topic's guard share times its prompts, rounded, then added.
+
+## MoSV-Qwen3-4B-Coder (released 2026-12-02, an earlier version of the method)
 
 | File | Model | What it holds | Cited by |
 |---|---|---|---|
 | `coder_qwen3_4b.json` | MoSV-Qwen3-4B-Coder (Qwen3-4B; debugging, performance, security) | Test on 40 unseen prompts per topic: behavior and guard base vs MoSV, better / worse / same, mean tokens, cut-off answers; held-out loss; router text counts and fit time | `paper/mosv.md` section 6.3; the same numbers are on the card `release/MoSV-Qwen3-4B-Coder/README.md` |
-
-MoSV-Gemma-4-12B with the current method is still in training, so it has no file here yet (`TICKETS.md`, T-005).
 
 ## Released v6.0.1 models
 
