@@ -125,6 +125,15 @@ Measured so far, Qwen3-4B, 40 training prompts per topic, current rules (`data_r
 pass: debugging, performance, professional_email (guard 0.83 -> 0.80), security, teaching; fail: explanation (guard
 0.65 -> 0.48), story (0.93 -> 0.78; the trained model's story guard did not fall on the test, so 40 prompts are few).
 
+Gemma 4 12B, same 40 prompts per topic, current rules (`data_review/gemma12b/gate_rules1.json`), habits and guard,
+plain -> told: pass: debugging (0.25 -> 0.62, 1.00 -> 1.00), story (0.64 -> 0.79, 0.95 -> 0.93), teaching (0.62 ->
+0.99, 0.85 -> 0.88); fail: explanation (guard 0.75 -> 0.63), performance (guard 0.78 -> 0.68), security (guard 0.93
+-> 0.85), professional_email (habits 0.59 -> 0.69, just under the 0.10 gain; guard 0.78 -> 0.78).
+
+The gate, run afterwards, sorts Gemma's topics the way the test did: the three topics that pass are the ones whose
+test results held (debugging, story, teaching: guard 114 -> 119 of 126 in the final test), and the four that fail
+hold the whole guard loss (138 -> 122 of 160).
+
 Second versions of three rule sets were written and tried on Qwen3-4B (not in the code; the code holds the rules the
 released models were trained with):
 
