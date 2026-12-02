@@ -9,6 +9,7 @@ is the .json that mosv.compare wrote. The file names its sources, so every numbe
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 from pathlib import Path
 
@@ -28,15 +29,24 @@ def place(path: Path) -> str:
     return (path.relative_to(ROOT) if path.is_relative_to(ROOT) else path).as_posix()
 
 
-def test(report: Path) -> dict:
-    """A compare report plus its totals over all topics."""
+def gguf(path: Path) -> dict:
+    """Which file was tested: its name, size and sha256."""
+    digest = hashlib.sha256()
+    with path.open("rb") as f:
+        for part in iter(lambda: f.read(1 << 24), b""):
+            digest.update(part)
+    return {"file": path.name, "bytes": path.stat().st_size, "sha256": digest.hexdigest()}
+
+
+def test(report: Path, model: Path | None = None) -> dict:
+    """A compare report plus its totals over all topics (and the tested file, when given)."""
     topics = json.loads(report.with_suffix(".json").read_text(encoding="utf-8"))
     total = {k: sum(t.get(k, 0) for t in topics.values()) for k in ("prompts", "better", "worse", "same", "cut_off_base", "cut_off_mosv")}
     total |= {f"guard_passed_{m}": sum(round(t[f"guard_{m}"] * t["prompts"]) for t in topics.values() if f"guard_{m}" in t) for m in ("base", "mosv")}
-    return {"source": place(report.with_suffix(".json")), "total": total, "topics": topics}
+    return {"source": place(report.with_suffix(".json")), **({"gguf": gguf(model)} if model else {}), "total": total, "topics": topics}
 
 
-def summary(run: str, report: Path, tuned_report: Path | None) -> dict:
+def summary(run: str, report: Path, tuned_report: Path | None, model: Path | None = None, tuned_model: Path | None = None) -> dict:
     log = RUNS / run / "log.jsonl"
     events = [json.loads(line) for line in log.open(encoding="utf-8")]
     start, router, levels, done, tune = (last(events, k) for k in ("start", "router", "levels", "done", "router_tune"))
@@ -54,12 +64,12 @@ def summary(run: str, report: Path, tuned_report: Path | None) -> dict:
                     "held_out_loss_by_topic": best["val_by_topic"],
                     "seconds_per_step_median": sorted(e["seconds"] for e in steps)[len(steps) // 2],
                     "peak_gb": max(e["peak_gb"] for e in steps)},
-        "test": test(report),
+        "test": test(report, model),
     }
     if tune:
         out["router_tune"] = {k: tune[k] for k in ("checkpoint", "texts", "kept", "before", "after", "seconds")}
     if tuned_report:
-        out["test_after_router_tune"] = test(tuned_report)
+        out["test_after_router_tune"] = test(tuned_report, tuned_model)
     return out
 
 
@@ -68,9 +78,11 @@ def main(argv=None) -> None:
     p.add_argument("--run", required=True)
     p.add_argument("--report", type=Path, required=True, help="the --out given to mosv.compare for the run's best checkpoint")
     p.add_argument("--tuned-report", type=Path, help="the --out given to mosv.compare for steer_tuned.pt (after --tune-router)")
+    p.add_argument("--model", type=Path, help="the GGUF that --report tested: its name, size and sha256 are recorded")
+    p.add_argument("--tuned-model", type=Path, help="the GGUF that --tuned-report tested")
     p.add_argument("--out", type=Path, required=True)
     args = p.parse_args(argv)
-    result = summary(args.run, args.report, args.tuned_report)
+    result = summary(args.run, args.report, args.tuned_report, args.model, args.tuned_model)
     args.out.parent.mkdir(parents=True, exist_ok=True)
     args.out.write_text(json.dumps(result, indent=1), encoding="utf-8")
     total = result["test"]["total"]
