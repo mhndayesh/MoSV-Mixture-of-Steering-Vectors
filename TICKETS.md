@@ -31,3 +31,41 @@ Train both together so the routers always see the current experts: each step mix
 label loss on the hidden states) and an expert batch (answers, cross-entropy). Ends the round-by-round order of T-002
 and becomes the repo's default if it matches or beats it. Needs: mixed batches (78k router texts vs ~1k answers), a
 test that it equals the two-step result on a small run.
+
+## T-004 Docs: record the training order and the between-layers point (open, 2026-12-02)
+
+Do after T-002 is finished and measured, before the Gemma release is pushed. Docs read on 2026-12-02: every one
+describes two steps (router, then experts) and none says the routers are tuned with the experts on.
+
+The method to record, in the same words everywhere:
+
+1. Router on the plain model (labeled texts, no experts).
+2. All experts in one run, with that router picking.
+3. Router-only tuning run with the experts on and frozen (T-002). Report accuracy with experts off vs on.
+
+Facts that are written nowhere yet:
+
+- Each token is routed again at each of the three layers, so the expert can change between layers of one pass.
+  Routers at the 2nd and 3rd layer read data the earlier experts already changed; fitted on the plain model alone
+  they decide on data they never saw. Step 3 is the fix.
+- A router cannot be trained from the answer loss: the pick is a hard top-1 (no learning signal) and without labels it
+  drifts to one or two experts.
+- Gemma has one output strength (`w2`) per layer, shared by all experts (llama.cpp `gemma4` stores one). So Gemma's
+  experts train in one run; separate runs would each learn their own strength. Qwen has none.
+- Experts can be trained without a router by routing each answer by its label (not built; option kept for T-003).
+
+Where each doc is short:
+
+| File | Now | Needs |
+|---|---|---|
+| `README.md` (method table, line 160 "router first, then all experts in one run") | two steps | step 3, the between-layers point in the Router row |
+| `docs/QUICKSTART.md` section 7 ("Step 1 fits the router, step 2 the experts") | two steps | step 3 and its command; what to read in the log |
+| `docs/ROUTER_PIPELINE.md` run list (steps 0-7) | ends at the experts | step 8 the tune; result table: experts off vs on |
+| `docs/MAINTAINER.md` ("Step 1 of every run is the router ... then the experts train") | two steps | the three-step order, the Gemma run names |
+| `docs/REFERENCE.md` line 292 ("Router: fitted once before training") | out of date after T-002 | the three-step order |
+| `docs/TRAINING_BIBLE.md` | no rule on router order | one rule: tune the router with the experts on, and why |
+| `docs/V6_GEMMA.md` line 290 ("not refitted afterwards") | true for v6.0.1 | leave (history); add a pointer to the current order |
+| `paper/mosv.md` 4.4, 4.5, 8 Limits | two steps; the gap is not in Limits | goes into the rewrite (T-001): step 3, the measured off/on numbers |
+| `release/MoSV-Qwen3-4B-Coder/README.md` | "Router first" | a limit line: its routers were not tuned with the experts on |
+| New `release/MoSV-Gemma-4-12B` card | not written | the three-step order and its numbers |
+| `mosv/train.py` docstring (lines 21-22), `mosv/router.py` `collect` docstring | two steps, "base model's hidden states" | step 3 once the code exists |
