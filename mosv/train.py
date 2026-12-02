@@ -239,7 +239,8 @@ def main(argv=None):
         seen = lambda rows: {" ".join(r["prompt"].split())[:300] for r in rows}  # noqa: E731
         out = seen(held_rows) | seen(everyday_held) | seen(more["held"])
         texts = [r for r in label(train_rows) + everyday + more["train"] if " ".join(r["prompt"].split())[:300] not in out]
-        report = router.fit(torch, model, tok, steer, texts, label(held_rows) + everyday_held + more["held"], args.seed)
+        report = router.fit(torch, model, tok, steer, texts, label(held_rows) + everyday_held + more["held"], args.seed,
+                            RUNS / args.run / "router_cache")
         router.save(torch, RUNS / args.run / "router.pt", steer, TARGET.name, report)
         log.write("log.jsonl", event="router", fitted=True, **report, seconds=round(time.time() - t0))
         torch.cuda.empty_cache()

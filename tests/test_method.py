@@ -148,3 +148,23 @@ def test_the_key_comes_from_the_environment_or_the_configured_file(tmp_path, mon
     assert checks.load_api_key() == "sk-ant-" + "x" * 30
     monkeypatch.setenv("ANTHROPIC_API_KEY", "from-env")
     assert checks.load_api_key() == "from-env"
+
+
+def test_the_store_keeps_every_sample_in_small_pieces_on_disk(tmp_path, monkeypatch):
+    import numpy as np
+
+    from mosv import router
+    monkeypatch.setattr(router, "SHARD_BYTES", 400)  # a few samples per piece
+    store = router.Store(tmp_path / "s", (3, 7))
+    for k in range(10):
+        store.add({3: np.full((4, 8), k, np.float16), 7: np.full((4, 8), -k, np.float16)}, [k] * 4, [k % 2 == 0] * 4)
+    store.close()
+    assert store.count > 1 and store.labels == [k for k in range(10) for _ in range(4)]
+    seen = list(store.pieces())
+    xs = np.concatenate([x[3] for x, _, _ in seen])
+    assert xs.shape == (40, 8) and np.array_equal(np.concatenate([y for _, y, _ in seen]), np.asarray(store.labels))
+    assert np.array_equal(np.concatenate([x[7] for x, _, _ in seen]), -xs)
+    assert sorted(len(y) for _, y, _ in store.pieces(list(range(store.count))[::-1])) == sorted(len(y) for _, y, _ in seen)
+    store.remove()
+    assert not (tmp_path / "s").exists()
+
