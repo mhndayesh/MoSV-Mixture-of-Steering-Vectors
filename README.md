@@ -46,7 +46,7 @@ tested shell:
 ```powershell
 $env:MOSV_MODEL = "qwen4b"                    # picks the base model, here Qwen3-4B. bash: export MOSV_MODEL=qwen4b
 Copy-Item examples/topics.toml topics.toml    # the example's two topics. bash: cp
-python -m mosv.gate         --prompts examples/prompts_train.jsonl --out data/gate
+python -m mosv.gate         --prompts examples/prompts_train.jsonl --out data/answers_gate
 python -m mosv.make_answers --prompts examples/prompts_train.jsonl --out data/answers.jsonl --check
 python -m mosv.train        --run my_first --data data/answers.jsonl --none examples/everyday.jsonl
 python -m mosv.train        --run my_first --data data/answers.jsonl --none examples/everyday.jsonl --tune-router
@@ -54,7 +54,8 @@ python -m mosv.build        --run my_first --checkpoint steer_tuned.pt --out dat
 python -m mosv.compare      --model data/my_model.gguf --prompts examples/prompts_test.jsonl --out data/report --check
 ```
 
-- `mosv.gate`: prints `PASS` or `FAIL` per topic. It only reports; you decide what to train.
+- `mosv.gate`: prints `PASS` or `FAIL` per topic. It only reports: use it to try rules. `mosv.make_answers --check`
+  runs the same gate itself and writes no training answers for a topic that fails.
 - `--check`: Claude Haiku answers each topic's yes/no questions about every answer. Without it nothing is judged.
 - `--none FILE`: everyday prompts of any kind. The router learns to send them to no expert.
 - `--tune-router`: optional. Without it, build with `python -m mosv.build --run my_first --out data/my_model.gguf`.
@@ -109,8 +110,8 @@ model passed 0.09 of the debugging checks and this model 0.59 ([Earlier models](
 | Step | What happens | Command |
 |---|---|---|
 | 1. Write the habits | each topic gets a short list of rules, such as "say how to confirm each cause", and yes/no checks for them | `topics.toml` |
-| 2. Check the rules (the gate) | on some training questions the base model answers twice, plain and told the rules, and Claude Haiku judges both. A topic passes when the habits rise by at least 0.10 and the guard falls by at most 0.05 | `mosv.gate` |
-| 3. Make the answers | the **same base model** answers real questions while it is told the rules. Answers that did not finish are dropped; with `--check`, also answers that do not show the habits | `mosv.make_answers` |
+| 2. Check the rules (the gate) | on some training questions the base model answers twice, plain and told the rules, and Claude Haiku judges both. A topic passes when the habits rise by at least 0.10, the guard falls by at most 0.05, and no group of prompts loses the guard | `mosv.gate` to try rules; it also runs inside `mosv.make_answers --check` |
+| 3. Make the answers | the **same base model** answers real questions while it is told the rules. With `--check` the gate runs first, and a topic whose rules fail gets no training answers. Answers that did not finish are dropped; with `--check`, also answers that do not show the habits | `mosv.make_answers` |
 | 4. Train the router | a linear layer per expert layer learns from labeled texts, the run's own training answers among them, which topic their tokens belong to | `mosv.train`, its step 1 |
 | 5. Train the experts | **supervised**: the model sees the question **without** the rules and learns to give the answer it gave **with** them. All experts in one run | `mosv.train`, its step 2 |
 | 6. Tune the router | the routers of the second and third expert layer are fitted again, one at a time, while the trained experts act. A layer keeps its earlier router when that one routes held-out texts as well or better | `mosv.train --tune-router`, its step 3 |
@@ -120,9 +121,16 @@ model passed 0.09 of the debugging checks and this model 0.59 ([Earlier models](
 In short: the model is told how to behave, its usable answers are kept, and the experts learn to behave that way without
 being told.
 
-- **Why the gate:** the experts learn the told answers, so what the rules cost there, the trained model is likely to cost too
-  ([docs/LOCKED_FIXES.md](docs/LOCKED_FIXES.md) F-10). The gate only reports. The released models were trained before
-  it existed.
+- **Why the gate:** the experts copy the told answers, so what the rules cost there, the trained model costs too
+  ([docs/LOCKED_FIXES.md](docs/LOCKED_FIXES.md) F-10 and F-12). Keeping only told answers that pass the guard does
+  not remove that cost: the model learns the style and uses it on every prompt.
+  - `mosv.make_answers --check` runs the gate by default. A topic whose rules fail gets no training answers.
+    `--no-gate` skips it.
+  - A prompt may carry a `"group"` (its source or form). Groups are gated apart, because an average over different
+    kinds of prompts can hide a loss.
+  - `mosv.gate` alone only reports: it is for trying rules. `mosv.compare --check` prints `GUARD FELL on <topic>`
+    when a model passes the guard clearly less often than its base.
+  - The released models were trained before the gate existed.
 - **What the tune gained so far:** little. Measured on two Qwen3-4B runs and one Gemma 4 12B run. In the two final
   runs each tuned layer routed under 1 point more of the held-out tokens right (mean over the classes; Gemma's layer
   24 kept its earlier router), and the test counts moved within the noise: Qwen 223 / 9 / 54 before and 218 / 9 / 59
@@ -227,12 +235,24 @@ Both charts are made by [`paper/make_figures.py`](paper/make_figures.py) from th
    from the length cap: 27 base answers did not finish against 5 of the model's, and an unfinished answer fails the
    guard more easily. Teaching is the only clear gain (19 → 29 of 43). Explanation is not above base (26 → 24 of 43).
 5. **Gemma shows the habits more often but passes the guard less often than base Gemma:** 252 → 241 (231 before the
-   tune). Professional email is the clearest loss, in both tests (42 → 34 of 43; 35 before the tune), and why it fell
-   is not established. On the same 40 training prompts per topic, telling base Gemma the rules lowered the guard for
-   security (37 → 34), explanation (30 → 25) and performance (31 → 27), not for email (31 → 31). What is established
-   for email: the trained emails drop the sign-off and the sender line
-   ([docs/LOCKED_FIXES.md](docs/LOCKED_FIXES.md) F-10, `TICKETS.md` T-006). Performance lost 6 in the final test
-   (30 → 24 of 40) and nothing before the tune (30 → 30): by point 2 that is within the noise.
+   tune). Professional email is the clearest loss, in both tests (42 → 34 of 43; 35 before the tune).
+   - **The cause, found after publication:** the experts copy the answers the base model writes when it is told the
+     rules, and for email those told answers already lose the guard. On the same 43 test prompts: 42 plain, 34 told,
+     34 trained.
+   - **The gate hid it by mixing two kinds of prompts.** On its 40 training prompts the email rules helped real-user
+     requests (11 → 13 of 19) and hurt template requests (20 → 18 of 21): 31 → 31 mixed. All 43 test email prompts
+     are template requests.
+   - **All topics, guard passes plain / told / trained** on the 286 test prompts: Gemma 252 / 238 / 241, Qwen
+     206 / 225 / 227. A diagnosis run after the test, on private files
+     ([docs/LOCKED_FIXES.md](docs/LOCKED_FIXES.md) F-12, `TICKETS.md` T-006).
+   - **The pipeline now stops such a topic before training:** `mosv.make_answers --check` runs the gate, with prompts
+     of different kinds gated apart, and writes no training answers for a topic that fails. The two published models
+     were trained before that.
+   - On the same 40 training prompts per topic, telling base Gemma the rules also lowered the guard for security
+     (37 → 34), explanation (30 → 25) and performance (31 → 27) (F-10).
+   - **Performance on Gemma is not explained.** It lost 6 in the final test (30 → 24 of 40) and nothing before the
+     tune (30 → 30). A second judging of the final answers gave 31 → 26. Base Gemma told the rules passes 31 on
+     these prompts, so here the trained model is below its teacher.
 6. **Some habits were not learned,** and the topic means hide it. Debugging "states no invented name as fact": Qwen
    0 → 2, Gemma 3 → 13 of 40. Explanation "one connected chain, no list": Qwen 0 → 7, Gemma 0 → 8 of 43. Qwen story
    "opens on something specific": 4 → 3 of 43. Gemma explanation "gives an example" fell: 39 → 24 of 43. The model

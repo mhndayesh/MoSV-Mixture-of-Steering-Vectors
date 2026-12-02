@@ -12,6 +12,10 @@ this repository, named in the text or under the table. The two models' numbers c
 files by [`paper/make_figures.py`](make_figures.py), and the same script draws every diagram (D1 to D5) from what the
 code does. All eleven are listed under [Figures](#figures). Earlier write-ups are in [`archive/`](archive/).*
 
+*Updated 2026-12-02 after publication: section 4.5 adds a diagnosis of the guard loss. It explains the email loss on
+Gemma 4 12B, and the gate is now part of `mosv.make_answers --check` (sections 2.2, 2.3 and 5, F-12). No number of
+the two tests changed.*
+
 ## Abstract
 
 MoSV teaches a language model new habits without changing its weights. A **habit** is a way of answering that shows
@@ -79,7 +83,8 @@ token, and "mixture" is the router choosing among them.
 ## 2. Method
 
 The steps are in the order the code runs them. Step 0, the gate, was built after the two models of this paper were
-trained.
+trained. Since 2026-12-02 it also runs inside step 1: `mosv.make_answers --check` gates each topic before it writes
+training answers (section 2.2).
 
 ![D4: the training road, from topics to a model](figures/d4_training_road.png)
 
@@ -145,13 +150,21 @@ conditional. All 28 checks are listed in section 4.4. The guards, word for word 
 **The gate** (`mosv/gate.py`):
 
 ```
-python -m mosv.gate --prompts prompts_train.jsonl --out data/gate
+python -m mosv.gate --prompts prompts_train.jsonl --out data/answers_gate
 ```
 
 - On 40 training prompts per topic (the default; never test prompts) the base model answers twice, plain and told.
   Claude Haiku judges both.
 - A topic passes when, from plain to told, the share of checks passed rises by at least 0.10 and the share of guards
-  passed falls by at most 0.05. The gate only reports.
+  passed falls by at most 0.05.
+- **Groups.** A prompt may carry a `"group"`, its source or form. The gate reports each group, and a topic also
+  fails when one group loses the guard: its guard share falls by more than 0.05 and on at least 2 answers. An average
+  over different kinds of prompts can hide a loss (section 4.5).
+- **It is now part of `mosv.make_answers --check`** (added 2026-12-02, after the models were published;
+  `docs/LOCKED_FIXES.md`, F-12). That command runs the gate first, on 40 prompts per topic by default
+  (`--gate-prompts N`). A topic whose rules fail gets no training answers and a message. `--no-gate` skips the gate.
+  The told answers the gate wrote are reused, and its numbers go to `<out>_gate.json`. `mosv.gate` run alone only
+  reports: it is for trying rules before any answer is written.
 
 **The gate did not choose the topics of these two models: it did not exist yet** (sections 4.5 and 5). Run
 afterwards on Qwen3-4B, five topics passed and two failed: explanation (guard 0.65 to 0.48) and story (0.93 to 0.78).
@@ -160,8 +173,9 @@ all three on the guard: explanation (0.75 to 0.63), performance (0.78 to 0.68) a
 reports are private files (`data_review/qwen4b/gate_rules1.json`, `data_review/gemma12b/gate_rules1.json`); their
 numbers are in `TICKETS.md`, T-006.
 
-**The gate is a useful check, not a sufficient one.** It does not flag Gemma's professional email, the topic with
-the largest guard loss in the test (section 4.5).
+**Run that way, with all of a topic's prompts mixed, the gate does not flag Gemma's professional email,** the topic
+with the largest guard loss in the test. Its 40 email prompts are of two kinds, and the rules help one and hurt the
+other. With the two kinds named as groups, the same answers fail the gate (section 4.5).
 
 ### 2.3 Step 1: the training answers
 
@@ -174,6 +188,10 @@ python -m mosv.make_answers --prompts prompts_train.jsonl --out data/answers.jso
   seed per answer (`mosv/answers.py`).
 - **The keep rule:** the answer finished by itself (not cut at the cap, not stopped as a loop), passes the guard, and
   passes at least 3 of the 4 checks. Claude Haiku judges.
+- **The gate comes first** (since 2026-12-02; section 2.2). With `--check` a topic whose rules fail the gate gets no
+  training answers. The keep rule alone cannot do this: it picks the prompts where the told style happened to fit,
+  and the model learns the style and uses it on every prompt. The answers of the two models of this paper were
+  written before this, with the keep rule only.
 
 Each model wrote its own answers: Qwen3-4B kept 933, Gemma 4 12B kept 1,282 (`training_answers`). One exception:
 Gemma's 674 answers for debugging, teaching and story are those of the earlier MoSV-Gemma-4-12B v6.0.1
@@ -290,6 +308,9 @@ python -m mosv.summary --run NAME --report data/report --tuned-report data/repor
   four checks as the base answer to the same prompt. The guard is counted apart, as **guard passes**.
 - **Cut off:** answers cut at 2,048 tokens or stopped as a loop. One Gemma base answer is counted here that is
   neither (section 4.3).
+- **Guard fell** (added 2026-12-02, F-12): with `--check` the command prints `GUARD FELL on <topic>` and stores
+  `guard_fell` in the report when the model passes the guard on clearly fewer answers than the base model: at least
+  2 answers and 5 % of the topic's prompts. The two result files of this paper were written before this field.
 
 `mosv.summary` writes the one result file per model that this paper reads: numbers only.
 
@@ -698,9 +719,10 @@ real loss (below).
   the trained emails drop the sign-off and the sender line, as on Qwen3-4B: a phrase count by the audit, not in a
   tracked file, finds a sign-off phrase in about 14 of the 43 final emails, against 43 of the base model's.
 - **Explanation** fell from 32 to 25 of 43 before the tune and stands at 31 in the final test.
-- **Security** fell from 34 to 24 of 34 before the tune and stands at 33 in the final test. **Performance** was
-  30 to 30 of 40 before the tune and is 30 to 24 in the final test. Swings of this size are noise (section 4.6):
-  neither is a loss or a recovery.
+- **Security** fell from 34 to 24 of 34 before the tune and stands at 33 in the final test. A swing of this size is
+  noise (section 4.6): it is neither a loss nor a recovery.
+- **Performance** was 30 to 30 of 40 before the tune and is 30 to 24 in the final test. A second judging of the
+  final answers again finds it below base (31 to 26; the diagnosis below). This one is not explained.
 
 **What the rules cost, and what is not explained.** The experts learn the answers the base model writes when told
 the rules. The gate, run on Gemma 4 12B after the model was trained, measures what the rules do to the guard on the
@@ -715,21 +737,75 @@ same prompts: 40 training prompts per topic, each answered plain and told. Answe
 | professional email | 31 (78 %) | 31 (78 %) | passes | 42 → 34 of 43 |
 
 - **On the same training prompts the rules lowered the guard for security, explanation and performance. They did
-  not lower it for professional email.**
+  not lower it for professional email** when its 40 prompts are counted together.
 - **Professional email is the topic with the clearest guard loss in the test** (42 to 34 of 43; 42 to 35 before the
-  tune), **and why it fell is not established.** What is established: the trained emails drop the sign-off and the
-  sender line.
+  tune). This table alone does not show why. The diagnosis below does: the 40 prompts are of two kinds, and the
+  rules help one and hurt the other. The trained emails drop the sign-off and the sender line.
 - The last column is measured on the test prompts, a different set. The base rates of the two sets differ: base
   Gemma passes the email guard on 42 of 43 test prompts and on 31 of 40 training prompts. So a plain share from one
   set cannot be set against a told share from the other.
 - In the final test the three topics the gate fails went from 96 to 88 guard passes of 117, and the four it passes
-  from 156 to 153 of 169. The gate flags three of Gemma's topics and does not flag email: a useful check, not a
-  sufficient one.
+  from 156 to 153 of 169. With all of a topic's prompts mixed, the gate flags three of Gemma's topics and does not
+  flag email.
 
 Keeping only told answers that pass the guard did not prevent the loss. Rewritten rules were tried on Qwen3-4B
 afterwards and are not settled: fuller email rules brought the sign-off back in 43 of 43 test emails, but the share
 of emails whose facts are all given or placeholders fell from 0.84 (the test before the tune) to 0.26
 (`TICKETS.md`, T-006).
+
+**A diagnosis run after the test** (added 2026-12-02, after publication). The question: why does MoSV-Gemma-4-12B
+pass the guard less often than base Gemma, 241 against 252 of 286? Three measurements. All are on files under the
+private `data_review/` folder, which is not in git, so they are not in the two result files and cannot be traced
+from the repository. They change no number of the test. `docs/LOCKED_FIXES.md`, F-12, has the same numbers.
+
+*1. The base model told the rules, on the same 286 test prompts.* Its answers were judged like every other answer.
+This is a diagnosis, not training data: no test prompt was trained on. Guard passes and habit scores:
+
+| Topic | Prompts | Qwen3-4B guard: plain / told / trained | Qwen3-4B habits: told / trained | Gemma 4 12B guard: plain / told / trained | Gemma 4 12B habits: told / trained |
+|---|---|---|---|---|---|
+| debugging | 40 | 40 / 40 / 40 | 0.57 / 0.49 | 37 / 40 / 40 | 0.63 / 0.61 |
+| explanation | 43 | 26 / 25 / 24 | 0.73 / 0.70 | 32 / 30 / 31 | 0.70 / 0.52 |
+| performance | 40 | 19 / 25 / 26 | 0.91 / 0.88 | 30 / 31 / 24 | 0.91 / 0.71 |
+| professional email | 43 | 41 / 42 / 40 | 0.80 / 0.85 | 42 / 34 / 34 | 0.72 / 0.81 |
+| security | 34 | 24 / 29 / 30 | 0.88 / 0.87 | 34 / 26 / 33 | 0.99 / 0.71 |
+| story | 43 | 37 / 35 / 38 | 0.67 / 0.53 | 41 / 41 / 40 | 0.78 / 0.82 |
+| teaching | 43 | 19 / 29 / 29 | 0.96 / 0.98 | 36 / 36 / 39 | 0.99 / 0.99 |
+| **All** | 286 | 206 / 225 / 227 | | 252 / 238 / 241 | |
+
+*Plain and trained are the two arms of the final test (section 4.3). Told is the diagnosis.*
+
+- **The trained model does what the base model does when told the rules,** in total and mostly topic by topic.
+- **Email on Gemma: 42 plain, 34 told, 34 trained.** The whole loss is already in the told answers.
+- Not everything matches. Gemma performance is 31 told and 24 trained: the trained model is below its teacher
+  there, with weaker habits (0.91 told, 0.71 trained). Gemma security is 26 told and 33 trained.
+
+*2. Judge noise.* The same Gemma answers were judged a second time. Base: 252, then 252. Trained: 241, then 246.
+14 and 13 of 286 guard verdicts flipped, about 5 %. In both rounds the trained model is below base on email (42 to
+34, then 42 to 36) and on performance (30 to 24, then 31 to 26). The other topics are within that noise.
+
+*3. Email on Gemma, by kind of prompt.* All 43 test email prompts are of one template.
+
+- Told emails rarely end with a sign-off: 21 of 100 on template prompts and 1 of 100 on real-user prompts (a phrase
+  count). The judge passed the guard for 66 of those template emails without one.
+- Told template emails passed the guard 80 of 100 times. Plain ones passed 42 of 43 on the test.
+- In the gate's 40 email prompts the two kinds went opposite ways. Real-user requests: 11 to 13 of 19, the rules
+  help. Template requests: 20 to 18 of 21, the rules hurt. Mixed: 78 % to 78 %, so the topic passed the gate.
+- The trained model's test emails: a sign-off in 14 of 43 (base 43), guard 34 of 43.
+
+**The cause.** The experts copy the answers the base model writes when it is told a topic's rules. Rules that make
+those answers less sound give a model that is less sound. The pipeline did not measure what the rules cost before
+training, and keeping only told answers that pass the guard cannot remove it: that picks the prompts where the
+style happened to fit, and the model learns the style and uses it on every prompt. A check that averages over
+different kinds of prompts can hide the cost.
+
+**Email is explained.** The email rules cost the guard on template prompts, the gate mixed those with real-user
+prompts and passed the topic, and the test has template prompts only. With the email prompts given the groups
+`template` and `real-user`, the same saved gate answers now fail on Gemma 4 12B: real-user 0.579 to 0.684 of 19,
+template 0.952 to 0.857 of 21, which loses the guard. Qwen3-4B's email still passes (real-user 0.632 to 0.632,
+template 1.0 to 0.952), which matches its test (41 to 40 of 43).
+
+**Performance on Gemma is not explained.** The told answers pass the guard 31 times of 40 and the trained model 24
+times (26 in the second judging). Copying the teacher does not account for that gap.
 
 ### 4.6 Noise: what the repeated test showed
 
@@ -763,9 +839,10 @@ So a difference of a handful of prompts on one topic is noise in this setup. The
 by 5 of 286 on Qwen3-4B and by 0 on Gemma, though Gemma's guard total moved by 10. What holds in all four tests: in
 every topic, on both models, more prompts got better than worse.
 
-The known causes: one verdict per answer from one judge, whose temperature is not pinned, and sampled answers. The
-judge's repeat rate on these topics was not measured; on earlier topics one answer judged twice got the same verdict
-95 to 98 % of the time (`mosv/checks.py`).
+The known causes: one verdict per answer from one judge, whose temperature is not pinned, and sampled answers. On
+earlier topics one answer judged twice got the same verdict 95 to 98 % of the time (`mosv/checks.py`). On these
+topics it was measured after publication for Gemma's guard: of 286 answers judged twice, 14 of the base model's
+verdicts and 13 of the trained model's flipped, about 5 % (section 4.5).
 
 ## 5. What went wrong, and what it taught
 
@@ -784,8 +861,9 @@ this table are from that file.
 | F-7 | A router fitted on the router data alone hardly knew security answers (9,905 security texts, 27 of them with an answer) | Held-out security answer tokens right: 56 to 62 % on Qwen3-4B, 5 % at Gemma's layer 12 | The router also reads the run's own answers: 86 to 91 % on Qwen3-4B; on Gemma 87 % at layers 24 and 36, and 39 % at layer 12, which stays weak |
 | F-8 | A run on the card that drives the display spilled into system RAM | No data written for 66 minutes; 4.87 GB of shared memory in use | `--memory-share`: past its cap the run stops. Locked 2026-12-02 |
 | F-9 | A router fit died at its last step, after 35 minutes of reading texts | The final check loaded 1.56 GB at once and ran out of memory | The check runs in parts; the fit can be finished from its pieces on disk (done once, in 144 s) |
-| F-10 | Topics were trained without checking what their rules cost | Gemma, test before the tune: guard passed 231 times against 252 for the base | The gate. Built after these models were trained and run on both afterwards (section 2.2). It did not choose their topics, and it does not flag Gemma's email loss |
+| F-10 | Topics were trained without checking what their rules cost | Gemma, test before the tune: guard passed 231 times against 252 for the base | The gate. Built after these models were trained and run on both afterwards (section 2.2). It did not choose their topics, and with a topic's prompts mixed it does not flag Gemma's email loss (F-12) |
 | F-11 | The gate rounded its two means before it compared them, so a habit gain of exactly 0.10 was computed as 0.0999 and failed | The gate failed Gemma's professional email (habits 0.5875 to 0.6875), and the docs said the gate fails four of Gemma's topics | The gate decides on the exact means; a test holds a gain of exactly the limit |
+| F-12 | The model copies what the rules cost, and nothing stopped that: the gate only reported, and it averaged over different kinds of prompts | Gemma's guard, 241 against 252 of 286. Email: 42 plain, 34 told, 34 trained of 43, while the gate read 78 % to 78 % on its mixed prompts | `mosv.make_answers --check` runs the gate and writes no training answers for a topic that fails; prompts carry a `"group"` and groups are gated apart; `mosv.compare --check` prints `GUARD FELL`. Locked in the pipeline 2026-12-02; the published models were trained before it |
 
 **The sorted pieces (F-1).** Writing hidden states to disk in pieces keeps memory flat. But the texts were read
 sorted by length to make the forward pass fast, so each piece held one kind of text. The fit read piece after piece,
@@ -807,9 +885,19 @@ the kept answers still carry the style that causes it, and the trained model use
 topic. The rules rewritten afterwards name the styles: explanations that shorten a step into something false, emails
 without sign-off and sender, security answers that do not first answer the question asked (`TICKETS.md`, T-006).
 
-The gate is not enough either. Run afterwards on Gemma, it fails explanation, performance and security on the guard
-and passes professional email, the topic with the largest guard loss in the test (section 4.5). A rounding bug had
-first made it fail email too, for a habit gain of exactly its limit (F-11).
+A gate that only reports and that mixes its prompts is not enough either. Run afterwards on Gemma, it fails
+explanation, performance and security on the guard and passes professional email, the topic with the largest guard
+loss in the test (section 4.5). A rounding bug had first made it fail email too, for a habit gain of exactly its
+limit (F-11).
+
+**What the rules cost, the model costs (F-12).** Found after publication. Base Gemma told the rules, on the same 286
+test prompts, passes the guard 238 times; the trained model 241; plain Gemma 252. For email: 42 plain, 34 told, 34
+trained. The gate missed it because its 40 email prompts are of two kinds, and the rules help one and hurt the other.
+Three changes came out of it. The gate runs inside `mosv.make_answers --check`, and a topic that fails gets no
+training answers. Prompts can carry a group, and one group that loses the guard fails the topic. And
+`mosv.compare --check` flags a topic whose guard fell. With the email prompts grouped, Gemma's email fails the gate
+and Qwen3-4B's still passes. This does not change the two published models, and it does not write better rules: the
+rules of the failing topics still have to be rewritten and gated again (`TICKETS.md`, T-006).
 
 ## 6. Limits
 
@@ -824,7 +912,8 @@ These eleven go with every number of the two models.
 2. **One judge, one verdict.** Claude Haiku judged every answer once: no stored reasons, no human reading, judge
    temperature not pinned. The same judge and questions chose the training answers. Between two nearly identical
    checkpoints a topic's counts moved by up to 9 answers: with 34 to 43 prompts per topic, a difference of a handful
-   of prompts is noise (section 4.6).
+   of prompts is noise (section 4.6). A second judging of Gemma's final answers, run later as a diagnosis, flipped
+   about 5 % of the guard verdicts (section 4.5).
 3. **The guard is a weak soundness check.** For debugging both arms pass almost always. For performance and security
    it asks for a clear recommendation without contradiction, not for technical correctness. For professional email
    it missed a real loss. Whether the answers are right was not measured.
@@ -836,10 +925,17 @@ These eleven go with every number of the two models.
    (42 to 34 of 43; 35 before the tune) and showed for explanation in the first test (32 to 25, then 31). On the
    same 40 training prompts per topic, telling base Gemma the rules lowered the guard for security (37 to 34 of
    40), explanation (30 to 25) and performance (31 to 27), not for professional email (31 to 31). The gate, run on
-   Gemma afterwards, fails those three topics on the guard and passes email. So why the email guard fell is not
-   established. What is established: the trained emails drop the sign-off and the sender line. Revised rules were
-   tried and are not settled, and both models are published as trained, before the rules are settled
-   (`TICKETS.md`, T-006).
+   Gemma afterwards, fails those three topics on the guard and passes email.
+   - **Email is explained** by a diagnosis run after the test, on private files (section 4.5). The experts copy the
+     told answers, and those already lose the guard on the test prompts: 42 plain, 34 told, 34 trained of 43. The
+     gate had mixed two kinds of prompts: the rules help real-user requests (11 to 13 of 19) and hurt template
+     requests (20 to 18 of 21), and the test has template requests only.
+   - Guard passes plain / told / trained on the 286 test prompts: Gemma 4 12B 252 / 238 / 241, Qwen3-4B
+     206 / 225 / 227.
+   - **Performance on Gemma is not explained:** 31 told and 24 trained of 40.
+   - The pipeline now stops such a topic before training (F-12). The two models were trained before that. Revised
+     rules were tried and are not settled, and both models are published as trained, before the rules are settled
+     (`TICKETS.md`, T-006).
 6. **The topic means hide habits that were not learned:** debugging b2 "no invented names" and explanation b4 on
    both models, story b1 on Qwen3-4B. At most 115 of 286 Qwen3-4B answers and 149 of 286 Gemma answers show all four
    habits and pass the guard (section 4.4).
@@ -870,7 +966,9 @@ Also not measured or not done:
   routed to some expert at a layer (section 4.1).
 - **The gate** did not choose the topics. In its later runs explanation and story failed on Qwen3-4B, and
   explanation, performance and security failed on Gemma 4 12B, all three on the guard (section 2.2; `TICKETS.md`,
-  T-006). It did not flag Gemma's professional email.
+  T-006). With all email prompts mixed it did not flag Gemma's professional email; with them grouped by kind it does
+  (section 4.5).
+- **No model was trained with the enforced gate yet.** The rules of the failing topics are not rewritten.
 - **Gemma's answers are mixed:** 674 of 1,282 come from an earlier build of the base model under an older keep rule
   (section 2.3).
 - **Both routers read fewer answers than the final runs trained on:** Qwen3-4B 630 at the fit and 833 trained on,
@@ -904,7 +1002,7 @@ The small road with one's own topics, from [`docs/QUICKSTART.md`](../docs/QUICKS
 an Anthropic API key for the gate and for `--check`):
 
 ```
-python -m mosv.gate         --prompts examples/prompts_train.jsonl --out data/gate
+python -m mosv.gate         --prompts examples/prompts_train.jsonl --out data/answers_gate
 python -m mosv.make_answers --prompts examples/prompts_train.jsonl --out data/answers.jsonl --check
 python -m mosv.train        --run my_first --data data/answers.jsonl --none examples/everyday.jsonl
 python -m mosv.train        --run my_first --data data/answers.jsonl --none examples/everyday.jsonl --tune-router

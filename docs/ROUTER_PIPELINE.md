@@ -109,9 +109,11 @@ python -m mosv.build --run NAME --checkpoint steer_tuned.pt
   ones: minutes instead of hours. After the fit and after the tune the trainer prints
   `router: WEAK layer L prompt|answer CLASS: N%` for every class routed right less than half the time at a layer.
   Read those lines before a full run.
-- **The gate comes before the answers.** `python -m mosv.gate --prompts FILE --out data/gate` tells you whether a
+- **The gate comes before the answers.** `python -m mosv.gate --prompts FILE --out data/answers_gate` tells you whether a
   group's rules cost the guard ([QUICKSTART.md](QUICKSTART.md) step 7). It reads training prompts, rows
   `{"topic", "prompt"}`; `router_data.prompts` (below) writes such a file. It was not run for the Coder.
+  `mosv.make_answers --check` now runs the same gate by default and writes no training answers for a topic that
+  fails ([QUICKSTART.md](QUICKSTART.md) step 8, [LOCKED_FIXES.md](LOCKED_FIXES.md) F-12).
 
 ### The router tune (step 8)
 

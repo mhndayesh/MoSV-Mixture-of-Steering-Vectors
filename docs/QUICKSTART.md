@@ -143,29 +143,38 @@ The example has 28 training prompts and 6 test prompts per topic, and 50 everyda
 ## 7. Check the rules first: the gate
 
 ```powershell
-python -m mosv.gate --prompts examples/prompts_train.jsonl --out data/gate
+python -m mosv.gate --prompts examples/prompts_train.jsonl --out data/answers_gate
 ```
 
-Run it before any training answer is written (in the method's own count this is step 0). On some of your **training**
-prompts, never test prompts, the base model answers twice: plain, and told the topic's rules. Claude Haiku judges both
-with the topic's checks and guards, so the gate needs the key from step 4.
+This command is for trying rules before any training answer is written (in the method's own count this is step 0).
+You do not have to run it by hand: step 8 runs the same gate by default and writes no training answers for a topic
+that fails. On some of your **training** prompts, never test prompts, the base model answers twice: plain, and told
+the topic's rules. Claude Haiku judges both with the topic's checks and guards, so the gate needs the key from step 4.
 
 - **A topic passes** when, from plain to told, the share of checks passed rises by at least 0.10 (the habits rise)
   and the share of guards passed falls by at most 0.05 (the guard holds).
-- **Why:** the experts learn the told answers. What the rules cost there, the trained model is likely to cost too. Measured on
+- **Why:** the experts copy the told answers. What the rules cost there, the trained model costs too. Measured on
   Gemma 4 12B, on the same 40 training prompts per topic, guard passes plain -> told: security 37 -> 34,
   explanation 30 -> 25, performance 31 -> 27, professional email 31 -> 31
-  ([LOCKED_FIXES.md](LOCKED_FIXES.md) F-10, `../TICKETS.md` T-006). That model was trained before the gate existed.
-- **What it does not catch:** the gate passes Gemma's professional email, yet that is the topic whose guard fell
-  most in the test (42 -> 34 of 43 answers). Why it fell is not established; what is established is that the
-  trained emails drop the sign-off and the sender line. The gate is a useful check, not a sufficient one.
-- It prints one line per topic: `PASS` or `FAIL`, then habits and guard, plain -> told.
-- `data/gate.json` holds the numbers, `data/gate.answers.jsonl` the answers, `data/gate.checks.jsonl` the verdicts.
+  ([LOCKED_FIXES.md](LOCKED_FIXES.md) F-10 and F-12, `../TICKETS.md` T-006). That model was trained before the gate
+  existed.
+- **Prompts of different kinds: give each a `"group"`.** A line of the prompts file may carry an optional `"group"`,
+  the prompt's source or form: `{"topic", "prompt", "group"}`. The gate then reports each group, and a topic also
+  fails when one group loses the guard: it falls by more than 0.05 and on at least 2 answers. Why: an average over
+  different kinds of prompts can hide a loss. Gemma's email rules helped real-user requests (guard 11 -> 13 of 19)
+  and hurt template requests (20 -> 18 of 21). Mixed, the guard read 78 % -> 78 % and the topic passed. The trained
+  model then lost the guard on a test of template prompts only (42 -> 34 of 43). With the two groups named, the same
+  answers fail the gate (F-12).
+- It prints one line per topic: `PASS` or `FAIL`, then habits and guard, plain -> told. Under it one line per group,
+  with `LOSES THE GUARD` where a group does.
+- `data/answers_gate.json` holds the numbers, `data/answers_gate.answers.jsonl` the answers,
+  `data/answers_gate.checks.jsonl` the verdicts.
   A rerun writes only what is missing.
 - `--per-topic N`: prompts per topic, picked at random with a fixed seed (default 40; a topic with fewer gives all it
   has). `--card Vulkan0`: write on that card only.
-- **A topic that fails:** rewrite its rules and gate again, or leave the topic out. The gate only reports: the later
-  steps do not read its result.
+- **A topic that fails:** rewrite its rules and gate again, or leave the topic out. This command only reports. Step 8
+  runs the same gate and acts on the result. With `--out data/answers_gate` (the name of step 8's `--out` plus
+  `_gate`) step 8 finds these answers and verdicts and writes none of them twice.
 - One judge and 40 prompts make a result near the limit rough. Measured on Qwen3-4B, seven topics, 40 prompts each:
   five passed; `explanation` failed (guard 0.65 -> 0.48) and `story` failed (guard 0.93 -> 0.78), but the trained
   model's `story` guard did not fall on the test (T-006). Use more prompts before you drop a topic.
@@ -178,12 +187,23 @@ python -m mosv.make_answers --prompts examples/prompts_train.jsonl --out data/an
 
 The base model answers each prompt while it is told the topic's rules.
 
+- **With `--check` the gate of step 7 runs first, by default.** On 40 prompts per topic (`--gate-prompts N`) the model
+  also answers plain. A topic whose rules fail the gate gets **no training answers**: the command prints
+  `gate: no training answers for '<topic>'` and goes on with the other topics. If every topic fails it stops.
+- The gate's numbers go to `data/answers_gate.json` (`<out>_gate.json`). The told answers it wrote are reused as
+  training answers, not written twice.
+- `--no-gate` writes answers for every topic without the gate. Use it only when you know what the rules cost.
+- Without `--check` nothing is judged, so nothing is gated, and the command prints that.
+- A `"group"` in the prompts file is read here too: groups are gated apart (step 7).
 - Kept without `--check`: every answer that finished by itself. Then read some yourself.
 - Kept with `--check`: answers that also pass every guard and at least three quarters of the checks. Claude Haiku
   judges, so it needs the key from step 4. The cost of this step was not measured; labeling 24,152 questions with the same model cost
   $2.78 ([ROUTER_PIPELINE.md](ROUTER_PIPELINE.md)).
 - A topic needs 20 kept answers to be trained.
 - A rerun writes only what is missing. `data/answers.raw.jsonl` holds every answer, `data/answers.checks.jsonl` the verdicts.
+- Why the gate and not only the keep rule: keeping single answers that pass the guard does not remove what the rules
+  cost. It picks the prompts where the style happened to fit, and the model learns the style and uses it on every
+  prompt ([LOCKED_FIXES.md](LOCKED_FIXES.md) F-12).
 
 ## 9. Train
 
@@ -283,6 +303,7 @@ python -m mosv.compare --model data/my_model.gguf --prompts examples/prompts_tes
 |---|---|
 | `behavior_base`, `behavior_mosv` | share of the topic's checks passed (with `--check`) |
 | `guard_base`, `guard_mosv` | share of the guards passed (with `--check`) |
+| `guard_fell` | `true` when your model passes the guard on clearly fewer answers than the base model: at least 2 answers and 5 % of the topic's prompts (with `--check`). `compare` then prints `GUARD FELL on <topic>`: check that topic's rules with the gate, on prompts like these |
 | `better`, `worse`, `same` | prompts where your model passes more, fewer or as many checks as the base model |
 | `tokens_base`, `tokens_mosv` | mean answer length. An answer stopped for looping has no token count and is left out |
 | `cut_off_base`, `cut_off_mosv` | answers that did not finish by themselves: cut at 2,048 tokens, or stopped for looping |

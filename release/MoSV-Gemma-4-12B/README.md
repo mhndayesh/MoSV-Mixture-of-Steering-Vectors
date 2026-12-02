@@ -38,7 +38,9 @@ when it is told a topic's rules. On the same 40 training prompts per topic, thos
 often than plain ones for security (37 → 34 of 40), explanation (30 → 25) and performance (31 → 27), and as often
 for professional email (31 → 31) (`TICKETS.md` T-006). The gate that measures this was built after this model was
 trained. Professional email is the topic with the clearest loss, in both tests (42 → 34 of 43 answers pass the
-guard; 42 → 35 before the tune), and why it fell is not established (Limits, point 5). Every number here is from
+guard; 42 → 35 before the tune). The cause was found after publication: base Gemma's emails already lose the guard
+when it is told the rules. On the same 43 test prompts: 42 plain, 34 told, 34 trained. The told number is from a
+diagnosis on files that are not in git (Limits, point 5). Every other number here is from
 [results/mosv_gemma4_12b.json](https://github.com/mhndayesh/MoSV-Mixture-of-Steering-Vectors/blob/main/results/mosv_gemma4_12b.json) unless another file is named.
 
 ## What the experts do
@@ -221,7 +223,8 @@ not used to choose its topics. Run on Gemma afterwards, it fails explanation, pe
    for technical correctness. On email it is the check that fell, but it does not say what was lost (point 5).
 4. **The length cap plays no part here.** Only one base answer and none of this model's did not finish, so the guard
    numbers of this model are not moved by cut-off answers.
-5. **The guard fell: 252 → 241 of 286 (231 before the tune). The rules explain part of it, not the email loss.**
+5. **The guard fell: 252 → 241 of 286 (231 before the tune). The model copies what the rules cost. That explains
+   the email loss; the performance loss is not explained.**
    - **In the final test:** security 34 → 33 of 34, explanation 32 → 31 of 43, professional email 42 → 34 of 43,
      and performance 30 → 24 of 40. Professional email is the loss that shows in both tests (42 → 35 before the
      tune).
@@ -230,10 +233,19 @@ not used to choose its topics. Run on Gemma afterwards, it fails explanation, pe
      told: security 37 → 34 of 40 (0.93 → 0.85), explanation 30 → 25 (0.75 → 0.63), performance 31 → 27
      (0.78 → 0.68), professional email 31 → 31 (0.78 → 0.78). So explanation, performance and security fail the
      gate on the guard. Debugging, professional email, story and teaching pass it.
-   - **Why the email guard fell is not established.** On the same training prompts the rules did not lower it, and
-     the gate does not flag it: the gate is a useful check, not a sufficient one. What is established: the trained
-     emails often drop the sign-off and the sender line. A phrase count by the audit, not in a tracked file, finds a
-     sign-off phrase in about 14 of this model's 43 final test emails, against 43 of base Gemma's.
+   - **Why the email guard fell** (found after publication, 2026-12-02; a diagnosis on files that are not in git;
+     `docs/LOCKED_FIXES.md` F-12). The experts copy the answers base Gemma writes when it is told the rules, and for
+     email those told answers already lose the guard. On the same 43 test email prompts: 42 plain, 34 told, 34
+     trained. The gate had hidden it by mixing two kinds of prompts: on its 40 training prompts the rules helped
+     real-user requests (11 → 13 of 19) and hurt template requests (20 → 18 of 21), 31 → 31 together. All 43 test
+     email prompts are template requests.
+   - **All seven topics, the same 286 test prompts:** 252 answers pass the guard plain, 238 when base Gemma is told
+     the rules, 241 from this model.
+   - **Performance is not explained:** 31 told and 24 trained of 40. There this model is below its teacher.
+   - The trained emails often drop the sign-off and the sender line. A phrase count by the audit, not in a tracked
+     file, finds a sign-off phrase in about 14 of this model's 43 final test emails, against 43 of base Gemma's.
+   - The pipeline now runs the gate before it writes training answers, with prompts of different kinds gated apart,
+     and a topic whose rules fail gets none. This model was trained before that.
    - T-006 holds the revised rules that were tried and what they did. This model is published as trained, before
      the rules are settled (T-006).
 6. **Habits that were not learned, and habits that got worse,** are listed under "Every habit"; the topic means hide

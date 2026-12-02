@@ -210,6 +210,13 @@ not used to choose its topics.
    (0.65 plain, 0.48 told) and story (0.93 plain, 0.78 told). This model's explanation guard is 26 → 24 of 43; its
    story guard did not fall on the test (37 → 38 of 43). T-006 holds these numbers and the revised rules that were
    tried. This model is published as trained, before the rules are settled (T-006).
+   - **Measured after publication** (2026-12-02; a diagnosis on files that are not in git; `docs/LOCKED_FIXES.md`
+     F-12): on the same 286 test prompts, 206 answers pass the guard plain, 225 when base Qwen3-4B is told the
+     rules, 227 from this model. The model does what its base does when told the rules.
+   - **Email, the same 43 test prompts:** 41 plain, 42 told, 40 trained. Here the told answers do not pass the
+     guard less often than the plain ones.
+   - The pipeline now runs the gate before it writes training answers, and a topic whose rules fail gets none. This
+     model was trained before that.
 6. **Habits that were not learned** are listed under "Every habit"; the topic means hide them. A strict score (all
    four habits and the guard on one answer) is not in the result file.
 7. **Style collapse.** The audit found that this model's answers often share their opening words within a topic. The
