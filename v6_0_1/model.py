@@ -4,7 +4,8 @@ The method is the same for every model. What differs is
 kept here, in one place: file locations, the steer layers, the end-of-turn token, how the experts sit in the model
 and in the GGUF, and how many answers a card writes at once.
 
-    gemma    Gemma 4 12B: the shipped v6.0.1 run. The default, so every old command behaves as before.
+    gemma    Gemma 4 12B Q4_K_M, trained in NF4: the shipped v6.0.1 run. The default.
+    gemma12b Gemma 4 12B, Google's QAT Q4_0 GGUF, trained on that file itself (MOSV_MODEL=gemma12b).
     qwen4b   Qwen3-4B Instruct, experts on layers 9 / 18 / 27. Chosen by setting MOSV_MODEL=qwen4b before any stage,
              e.g. PowerShell: $env:MOSV_MODEL = "qwen4b"; python -m v6_0_1.train --run NAME
 
@@ -37,16 +38,17 @@ class Target:
     four_bit: bool           # load the learner in 4-bit (needed when the bf16 model does not fit one 16 GB card)
     server_flags: tuple = ()  # extra llama-server flags for the writer
     family: str = "gemma4"   # "gemma4" or "qwen3": how the experts sit in the model and in the GGUF
+    packed: bool = False     # train on the base GGUF itself, weights kept packed (packed.py); hf gives only config and tokenizer
 
 
 def built_in(name: str, tag: str, family: str, folder: str, gguf: str, layers: tuple, stop: str, slots: tuple, four_bit: bool,
-             server_flags: tuple = ()) -> Target:
+             server_flags: tuple = (), packed: bool = False) -> Target:
     """A model the code knows. Its files come from [models.<name>] in mosv.toml, or models/<folder>/ in the repo."""
     section = CONFIG.get("models", {}).get(name, {})
     place = lambda key, default: ROOT / Path(section.get(key, default))  # noqa: E731
     return Target(name, tag, place("hf", f"models/{folder}/hf"), place("base_gguf", f"models/{folder}/{gguf}"),
                   place("gguf_dir", f"models/{folder}/mosv"), ROOT / "data_review" / tag, ROOT / "checkpoints" / tag,
-                  layers, stop, tuple(CONFIG.get("writer", {}).get("slots", slots)), four_bit, server_flags, family)
+                  layers, stop, tuple(CONFIG.get("writer", {}).get("slots", slots)), four_bit, server_flags, family, packed)
 
 
 def own(name: str, s: dict) -> Target:
@@ -57,12 +59,15 @@ def own(name: str, s: dict) -> Target:
     return Target(name, name, ROOT / s["hf"], ROOT / s["base_gguf"], ROOT / s["gguf_dir"], ROOT / "data_review" / name,
                   ROOT / "checkpoints" / name, tuple(s["layers"]), s["stop"],
                   tuple(s.get("slots", CONFIG.get("writer", {}).get("slots", (8, 8)))), bool(s.get("four_bit", False)),
-                  tuple(s.get("server_flags", ())), s["family"])
+                  tuple(s.get("server_flags", ())), s["family"], bool(s.get("packed", False)))
 
 
 FAMILIES = ("qwen3", "gemma4")
 TARGETS = {
     "gemma": built_in("gemma", "v6_0_1", "gemma4", "gemma4-12b", "gemma-4-12b-it-Q4_K_M.gguf", (12, 24, 36), "<turn|>", (13, 16), True),
+    # Google's own 4-bit Gemma (QAT, Q4_0), trained and shipped on the very same weights.
+    "gemma12b": built_in("gemma12b", "gemma12b", "gemma4", "gemma4-12b-qat", "gemma-4-12b-it-qat-q4_0.gguf", (12, 24, 36), "<turn|>", (13, 16),
+                         False, (), True),
     # Speed (2026-11-30, two 16 GB cards): 24 + 32 slots of 3,072 tokens with a q8_0 KV cache next to the 4.3 GB Q8_0 file.
     # -bs = sampling on the GPU: CPU sampling halved both cards when they wrote at once (500 -> 786 tok/s).
     "qwen4b": built_in("qwen4b", "qwen4b", "qwen3", "qwen3-4b", "Qwen3-4B-Instruct-2507-Q8_0.gguf", (9, 18, 27), "<|im_end|>",

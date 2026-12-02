@@ -109,9 +109,14 @@ def load_learner(torch, cards: int = 1, first_share: float = 0.6):
     from transformers import AutoModelForCausalLM, AutoTokenizer, BitsAndBytesConfig
 
     tok = AutoTokenizer.from_pretrained(TARGET.hf)
+    if TARGET.packed and cards == 2:
+        raise SystemExit("a packed model fits one card: use --cards 1")
     quant = BitsAndBytesConfig(load_in_4bit=True, bnb_4bit_quant_type="nf4", bnb_4bit_compute_dtype=torch.bfloat16)
     four_bit = {"quantization_config": quant} if TARGET.four_bit else {}
-    if cards == 2:
+    if TARGET.packed:
+        from v6_0_1 import packed
+        model = packed.load_gemma4(TARGET.base_gguf, TARGET.hf)
+    elif cards == 2:
         from v6_0_1 import two_cards
         model = two_cards.load(TARGET.hf, first_share, dtype=torch.bfloat16, **four_bit)
     else:
@@ -215,7 +220,7 @@ def main(argv=None):
     log.write("log.jsonl", event="start", args=settings, data=str(source), classes=classes, kept=counts,
               train=len(train_rows), held_out=len(held_rows), layers=TARGET.layers, model=TARGET.name)
 
-    need(TARGET.hf)
+    need(TARGET.hf, *([TARGET.base_gguf] if TARGET.packed else []))
     tok, model, softcap, width = load_learner(torch, args.cards, args.first_share)
     steer = make_steer(classes, width, "cuda:0", seed=args.seed)
     if args.cards == 2:

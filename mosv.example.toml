@@ -16,7 +16,12 @@ hf = "models/qwen3-4b/hf"                                       # hf download Qw
 base_gguf = "models/qwen3-4b/Qwen3-4B-Instruct-2507-Q8_0.gguf"  # any Qwen3-4B-Instruct-2507 GGUF (architecture qwen3)
 gguf_dir = "models/qwen3-4b/mosv"                               # built models go here
 
-[models.gemma]
+[models.gemma12b]                                   # Gemma 4 12B, Google's 4-bit file: trains on the GGUF itself (packed)
+hf = "models/gemma4-12b/hf"                         # config and tokenizer of google/gemma-4-12B-it (the weights are not used)
+base_gguf = "models/gemma4-12b-qat/gemma-4-12b-it-qat-q4_0.gguf"   # hf download google/gemma-4-12B-it-qat-q4_0-gguf
+gguf_dir = "models/gemma4-12b-qat/mosv"
+
+[models.gemma]                                      # the setup of MoSV-Gemma-4-12B v6.0.1: trains on the full weights in NF4
 hf = "models/gemma4-12b/hf"
 base_gguf = "models/gemma4-12b/gemma-4-12b-it-Q4_K_M.gguf"
 gguf_dir = "models/gemma4-12b/mosv"

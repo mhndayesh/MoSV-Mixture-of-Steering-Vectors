@@ -158,6 +158,7 @@ The Coder's numbers come from 40 unseen questions per topic; its locked test was
 | `v6_0_1/topics.py`, `behaviors.py`, `branches.py` | what is taught: your topics; the topics of the released models |
 | `v6_0_1/make_answers.py`, `answers.py`, `llama.py` | the model writes the training answers with llama.cpp |
 | `v6_0_1/train.py`, `router.py`, `core.py`, `two_cards.py` | the trainer: router first, then all experts in one run |
+| `v6_0_1/packed.py` | trains Gemma 4 on its 4-bit GGUF itself: the weights that ship, about 11 GB for 12B |
 | `v6_0_1/build.py`, `moe/` | the GGUF: base model plus router and experts |
 | `v6_0_1/compare.py`, `checks.py` | base and MoSV side by side, yes/no checks |
 | `v6_0_1/model.py`, `config.py`; `v5/steer.py`, `v6/steer.py` | the supported models; the experts for Qwen3 and for Gemma 4 |

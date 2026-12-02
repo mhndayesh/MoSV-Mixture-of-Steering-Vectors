@@ -94,14 +94,24 @@ llama-server -m data/my_model.gguf -ngl 99 -fa on --jinja
 
 Or open it in LM Studio. The GGUF uses llama.cpp's `hy_v3` (Qwen3) or `gemma4` architecture.
 
+## Gemma 4 12B
+
+Same steps with `MOSV_MODEL=gemma12b`. It trains on **Google's own 4-bit file** (`google/gemma-4-12B-it-qat-q4_0-gguf`, 7.0 GB),
+the same weights it ships with: they stay packed on the card and are unpacked layer by layer while computing, so the 12B
+model needs about 11 GB to train. The full Gemma folder (`google/gemma-4-12B-it`) is only read for its config and tokenizer;
+download it without the weights: `hf download google/gemma-4-12B-it --exclude "*.safetensors" --local-dir models/gemma4-12b/hf`.
+
+Measured (one RX 9070 XT): PyTorch with the packed file picks the same next word as llama.cpp with that file 97.8 % of the
+time (640 words); a training step of 16 answers takes 14-21 s at 10.7-11.3 GB (Qwen3-4B in bf16: about 11 s, 10.2 GB).
+
 ## Going further
 
 - **A bigger router** from thousands of labeled prompts: [ROUTER_PIPELINE.md](ROUTER_PIPELINE.md), with a full worked example.
   Your own version only needs `train.jsonl` and `held.jsonl` (`{"label", "prompt"}`, optional `"answer"`) in a folder:
   `--router-data FOLDER`.
 - **Answers you already have** (any source): skip step 6. The experts learn what they contain, so filter them.
-- **Another model:** add a `[models.NAME]` section to `mosv.toml` (families `qwen3` and `gemma4`). Only Qwen3-4B and Gemma 4 12B
-  are tested.
+- **Another model:** add a `[models.NAME]` section to `mosv.toml` (families `qwen3` and `gemma4`; `packed = true` trains a
+  Gemma 4 GGUF in Q4_0, Q4_K, Q6_K or Q8_0 directly). Only Qwen3-4B and Gemma 4 12B are tested.
 - **A model too big for one card:** `--cards 2` (native Windows).
 
 ## Example run
