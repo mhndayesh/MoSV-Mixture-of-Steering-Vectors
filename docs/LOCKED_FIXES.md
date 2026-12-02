@@ -88,11 +88,11 @@ less than half the time (`mosv/router.py`, `weak_spots`). Read those lines befor
 
 | | |
 |---|---|
-| Status | **Proven on the router runs**; the full training runs with the fix are in progress |
+| Status | **Locked** for Qwen (2026-12-02, run `all7c`); Gemma run `g_all7` in progress |
 | Symptom | Routers fitted with `--router-only` on the 78,620-text data sent held-out security *answer* tokens to the security expert 5 % (Gemma, layer 12), 54 % (Gemma, layers 24 and 36) and 56-62 % (Qwen) of the time, while every other class's answers were at 63-100 %. The trainer's `router: WEAK` line named it. |
 | Cause | The router data has 9,905 security prompts but only 27 security answers. When the model runs, most routed tokens are answer tokens. |
 | Fix | Fit the router in the same command that trains the experts (`--data FILE --router-data FOLDER`): step 1 then also reads the run's own training answers, which is the pipeline's normal path. `--router-only` plus `--reuse-router` skips them. |
-| Proof | Pending: the full runs `g_all7` (Gemma) and `all7c` (Qwen). The router-only numbers above stay as the comparison. |
+| Proof | Qwen, router fitted with its own 630 training answers (run `all7c`): security answers 56-62 % -> 86-91 % at the three layers; no class under 50 %. Gemma (`g_all7`): pending. The router-only numbers above stay as the comparison. |
 | Guard | `router: WEAK` lines after every fit (`router.weak_spots`); `docs/ROUTER_PIPELINE.md` says which path includes the answers. |
 
 ## F-8 A run on the display card spilled into system RAM and crawled
@@ -105,3 +105,14 @@ less than half the time (`mosv/router.py`, `weak_spots`). Read those lines befor
 | Fix | `--memory-share` (give 0.70 on the display card): past it the run stops instead of spilling. The router fit and measure release the card's memory when they end (`torch.cuda.empty_cache()` in `mosv/router.py`). |
 | Proof | Pending: run `all7c` (Qwen, display card, `--memory-share 0.70`). |
 | Guard | The cap makes a too-big run fail at once instead of crawling. Check for a spill in the first minutes of any run on the display card (Task Manager, GPU, "Shared GPU memory"). |
+
+## F-9 A router fit died at its last step and its 35 minutes of reading seemed lost
+
+| | |
+|---|---|
+| Status | **Locked** (2026-12-02) |
+| Symptom | Qwen3-4B, run `all7c`, display card capped at 0.70: after all texts were read, the final check loaded a whole held-out piece onto the card in full precision (1.56 GB at once) and the run stopped with an out-of-memory error. |
+| Cause | The check computed a full piece at once, and the fit was one function with the reading, so a failure in the fit threw the reading away. |
+| Fix | The check runs in parts of 65,536 rows (`router.routed`). The fit is its own function that needs no model (`router.fit_pieces`), and the pieces on disk can be opened again (`Store.reopen`). |
+| Proof | The same run was finished from its pieces in 144 s with 1.19 GB of card memory, and no text was read again. |
+| Guard | `tests/test_method.py::test_router_store_can_be_reopened_from_disk` |

@@ -205,3 +205,17 @@ def test_router_layer_score_is_the_mean_over_classes_with_answers_and_prompts():
     from mosv import router
 
     assert router.mean_share({"prompt": {"none": 1.0, "story": 0.5}, "answer": {"none": 0.0, "story": None}}) == 0.5
+
+
+def test_router_store_can_be_reopened_from_disk(tmp_path):
+    import numpy as np
+
+    from mosv import router
+
+    store = router.Store(tmp_path / "s", (3, 5))
+    store.add({3: np.ones((4, 8), np.float16), 5: np.zeros((4, 8), np.float16)}, [0, 1, 1, 2], [False, True, True, False])
+    store.close()
+    again = router.Store.reopen(tmp_path / "s", (3, 5))
+    assert (again.count, again.labels) == (1, [0, 1, 1, 2])
+    (xs, y, answer), = again.pieces()
+    assert xs[3].shape == (4, 8) and list(y) == [0, 1, 1, 2] and list(answer) == [False, True, True, False]

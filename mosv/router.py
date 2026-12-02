@@ -148,6 +148,16 @@ class Store:
     def remove(self) -> None:
         shutil.rmtree(self.folder, ignore_errors=True)
 
+    @classmethod
+    def reopen(cls, folder: Path, layers) -> "Store":
+        """The finished pieces already in `folder`, to read them again (nothing is deleted)."""
+        store = cls.__new__(cls)
+        store.folder, store.layers, store.writer = folder, tuple(layers), None
+        store.count = len([p for p in folder.iterdir() if p.is_dir()])
+        store.labels = [int(v) for k in range(store.count) for v in np.load(folder / f"{k:04d}" / "y.npy")]
+        store.buffer, store.size = store.empty(), 0
+        return store
+
     def unit_scale(self, layer: int, rows: int = 20000) -> float:
         """What to multiply this layer's stored inputs by so that their numbers have size 1 (root mean square), from
         the first rows of the first piece."""
@@ -234,8 +244,13 @@ def fit(torch, model, tok, steer, rows: list[dict], held: list[dict], seed: int,
     train, check = Store(cache / "train", layers), Store(cache / "held", layers)
     collect(torch, model, steer, [item(r) for r in rows], rng, train)
     collect(torch, model, steer, [item(r) for r in held], rng, check)
+    return {"texts": {"fit": len(rows), "held_out": len(held)}, **fit_pieces(torch, steer, train, check, rng, keep_better)}
 
-    n = len(steer.classes)
+
+def fit_pieces(torch, steer, train: Store, check: Store, rng: random.Random, keep_better: bool = False) -> dict:
+    """The fit itself, from the pieces on disk: no model needed. A fit whose process died after the texts were read
+    can be finished from its cache with Store.reopen."""
+    n, layers = len(steer.classes), train.layers
     counts = np.bincount(np.asarray(train.labels), minlength=n)
     weight = torch.tensor(len(train.labels) / (n * np.maximum(counts, 1)), dtype=torch.float32, device="cuda")  # every class counts the same
     # The fit works on inputs scaled to size 1, and the scale is folded into the saved matrix afterwards (the same
@@ -264,9 +279,8 @@ def fit(torch, model, tok, steer, rows: list[dict], held: list[dict], seed: int,
     with torch.no_grad():
         for xs, y, answer in check.pieces():
             for l in layers:
-                x = torch.from_numpy(xs[l]).cuda().float()
-                picked[l].append((x @ gate[l].T).argmax(-1).cpu())
-                picked_earlier[l].append((x @ earlier[l].T).argmax(-1).cpu())
+                picked[l].append(routed(torch, xs[l], gate[l]))
+                picked_earlier[l].append(routed(torch, xs[l], earlier[l]))
             wanted.append(torch.from_numpy(y))
             in_answer.append(torch.from_numpy(answer))
     wanted, in_answer = torch.cat(wanted), torch.cat(in_answer)
@@ -284,8 +298,13 @@ def fit(torch, model, tok, steer, rows: list[dict], held: list[dict], seed: int,
     check.remove()
     del w, gate, earlier, opt
     torch.cuda.empty_cache()  # give the pieces' memory back: the next pass (tune: the next layer) needs it for the model's activations
-    return {"texts": {"fit": len(rows), "held_out": len(held)}, "sampled_tokens": sampled, "epochs": epochs,
-            "held_out_accuracy": accuracy, **({"kept": kept} if keep_better else {})}
+    return {"sampled_tokens": sampled, "epochs": epochs, "held_out_accuracy": accuracy, **({"kept": kept} if keep_better else {})}
+
+
+def routed(torch, x, gate, rows: int = 65536):
+    """The class each row of `x` (a piece's inputs of one layer, on the CPU) goes to, computed on the card in parts:
+    a whole piece in full precision at once took the card past its limit (Qwen3-4B on the display card)."""
+    return torch.cat([(torch.from_numpy(x[i:i + rows]).cuda().float() @ gate.T).argmax(-1).cpu() for i in range(0, len(x), rows)])
 
 
 def mean_share(shares: dict) -> float:
@@ -303,7 +322,7 @@ def measure(torch, model, tok, steer, held: list[dict], seed: int, cache: Path) 
     with torch.no_grad():
         for xs, y, answer in check.pieces():
             for l in steer.layers:
-                picked[l].append((torch.from_numpy(xs[l]).cuda().float() @ steer.gate[l].to("cpu").cuda().float().T).argmax(-1).cpu())
+                picked[l].append(routed(torch, xs[l], steer.gate[l].float().cpu().cuda()))
             wanted.append(torch.from_numpy(y))
             in_answer.append(torch.from_numpy(answer))
     check.remove()
