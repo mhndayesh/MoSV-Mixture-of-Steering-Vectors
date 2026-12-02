@@ -13,7 +13,7 @@ from collections import Counter
 from pathlib import Path
 
 from router_data.collect import locked
-from router_data.files import HELD, LABELS, ROOT, ROWS, TRAIN, is_held, key, keys, read, write
+from router_data.files import HELD, LABELS, OUT, ROOT, ROWS, TRAIN, is_held, key, keys, read, write
 from router_data.groups import ALL_CLASSES, CLASSES, MORE_TOPICS
 
 REVIEW = ROOT / "data_review"
@@ -31,6 +31,10 @@ def prompt_rows() -> list[dict]:
     for topic in MORE_TOPICS if ALL else ():  # prompts under 5 words are too short to show a topic
         rows += [{"label": topic, "prompt": r["prompt"], "source": topic, "key": key(r["prompt"])}
                  for r in read(REVIEW / "v6" / topic / "train.jsonl") if len(r["prompt"].split()) >= 5]
+    # Real user requests (wildchat.py). Its security and performance labels are left out: in a spot check they were noisy
+    # and included harmful requests, and those groups have plenty of checked data.
+    rows += [{"label": r["label"], "prompt": r["prompt"], "source": "wildchat", "key": r["key"]} for r in read(OUT / "wildchat.jsonl")
+             if ALL and r["label"] not in ("security", "performance")]
     rows += [{"label": "none", "prompt": r["text"], "source": "everyday", "key": key(r["text"])}
              for r in read(REVIEW / "router_v2" / "prompts.jsonl") if r["label"] == "none" and r["split"] != "test"]
     return rows
