@@ -214,13 +214,14 @@ def batches(texts: list[tuple]):
         yield part
 
 
-def fit(torch, model, tok, steer, rows: list[dict], held: list[dict], seed: int, cache: Path, layers=None) -> dict:
+def fit(torch, model, tok, steer, rows: list[dict], held: list[dict], seed: int, cache: Path, layers=None, keep_better: bool = False) -> dict:
     """Fit steer.gate from labeled texts ({"label", "prompt", "answer" (may be missing)}); returns its accuracy on
     `held`, per layer. Nothing is cut to equal sizes: every class counts the same in the loss. The hidden states pass
     through `cache` on disk (Store), so memory stays flat however many texts there are.
 
     layers = only these layers are read and fitted (default: all). The router tune fits one layer at a time, each on
-    the states that the already-tuned layers before it produce."""
+    the states that the already-tuned layers before it produce. keep_better = a layer keeps the router it had when
+    that one routes the held-out texts better (mean over classes), so a tune can not make a layer worse."""
     rng = random.Random(seed)
     torch.manual_seed(seed)
     if missing := set(steer.classes) - {r["label"] for r in rows}:
@@ -258,23 +259,37 @@ def fit(torch, model, tok, steer, rows: list[dict], held: list[dict], seed: int,
                     opt[l].step()
                 del x
     gate = {l: w[l].detach() * scale[l] for l in layers}  # what llama.cpp multiplies the raw input with
-    picked, wanted, in_answer = {l: [] for l in layers}, [], []
+    earlier = {l: steer.gate[l].detach().float().cpu().cuda() for l in layers}
+    picked, picked_earlier, wanted, in_answer = {l: [] for l in layers}, {l: [] for l in layers}, [], []
     with torch.no_grad():
         for xs, y, answer in check.pieces():
             for l in layers:
-                picked[l].append((torch.from_numpy(xs[l]).cuda().float() @ gate[l].T).argmax(-1).cpu())
+                x = torch.from_numpy(xs[l]).cuda().float()
+                picked[l].append((x @ gate[l].T).argmax(-1).cpu())
+                picked_earlier[l].append((x @ earlier[l].T).argmax(-1).cpu())
             wanted.append(torch.from_numpy(y))
             in_answer.append(torch.from_numpy(answer))
     wanted, in_answer = torch.cat(wanted), torch.cat(in_answer)
-    accuracy = {}
+    accuracy, kept = {}, {}
     for l in layers:
-        steer.gate[l].copy_(gate[l].cpu())  # through the CPU: the layer may be on another card (two_cards.py); this matrix is written into the GGUF as the layer's router
         accuracy[l] = report(steer.classes, torch.cat(picked[l]), wanted, in_answer)
+        before = report(steer.classes, torch.cat(picked_earlier[l]), wanted, in_answer)
+        if keep_better and mean_share(before) >= mean_share(accuracy[l]):
+            accuracy[l], kept[l] = before, "earlier"
+            continue
+        kept[l] = "fitted"
+        steer.gate[l].copy_(gate[l].cpu())  # through the CPU: the layer may be on another card (two_cards.py); this matrix is written into the GGUF as the layer's router
     sampled = len(train.labels)
     train.remove()
     check.remove()
     return {"texts": {"fit": len(rows), "held_out": len(held)}, "sampled_tokens": sampled, "epochs": epochs,
-            "held_out_accuracy": accuracy}
+            "held_out_accuracy": accuracy, **({"kept": kept} if keep_better else {})}
+
+
+def mean_share(shares: dict) -> float:
+    """One number for a layer's report: the mean over its classes, prompts and answers together."""
+    values = [v for part in shares.values() for v in part.values() if v is not None]
+    return sum(values) / len(values)
 
 
 def measure(torch, model, tok, steer, held: list[dict], seed: int, cache: Path) -> dict:

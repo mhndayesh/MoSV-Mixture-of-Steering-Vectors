@@ -33,11 +33,11 @@ less than half the time (`mosv/router.py`, `weak_spots`). Read those lines befor
 
 | | |
 |---|---|
-| Status | **Proven on a sample**; the full runs `router_g8` (Gemma) and `router_all2` (Qwen) are in progress |
+| Status | **Locked** (2026-12-02): full runs `router_g8` (Gemma) and `router_all2` (Qwen) |
 | Symptom | With F-1 fixed, Gemma was still weak (run `router_g7`): first layer 1-68 % per class, later layers 40-87 %, while Qwen got 69-94 % on the same data. More steps did not help (43 % -> 45 % of fitted tokens right). |
 | Cause | Gemma hands its router vectors of length 1: each number is about 1/sqrt(3840) = 0.016. The learning rate and the weight penalty were set for Qwen's much larger inputs, so Gemma's router could not grow strong enough weights. |
 | Fix | The fit scales each layer's inputs to size 1 (`Store.unit_scale`) and folds the scale into the saved matrix. It is the same linear map, so the GGUF and llama.cpp need nothing new. Both models are fitted this way. |
-| Proof | Gemma, 7,000 texts, share of fitted tokens right: layer 12 43 % -> 77 %, layer 24 76 % -> 92 %, layer 36 80 % -> 92 %. |
+| Proof | Sample (Gemma, 7,000 texts), share of fitted tokens right: layer 12 43 % -> 77 %, layer 24 76 % -> 92 %, layer 36 80 % -> 92 %. Full run (78,620 texts), held-out prompt tokens right per class: layer 12 1-68 % -> 55-88 %, layer 24 40-87 % -> 67-93 %, layer 36 45-86 % -> 63-91 %. Qwen with the same code is unchanged: 69-94 % before and after. |
 | Guard | `tests/test_method.py::test_router_store_gives_the_scale_that_makes_its_inputs_size_one`; the `router: WEAK` lines after every fit. |
 
 ## F-3 The new performance rules were saved under the wrong name
@@ -83,3 +83,14 @@ less than half the time (`mosv/router.py`, `weak_spots`). Read those lines befor
 | Fix | Per-model settings: `slots = [6, 8]` and `server_flags = ["--no-mmap"]` for `gemma12b` (`mosv/model.py`, `mosv.toml`). |
 | Proof | 500 + 114 + 250 answers written with shared memory at its resting level (0.40 / 0.15 GB). |
 | Guard | The numbers are the model's built-in defaults in `mosv/model.py`. Note: `--no-mmap` is a flag of the llama.cpp build used here; upstream llama.cpp names it differently (see `docs/QUICKSTART.md`). |
+
+## F-7 A router fitted on the router data alone hardly knew security answers
+
+| | |
+|---|---|
+| Status | **Proven on the router runs**; the full training runs with the fix are in progress |
+| Symptom | Routers fitted with `--router-only` on the 78,620-text data sent held-out security *answer* tokens to the security expert 5 % (Gemma, layer 12), 54 % (Gemma, layers 24 and 36) and 56-62 % (Qwen) of the time, while every other class's answers were at 63-100 %. The trainer's `router: WEAK` line named it. |
+| Cause | The router data has 9,905 security prompts but only 27 security answers. When the model runs, most routed tokens are answer tokens. |
+| Fix | Fit the router in the same command that trains the experts (`--data FILE --router-data FOLDER`): step 1 then also reads the run's own training answers, which is the pipeline's normal path. `--router-only` plus `--reuse-router` skips them. |
+| Proof | Pending: the full runs `g_all7` (Gemma) and `all7c` (Qwen). The router-only numbers above stay as the comparison. |
+| Guard | `router: WEAK` lines after every fit (`router.weak_spots`); `docs/ROUTER_PIPELINE.md` says which path includes the answers. |

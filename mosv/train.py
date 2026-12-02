@@ -227,13 +227,14 @@ def tune_router(torch, args, log, model, tok, steer, checkpoint: Path, texts: li
     steer.load(saved["steer"])
     cache, t0 = RUNS / args.run / "router_cache", time.time()
     before = router.measure(torch, model, tok, steer, held, args.seed, cache)
-    for layer in steer.layers[1:]:
-        router.fit(torch, model, tok, steer, texts, held, args.seed, cache, layers=(layer,))
+    kept = {}
+    for layer in steer.layers[1:]:  # a layer keeps its earlier router when that one routes the held-out texts better
+        kept |= router.fit(torch, model, tok, steer, texts, held, args.seed, cache, layers=(layer,), keep_better=True)["kept"]
     after = router.measure(torch, model, tok, steer, held, args.seed, cache)
     torch.save({**saved, "steer": steer.state(), "tuned_from": checkpoint.name}, RUNS / args.run / "steer_tuned.pt")
     router.save(torch, RUNS / args.run / "router_tuned.pt", steer, TARGET.name, after)
     log.write("log.jsonl", event="router_tune", checkpoint=checkpoint.name, texts={"fit": len(texts), "held_out": len(held)},
-              before=before, after=after, seconds=round(time.time() - t0))
+              kept=kept, before=before, after=after, seconds=round(time.time() - t0))
 
 
 def main(argv=None):

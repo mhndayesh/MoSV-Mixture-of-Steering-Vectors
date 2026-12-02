@@ -199,3 +199,9 @@ def test_router_report_names_the_classes_it_mostly_misses():
 
     accuracy = {12: {"prompt": {"none": 0.9, "teaching": 0.004}, "answer": {"none": 0.8, "teaching": None}}}
     assert router.weak_spots(accuracy) == ["layer 12 prompt teaching: 0%"]
+
+
+def test_router_layer_score_is_the_mean_over_classes_with_answers_and_prompts():
+    from mosv import router
+
+    assert router.mean_share({"prompt": {"none": 1.0, "story": 0.5}, "answer": {"none": 0.0, "story": None}}) == 0.5
