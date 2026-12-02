@@ -84,3 +84,18 @@ def test_the_best_checkpoint_comes_from_the_log(tmp_path, monkeypatch):
     assert build.best_checkpoint("r").name == "steer_0050.pt"
     with pytest.raises(SystemExit):
         build.best_checkpoint("missing")
+
+
+def test_the_result_file_totals_a_report_and_holds_no_text(tmp_path):
+    import json
+
+    from mosv import summary
+
+    report = tmp_path / "report"
+    report.with_suffix(".json").write_text(json.dumps({
+        "a": {"prompts": 4, "better": 3, "worse": 0, "same": 1, "cut_off_base": 2, "cut_off_mosv": 0, "guard_base": 0.5, "guard_mosv": 0.75},
+        "b": {"prompts": 2, "better": 1, "worse": 1, "same": 0, "cut_off_base": 0, "cut_off_mosv": 0, "guard_base": 1.0, "guard_mosv": 1.0}}), encoding="utf-8")
+    got = summary.test(report)
+    assert got["total"] == {"prompts": 6, "better": 4, "worse": 1, "same": 1, "cut_off_base": 2, "cut_off_mosv": 0,
+                            "guard_passed_base": 4, "guard_passed_mosv": 5}
+    assert "prompt" not in json.dumps(got["topics"]).replace("prompts", "")
