@@ -6,12 +6,10 @@ from __future__ import annotations
 import html
 import json
 import re
-import sys
 import xml.etree.ElementTree as ET
 
-from router_data.files import RAW, ROOT, read
+from router_data.files import RAW, read
 
-sys.path.insert(0, str(ROOT / "reports"))  # the old pool's reader; the reports scripts import each other by plain name
 
 DBA_TAGS = re.compile(r"database-design|^schema$|normaliz|partition|shard|data-warehouse|nosql|high-avail|^replication|multi-tenan|"
                       r"architect|scalab|data-model|erd|star-schema|best-practices|^eav$|denormal|time-series|audit|history|temporal|"
@@ -44,14 +42,16 @@ def tagged(tags: list[str], pattern: re.Pattern) -> bool:
     return any(pattern.search(t) for t in tags)
 
 
+DECISION = chr(10) * 2 + "Decision:" + chr(10)  # what follows it in a decision record is the answer
+
+
 def old_pool():
     """Software Engineering questions and decision records that Haiku kept as system design on 2026-11-30 (3,630)."""
-    from label_design_branches import prompt_text
-    from sort_design_data import items
+    from router_data.sort_design import items
     kept = {r["id"] for r in read(RAW / "sorted.jsonl") if r.get("suitable")}
     for item in items():
         if item["id"] in kept and item["source"] == "adr":
-            yield {"title": "", "text": prompt_text(item), "source": "old"}  # decision records: only their Context
+            yield {"title": "", "text": item["text"].split(DECISION)[0], "source": "old"}  # decision records: only their Context
         elif item["id"] in kept:
             yield {"title": item["title"], "text": item["text"], "source": "old"}
 

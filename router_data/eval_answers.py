@@ -34,9 +34,9 @@ def main(argv=None) -> None:
     p.add_argument("--per-topic", type=int, default=40)
     p.add_argument("--card", help="Vulkan0 or Vulkan1: write on that card only")
     args = p.parse_args(argv)
-    from v6_0_1 import answers
-    from v6_0_1.files import DATA
-    from v6_0_1.model import TARGET
+    from mosv import answers
+    from mosv.files import DATA
+    from mosv.model import TARGET
     out = DATA / "groups_eval" / f"{args.tag}.jsonl"
     failed = answers.record(prompts(args.per_topic), {"plain": 1}, args.model or TARGET.base_gguf, out, card=args.card)
     print(f"failed {failed} -> {out}")

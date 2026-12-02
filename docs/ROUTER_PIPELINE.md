@@ -26,10 +26,10 @@ python -m router_data.label --limit 30       # 2. look at 30 labels first (costs
 python -m router_data.label                  #    label the rest (24,175: 17 min, $2.78; a rerun does only what is missing)
 python -m router_data.build                  # 3. join everything -> train.jsonl, held.jsonl
 $env:MOSV_MODEL = "qwen4b"
-python -m v6_0_1.train --run router_v1 --router-only --router-data data_review/router_data    # 4. the router
+python -m mosv.train --run router_v1 --router-only --router-data data_review/router_data    # 4. the router
 python -m router_data.write_answers --per-group 100                                           # 5. the model writes the answers
 python -m router_data.eval_answers --card Vulkan0                                             # 6. base answers to compare with, while the other card trains
-python -m v6_0_1.train --run NAME --data data_review/qwen4b/groups_train.jsonl --reuse-router checkpoints/qwen4b/router_v1/router.pt   # 7. the experts
+python -m mosv.train --run NAME --data data_review/qwen4b/groups_train.jsonl --reuse-router checkpoints/qwen4b/router_v1/router.pt   # 7. the experts
 ```
 
 Step 7 needs answers with the topics named `debugging`, `performance`, `security`. Own answers work too (`--data FILE`).
@@ -61,8 +61,8 @@ Changing the groups: edit `groups.py`, move `labels.jsonl` away (a stamp refuses
 | `router_data/fetch.py`, `sources.py` | downloads with checksums; one reader and filter per source |
 | `router_data/collect.py`, `label.py`, `build.py` | steps 1, 2, 3 |
 | `router_data/write_answers.py`, `eval_answers.py` | the training answers; answers to compare models with |
-| `v6_0_1/router.py` | fitting and checking the router (step 4) |
-| `test_router_data.py` | tests |
+| `mosv/router.py` | fitting and checking the router (step 4) |
+| `tests/test_router_data.py` | tests |
 | `data_review/router_data/` | `rows`, `labels`, `train`, `held` (private, not in git) |
 
 Sources: Software Engineering, DBA, Information Security, Stack Overflow, Server Fault and DevOps Stack Exchange

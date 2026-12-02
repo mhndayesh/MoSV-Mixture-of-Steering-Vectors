@@ -9,7 +9,10 @@ from __future__ import annotations
 
 import zlib
 
-CLASSES = ["none", "debugging", "performance", "security"]  # the router's classes; "none" is the all-zero expert
+CLASSES = ["none", "debugging", "performance", "security"]  # MoSV-Qwen3-4B-Coder's router classes; "none" is the all-zero expert
+# More topics: each is one data set (data_review/v6/<topic>/train.jsonl), so its labels are known. Math is left out.
+MORE_TOPICS = ["story", "explanation", "professional_email", "teaching"]
+ALL_CLASSES = [*CLASSES, *MORE_TOPICS]
 GROUPS = ["performance", "security"]                        # the two a design question is sorted into
 
 SYSTEM = """You sort ONE technical question into one of two groups, for training an assistant that has one specialist per group. Judge by the decision or problem the asker really has, not by words that appear.

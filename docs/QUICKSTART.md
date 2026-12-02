@@ -57,7 +57,7 @@ Three files, one JSON object per line:
 ## 6. Make the answers
 
 ```
-python -m v6_0_1.make_answers --prompts examples/prompts_train.jsonl --out data/answers.jsonl --check
+python -m mosv.make_answers --prompts examples/prompts_train.jsonl --out data/answers.jsonl --check
 ```
 
 The base model answers while it is told the rules. `--check` keeps only answers that show the habits (Claude Haiku, needs
@@ -67,7 +67,7 @@ A topic needs 20 kept answers.
 ## 7. Train
 
 ```
-python -m v6_0_1.train --run my_first --data data/answers.jsonl --none examples/everyday.jsonl
+python -m mosv.train --run my_first --data data/answers.jsonl --none examples/everyday.jsonl
 ```
 
 Step 1 fits the router, step 2 the experts. Look at `checkpoints/qwen4b/my_first/log.jsonl` (also printed):
@@ -79,8 +79,8 @@ Step 1 fits the router, step 2 the experts. Look at `checkpoints/qwen4b/my_first
 ## 8. Build and compare
 
 ```
-python -m v6_0_1.build --run my_first --out data/my_model.gguf
-python -m v6_0_1.compare --model data/my_model.gguf --prompts examples/prompts_test.jsonl --out data/report --check
+python -m mosv.build --run my_first --out data/my_model.gguf
+python -m mosv.compare --model data/my_model.gguf --prompts examples/prompts_test.jsonl --out data/report --check
 ```
 
 `data/report.md` holds every answer of both models; `data/report.json` the numbers. **Read the answers.** The checks measure

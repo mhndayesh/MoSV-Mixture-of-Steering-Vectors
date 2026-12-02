@@ -20,7 +20,7 @@ PRICE = (0.10e-6, 0.50e-6)  # Haiku 5.5, dollars per input / output token
 
 
 def request(row: dict) -> dict:
-    from v6_0_1.checks import MODEL
+    from mosv.checks import MODEL
     return {"model": MODEL, "max_tokens": 2000, "thinking": {"type": "adaptive"}, "system": SYSTEM,
             "messages": [{"role": "user", "content": f"<item>\n{row['prompt']}\n</item>"}],
             "output_config": {"effort": "low", "format": {"type": "json_schema", "schema": SCHEMA}}}
@@ -37,7 +37,7 @@ def check_stamp() -> None:
 async def label(rows: list[dict], save: bool) -> None:
     from anthropic import AsyncAnthropic
 
-    from v6_0_1.checks import load_api_key
+    from mosv.checks import load_api_key
     client, todo = AsyncAnthropic(api_key=load_api_key(), max_retries=8, timeout=60), list(rows)
     done, failed, cost, start = 0, 0, 0.0, time.time()
 

@@ -32,10 +32,10 @@ topics.toml + prompts -> make_answers -> train (router, then experts) -> build -
 
 ```
 export MOSV_MODEL=qwen4b
-python -m v6_0_1.make_answers --prompts examples/prompts_train.jsonl --out data/answers.jsonl --check
-python -m v6_0_1.train        --run my_first --data data/answers.jsonl --none examples/everyday.jsonl
-python -m v6_0_1.build        --run my_first --out data/my_model.gguf
-python -m v6_0_1.compare      --model data/my_model.gguf --prompts examples/prompts_test.jsonl --out data/report --check
+python -m mosv.make_answers --prompts examples/prompts_train.jsonl --out data/answers.jsonl --check
+python -m mosv.train        --run my_first --data data/answers.jsonl --none examples/everyday.jsonl
+python -m mosv.build        --run my_first --out data/my_model.gguf
+python -m mosv.compare      --model data/my_model.gguf --prompts examples/prompts_test.jsonl --out data/report --check
 ```
 
 ## How it works
@@ -154,23 +154,23 @@ The Coder's numbers come from 40 unseen questions per topic; its locked test was
 
 | Path | Job |
 |---|---|
-| `mosv.example.toml`, `examples/` | settings to copy; a small example with two topics |
-| `v6_0_1/topics.py`, `behaviors.py`, `branches.py` | what is taught: your topics; the topics of the released models |
-| `v6_0_1/make_answers.py`, `answers.py`, `llama.py` | the model writes the training answers with llama.cpp |
-| `v6_0_1/train.py`, `router.py`, `core.py`, `two_cards.py` | the trainer: router first, then all experts in one run |
-| `v6_0_1/packed.py` | trains Gemma 4 on its 4-bit GGUF itself: the weights that ship, about 11 GB for 12B |
-| `v6_0_1/build.py`, `moe/` | the GGUF: base model plus router and experts |
-| `v6_0_1/compare.py`, `checks.py` | base and MoSV side by side, yes/no checks |
-| `v6_0_1/model.py`, `config.py`; `v5/steer.py`, `v6/steer.py` | the supported models; the experts for Qwen3 and for Gemma 4 |
-| `router_data/` | the large router pipeline (fetch, collect, label, build) |
-| `v6_0_1/evaluate.py`, `v6/verify.py`, `reports/`, `results/` | how the released models were tested, and the numbers (needs private data) |
-| `release/` | the Hugging Face model cards |
-| `test_*.py` | tests: `python -m pytest` |
+| `mosv/` | **the method**: one package, the files below |
+| `mosv/topics.py`, `behaviors.py`, `branches.py` | what is taught: your topics (`topics.toml`); the topics of the released models |
+| `mosv/make_answers.py`, `answers.py`, `llama.py` | the model writes the training answers with llama.cpp |
+| `mosv/train.py`, `router.py`, `core.py` | the trainer: router first, then all experts in one run |
+| `mosv/packed.py`, `two_cards.py` | big models: Gemma 4 trained on its own 4-bit GGUF; layers split over two cards |
+| `mosv/experts_qwen3.py`, `experts_gemma4.py` | the experts, laid out as llama.cpp runs them |
+| `mosv/build.py`, `gguf_qwen3.py`, `gguf_qwen3_live.py`, `gguf_gemma4.py` | the GGUF: base model plus router and experts |
+| `mosv/compare.py`, `checks.py` | base and MoSV side by side, yes/no checks |
+| `mosv/model.py`, `config.py`, `files.py` | the supported models and this machine's settings (`mosv.toml`) |
+| `mosv/evaluate.py`, `verify.py` | how the released models were tested (needs their private test data) |
+| `router_data/` | the large router pipeline: fetch, collect, label, score, build, WildChat |
+| `tests/` | `python -m pytest` |
+| `examples/`, `mosv.example.toml` | a small example to run first; the settings to copy |
+| `docs/`, `paper/`, `release/`, `results/` | guides and history; papers; model cards; measured numbers |
 
-The folder names are version numbers of the research: `v6_0_1/` is the current method, `v5/` and `v6/` now hold only the two
-expert layouts. Code of methods that were dropped (RL trainers, the gate, distillation) is in git: tag
-`pre-cleanup-2026-12-01` and commit `8de5985`. The training prompts of the released models are research data and are not in
-the repo.
+Older code (RL trainers, the gate, distillation, research scripts) is in git: tag `pre-cleanup-2026-12-01` and commit
+`8de5985`. The training prompts of the released models are research data and are not in the repo.
 
 ## Where the idea comes from
 

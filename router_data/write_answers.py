@@ -43,15 +43,15 @@ def main(argv=None) -> None:
     p.add_argument("--show", action="store_true", help="print what would be written and stop")
     p.add_argument("--card", help="Vulkan0 or Vulkan1: write on that card only")
     args = p.parse_args(argv)
-    from v6_0_1.files import DATA
-    from v6_0_1.model import TARGET
+    from mosv.files import DATA
+    from mosv.model import TARGET
 
     rows = pick(args.per_group)
     if args.show:
         for r in random.Random(1).sample(rows, 12):
             print(r["topic"], "|", r["prompt"][:120].replace("\n", " "))
         return
-    from v6_0_1 import answers
+    from mosv import answers
     out = DATA / "groups_answers.jsonl"
     failed = answers.record(rows, {"told": 1}, TARGET.base_gguf, out, card=args.card)
     if failed:
