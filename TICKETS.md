@@ -82,3 +82,39 @@ trained the old way). Plan: train both base models with the current method, then
   (better / worse / same), cut-off answers reported, one result file per model tracked in `results/`.
 - README, docs and the paper (T-001) quote only those results. Older models stay as history, with their numbers
   corrected where they were wrong ("better on X %" counted a tie as half a win) and clearly marked as older.
+
+## T-006 Rules that cost soundness: gate them, then retrain those topics (open, 2026-12-02)
+
+Found by the audit of the two new models. The experts learn the answers the base model writes when told a topic's
+rules. For some topics those told answers pass the guard less often than the model's plain answers, and the trained
+model then shows the same loss. Gemma 4 12B, guard passes of plain / told / trained: security 100 % / 80 % / 71 %,
+explanation 74 % / 63 % / 58 %, professional_email 98 % / 78 % / 81 %.
+
+Built: `python -m mosv.gate` (plain against told on training prompts; a topic passes when the habits rise by 0.10 and
+the guard falls by 0.05 at most). It was not run before the current models were trained.
+
+Measured so far, Qwen3-4B, 40 training prompts per topic, current rules (`data_review/qwen4b/gate_rules1.json`):
+pass: debugging, performance, professional_email (guard 0.83 -> 0.80), security, teaching; fail: explanation (guard
+0.65 -> 0.48), story (0.93 -> 0.78; the trained model's story guard did not fall on the test, so 40 prompts are few).
+
+Second versions of three rule sets were written and tried on Qwen3-4B (not in the code; the code holds the rules the
+released models were trained with):
+
+- professional_email: "write a complete email: subject, greeting to the named recipient, body, sign-off with the
+  sender's name and role; cover each key point with its content, naming it is not covering it; keep the asked tone".
+  Gate: guard 0.80 -> 0.88, habits 0.69 -> 0.73. Retrained Qwen (run `all7e`): greeting 34 -> 43, sign-off 28 -> 43,
+  sender name 28 -> 43 of 43 test emails; guard unchanged (40 of 43); but "every fact is given or a placeholder" fell
+  from 0.84 to 0.26: the fuller emails invent details. Next: make that check part of the keep rule for this topic, or
+  say "write [placeholder] for every detail the request does not give" more strongly, and gate again.
+- security: told alone (without the general system-design rules), "first answer the question that was asked; compare
+  options only when a choice is asked for; rollout only for a change to a running system; state as fact only what
+  you are sure of". Qwen gate: guard 0.78 -> 0.75, habits 0.84 -> 0.70 (the checks were written for the first
+  rules). Not yet gated on Gemma, where the first rules cost the most.
+- explanation: "keep every step the answer needs, even in three paragraphs; never shorten a step into something
+  false; one comparison only when it works like the real thing". Qwen gate: guard 0.48 -> 0.55 (plain 0.65), habits
+  0.73 -> 0.51. Still fails: this topic may not be trainable as a short-answer habit on these models.
+
+To do: run the gate on Gemma 4 12B with the current rules (all seven topics); settle the three rule sets with the
+gate on both models; decide per model which topics are trained (a topic that fails is left to "none"); write the
+answers again for the changed topics, retrain, test. One judge and 40 prompts make the gate noisy at its edge: use
+60-80 prompts, or a second judging round, before dropping a topic.

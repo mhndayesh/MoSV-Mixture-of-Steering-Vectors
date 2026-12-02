@@ -110,3 +110,14 @@ def test_the_report_leaves_a_looped_answer_out_of_the_token_mean():
             "mosv": {"a": {"tokens": 50, "finish": "stop"}, "b": {"tokens": 70, "finish": "stop"}}}
     got = compare.numbers(rows, text, None)["t"]
     assert (got["tokens_base"], got["cut_off_base"], got["tokens_mosv"]) == (100, 1, 60)
+
+
+def test_the_gate_passes_only_when_habits_rise_and_the_guard_holds():
+    from mosv import gate
+
+    plain = [{"b1": False, "b2": False, "g1": True}] * 10
+    better = [{"b1": True, "b2": False, "g1": True}] * 10
+    unsound = [{"b1": True, "b2": True, "g1": True}] * 8 + [{"b1": True, "b2": True, "g1": False}] * 2
+    assert gate.verdict(plain, better)["passes"] is True
+    assert gate.verdict(plain, unsound) == {"prompts": 10, "behavior_plain": 0.0, "guard_plain": 1.0, "behavior_told": 1.0, "guard_told": 0.8, "passes": False}
+    assert gate.verdict(plain, plain)["passes"] is False  # nothing learned
