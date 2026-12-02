@@ -4,6 +4,7 @@
 |---|---|
 | **[QUICKSTART.md](QUICKSTART.md)** | make your own MoSV model |
 | **[ROUTER_PIPELINE.md](ROUTER_PIPELINE.md)** | train a router on a lot of grouped data (worked example: MoSV-Qwen3-4B-Coder) |
+| **[../paper/mosv.md](../paper/mosv.md)** | the paper: the method end to end, results and limits |
 | [REFERENCE.md](REFERENCE.md) | data formats, rules for prompts and answers, what to check |
 | [TRAINING_BIBLE.md](TRAINING_BIBLE.md) | training lessons from v3 to v6.0.1 |
 | [bible/qwen4b.md](bible/qwen4b.md), [V6_GEMMA.md](V6_GEMMA.md) sections 6-8 | every choice of the v6.0.1 models |

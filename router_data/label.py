@@ -1,7 +1,7 @@
 """Step 2: Haiku puts each collected question into one group -> labels.jsonl. Resumes; a rerun retries failed ones.
 
     python -m router_data.label --limit 30     # look at 30 first (nothing is saved)
-    python -m router_data.label                # all that have no label yet (24,175 took 17 min and $2.78)
+    python -m router_data.label                # all that have no label yet (24,152 of 24,175 labeled: 17 min, $2.78)
 """
 
 from __future__ import annotations

@@ -6,7 +6,7 @@ the habits, the model's own answers become the training data, and the result is 
 Studio run.
 
 **[Make your own model](docs/QUICKSTART.md)** · [How it works](#how-it-works) · [Models made with it](#models-made-with-it) ·
-[Paper](paper/paper_v6_0_1.md) · [Hugging Face collection](https://huggingface.co/collections/mhndayesh/mosv-mixture-of-steering-vectors-models-6b0741f6d2a1ae60f85f3dbb)
+[Paper](paper/mosv.md) · [Hugging Face collection](https://huggingface.co/collections/mhndayesh/mosv-mixture-of-steering-vectors-models-6b0741f6d2a1ae60f85f3dbb)
 
 > [!WARNING]
 > **Experimental.** MoSV is a research project, not a product. The models are tested only on the prompts described
@@ -21,7 +21,7 @@ Studio run.
 
 | You want to | Use |
 |---|---|
-| understand the idea | [How it works](#how-it-works), then [the paper](paper/paper_v6_0_1.md) |
+| understand the idea | [How it works](#how-it-works), then [the paper](paper/mosv.md) |
 | make a model with your own topics | [docs/QUICKSTART.md](docs/QUICKSTART.md): 9 steps, with a small example to run first |
 | train a router on a lot of data | [docs/ROUTER_PIPELINE.md](docs/ROUTER_PIPELINE.md) |
 | see what worked, what failed and why | [docs/README.md](docs/README.md): the research history |

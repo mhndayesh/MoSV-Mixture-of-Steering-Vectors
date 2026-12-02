@@ -23,7 +23,7 @@ administering the server is `security`. The definition Haiku gets is `router_dat
 python -m router_data.fetch                  # 0. download the public sources (about 700 MB, skipped if there)
 python -m router_data.collect                # 1. read, filter, drop repeats and locked prompts
 python -m router_data.label --limit 30       # 2. look at 30 labels first (costs about a cent)
-python -m router_data.label                  #    label the rest (24,175: 17 min, $2.78; a rerun does only what is missing)
+python -m router_data.label                  #    label the rest (24,152 of 24,175 labeled, 23 failed: 17 min, $2.78; a rerun does only what is missing)
 python -m router_data.build                  # 3. join everything -> train.jsonl, held.jsonl
 $env:MOSV_MODEL = "qwen4b"
 python -m mosv.train --run router_v1 --router-only --router-data data_review/router_data    # 4. the router
@@ -52,6 +52,14 @@ One command can do steps 4 and 7 together: `--data FILE --router-data data_revie
 9. **More of a weak group:** add tags to `fetch.TAGS` or a reader to `sources.SOURCES`, then rerun steps 1-4.
 
 Changing the groups: edit `groups.py`, move `labels.jsonl` away (a stamp refuses to mix old and new labels), run again.
+
+## Memory
+
+To fit the router, the model's hidden state is kept at every sampled token (16 per prompt, 128 per answered text): for
+Gemma 4 12B 3,840 numbers each. The all-topics Gemma router has 78,620 texts: about 1.9 million sampled tokens, which
+would need about 44 GB of RAM and 14.6 GB of card memory per layer if kept in memory (estimate, 2026-12-02; the run was
+stopped before). So they go to disk in 2.5 GB pieces and are read back piece by piece while the card trains: at most
+5 GB of RAM, about 49 GB of disk for that run, deleted at the end (`mosv/router.py`, `Store`).
 
 ## Files
 
