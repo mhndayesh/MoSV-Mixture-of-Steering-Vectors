@@ -44,34 +44,6 @@ BRANCHES = {
             "Does the answer name something that stays exposed or unprotected even with the recommended design?",
         ],
     },
-    # Second version (2026-12-02, after MoSV-Qwen3-4B-Coder, which used the first: commit 6b487bd). Two of the first four
-    # habits ("what breaks first", "what must stay correct") did not fit plain speed or caching questions, so the model wrote
-    # them in 65-69 % of its told answers and learned them weakly (0.15 and 0.23 on unseen questions). Every rule below fits
-    # every performance question.
-    "performance": {
-        "rules": """- Start from the facts that limit the design (load, data size, latency target, team, existing parts). If one is missing, say the number you assume.
-- Say where the time, load or risk will most likely go first, and which fact points there.
-- Give two realistic options and the trade-off of each, tied to those facts. Recommend one.
-- Say what to measure to confirm the choice, and what it costs (memory, stale data, money or complexity).""",
-        "checks": [
-            "Does the answer state the limiting facts from the request (load, data size, latency, team, existing parts) or say which numbers it assumes?",
-            "Does the answer say where the time, load or risk will most likely go first, and tie it to a specific fact?",
-            "Does the answer compare at least two realistic options and recommend one, with trade-offs tied to the facts?",
-            "Does the answer say what to measure to confirm the choice, or what the choice costs?",
-        ],
-    },
-    "security": {
-        "rules": """- Say who could misuse the system (an outsider, another user or tenant, an insider, or a broken-into service) and what exactly they could reach or do.
-- For each important permission or identity check, say which component enforces it.
-- Give each part only the access it needs, and say what it is not allowed to do. Prefer standard, proven mechanisms over home-made ones.
-- Say what stays exposed even after your design.""",
-        "checks": [
-            "Does the answer name who could misuse the system and what specifically they could reach or do?",
-            "Does the answer say which component enforces the main permission or identity check?",
-            "Does the answer limit at least one named part, user or service to the access it needs and say what it may not do?",
-            "Does the answer name something that stays exposed or unprotected even with the recommended design?",
-        ],
-    },
     "performance": {
         "rules": """- Say where the time or load most likely goes, and which fact in the request points there. If it was not measured, call it a guess.
 - Say what to measure to confirm it, before changing the design.
@@ -125,15 +97,19 @@ BRANCHES = {
 # The two locked groups (owner, 2026-12-02; docs/ROUTER_PIPELINE.md): the six branches above, merged. Told like the
 # branches: the general system-design rules first, then these.
 GROUPS = {
+    # Second version (2026-12-02, after MoSV-Qwen3-4B-Coder, which used the first: commit 6b487bd). Two of the first four
+    # habits ("what breaks first", "what must stay correct") did not fit plain speed or caching questions, so the model wrote
+    # them in 65-69 % of its told answers and learned them weakly (0.15 and 0.23 on unseen questions). Every rule below fits
+    # every performance question.
     "performance": {
-        "rules": """- Say what limits or breaks the system first (load, data size, a slow step, two writers at once) and the fact in the request that points there. If it was not measured, call it a guess.
-- Name the concrete parts: tables, keys, calls or messages, and what each one is for. Say which part owns which data.
-- Say which data must stay correct, and what keeps it so when something is repeated, late or crashes. A check followed by a separate write is not safe.
-- Say what to measure to confirm the choice, and what the choice costs (stale data, memory, money or complexity).""",
+        "rules": """- Start from the facts that limit the design (load, data size, latency target, team, existing parts). If one is missing, say the number you assume.
+- Say where the time, load or risk will most likely go first, and which fact points there.
+- Give two realistic options and the trade-off of each, tied to those facts. Recommend one.
+- Say what to measure to confirm the choice, and what it costs (memory, stale data, money or complexity).""",
         "checks": [
-            "Does the answer name what limits or breaks the system first and tie it to a specific fact in the request?",
-            "Does the answer name concrete tables, keys, calls or messages of the recommended design and what at least one of them is for?",
-            "Does the answer say which specific data must stay correct and what keeps it so under a repeat, delay, crash or simultaneous write?",
+            "Does the answer state the limiting facts from the request (load, data size, latency, team, existing parts) or say which numbers it assumes?",
+            "Does the answer say where the time, load or risk will most likely go first, and tie it to a specific fact?",
+            "Does the answer compare at least two realistic options and recommend one, with trade-offs tied to the facts?",
             "Does the answer say what to measure to confirm the choice, or what the choice costs?",
         ],
     },

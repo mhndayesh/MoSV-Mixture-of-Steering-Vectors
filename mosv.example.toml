@@ -1,4 +1,6 @@
 # Copy to mosv.toml (not in git) and edit. Use forward slashes on Windows. Relative paths start at the repo root.
+# Another settings file: set the MOSV_CONFIG variable to its path. The model: set MOSV_MODEL to a name below
+# (without it: "gemma"), e.g. PowerShell: $env:MOSV_MODEL = "qwen4b"
 
 [tools]
 llama_server = "llama.cpp/build/bin/llama-server"   # add .exe on Windows; needs a llama.cpp with hy_v3 / gemma4 MoE support
@@ -7,14 +9,20 @@ llama_server = "llama.cpp/build/bin/llama-server"   # add .exe on Windows; needs
 
 [writer]                                            # where llama-server writes answers: one server per card
 cards = ["Vulkan0"]                                 # llama.cpp device names (llama-server --list-devices): Vulkan0, CUDA0, ROCm0, Metal
-ports = [8101]
-slots = [8]                                         # parallel answers per card; each needs about 3,072 tokens of context
+ports = [8101]                                      # one port per card
+# slots = [8]                                       # parallel answers per card, for EVERY model: it replaces the built-in
+#                                                   # numbers of all three models. Better: "slots" under one model, below.
+# cards, ports and slots are matched by position: give each one entry per card.
 
-# The models. MOSV_MODEL picks one. "gemma" and "qwen4b" are built in: give their files here.
+# The models. "qwen4b", "gemma12b" and "gemma" are built in: give their files here. Each can also have:
+#   slots = [8]              parallel answers per card for this model (each needs about 3,072 tokens of context). Without it:
+#                            qwen4b 24 and 32, gemma12b 6 and 8, gemma 13 and 16 (first and second card; set for two 16 GB cards)
+#   server_flags = ["-bs"]   extra llama-server flags; they replace the built-in ones (qwen4b: -bs, gemma12b: --no-mmap)
 [models.qwen4b]
 hf = "models/qwen3-4b/hf"                                       # hf download Qwen/Qwen3-4B-Instruct-2507 --local-dir models/qwen3-4b/hf
 base_gguf = "models/qwen3-4b/Qwen3-4B-Instruct-2507-Q8_0.gguf"  # any Qwen3-4B-Instruct-2507 GGUF (architecture qwen3)
 gguf_dir = "models/qwen3-4b/mosv"                               # built models go here
+slots = [8]
 
 [models.gemma12b]                                   # Gemma 4 12B, Google's 4-bit file: trains on the GGUF itself (packed)
 hf = "models/gemma4-12b/hf"                         # config and tokenizer of google/gemma-4-12B-it (the weights are not used)
@@ -34,4 +42,7 @@ gguf_dir = "models/gemma4-12b/mosv"
 # gguf_dir = "models/my_qwen/mosv"
 # layers = [7, 14, 21]
 # stop = "<|im_end|>"
-# four_bit = false
+# four_bit = false                                  # true: load the learner in 4-bit (bitsandbytes) when it does not fit the card
+# packed = false                                    # true: train on base_gguf itself, weights kept packed (family gemma4 only)
+# slots = [8]                                       # without it: [writer] slots, else 8 per card
+# server_flags = []

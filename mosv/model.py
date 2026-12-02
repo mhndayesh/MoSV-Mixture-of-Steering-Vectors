@@ -1,14 +1,15 @@
 """Which base model the code works on, and everything that differs between base models.
 
-The method is the same for every model. What differs is
-kept here, in one place: file locations, the steer layers, the end-of-turn token, how the experts sit in the model
-and in the GGUF, and how many answers a card writes at once.
+The method is the same for every model. What differs is kept here, in one place: file locations, the steer layers,
+the end-of-turn token, how the experts sit in the model and in the GGUF, and how many answers a card writes at once.
 
-    gemma    Gemma 4 12B Q4_K_M, trained in NF4: the shipped v6.0.1 run. The default.
-    gemma12b Gemma 4 12B, Google's QAT Q4_0 GGUF, trained on that file itself (MOSV_MODEL=gemma12b).
-    qwen4b   Qwen3-4B Instruct, experts on layers 9 / 18 / 27. Chosen by setting MOSV_MODEL=qwen4b before any stage,
-             e.g. PowerShell: $env:MOSV_MODEL = "qwen4b"; python -m mosv.train --run NAME
+    gemma    Gemma 4 12B: the learner is the full model loaded in 4-bit (NF4), answers come from the Q4_K_M GGUF.
+             The default. Its folders are named by its tag: data_review/v6_0_1/ and checkpoints/v6_0_1/.
+    gemma12b Gemma 4 12B, Google's QAT Q4_0 GGUF, trained on that file itself (packed.py).
+    qwen4b   Qwen3-4B Instruct, experts on layers 9 / 18 / 27.
+    others   described in full under [models.<name>] in mosv.toml (own()).
 
+Set MOSV_MODEL before any command, e.g. PowerShell: $env:MOSV_MODEL = "qwen4b"; python -m mosv.train --run NAME
 The choice is read once, when this module is first imported: one process works on one model.
 """
 
@@ -26,16 +27,16 @@ ENV = "MOSV_MODEL"
 @dataclass(frozen=True)
 class Target:
     name: str
-    tag: str                 # prefix of the report files in results/
+    tag: str                 # the name of the model's folders under data_review/ and checkpoints/
     hf: Path                 # Hugging Face weights folder (the learner, and the recommended sampling)
     base_gguf: Path          # the plain model llama.cpp writes answers with
     gguf_dir: Path           # where built models go (outside the repo)
-    data: Path               # private working files of this version
+    data: Path               # private working files of this model
     runs: Path               # training runs
     layers: tuple[int, ...]  # the layers that carry experts
     stop: str                # end-of-turn token: the last target of every answer
-    slots: tuple[int, int]   # parallel answers on Vulkan0 (it also drives the display) and on Vulkan1
-    four_bit: bool           # load the learner in 4-bit (needed when the bf16 model does not fit one 16 GB card)
+    slots: tuple[int, int]   # parallel answers per card, in the order of the [writer] cards in mosv.toml
+    four_bit: bool           # load the learner in 4-bit (needed when the bf16 model does not fit one card)
     server_flags: tuple = ()  # extra llama-server flags for the writer
     family: str = "gemma4"   # "gemma4" or "qwen3": how the experts sit in the model and in the GGUF
     packed: bool = False     # train on the base GGUF itself, weights kept packed (packed.py); hf gives only config and tokenizer
@@ -126,13 +127,13 @@ def build_gguf(steer, out: Path) -> None:
     """Write the shippable model: the base GGUF plus the router and experts of `steer`. CPU only; needs gguf-py."""
     out.parent.mkdir(parents=True, exist_ok=True)
     if TARGET.family == "gemma4":
-        from mosv import gguf_gemma4 as gemma_host
+        from mosv import gguf_gemma4
 
-        gemma_host.build(TARGET.base_gguf, out, steer.gguf_layers(), steer.classes, steer.ff)
+        gguf_gemma4.build(TARGET.base_gguf, out, steer.gguf_layers(), steer.classes, steer.ff)
     else:
-        from mosv import gguf_qwen3_live as live_gguf
+        from mosv import gguf_qwen3
 
-        live_gguf.build(TARGET.base_gguf, out, steer.to_moe())
+        gguf_qwen3.build(TARGET.base_gguf, out, steer.to_moe())
 
 
 def strength(steer) -> dict:

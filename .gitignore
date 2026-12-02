@@ -1,7 +1,7 @@
 # Research-only datasets, reports and trained outputs
 data_review/
 checkpoints/
-archive/
+/archive/
 *.pt
 *.npz
 *.safetensors
@@ -19,16 +19,21 @@ dist/
 .venv/
 venv/
 .pytest_cache/
+.ruff_cache/
 
 # Secrets and local settings
 .env
 .env.*
-.claude/settings.local.json
+secrets/
+.claude/
+.vscode/
+.idea/
 .compiler-runtime/
 
 # This machine (copy mosv.example.toml)
 mosv.toml
 models/
+/llama.cpp/
 
 # The example data is ours
 !examples/*.jsonl

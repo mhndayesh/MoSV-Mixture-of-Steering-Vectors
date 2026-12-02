@@ -1,4 +1,4 @@
-"""Step 2: Haiku puts each collected question into one group -> labels.jsonl. Resumes; a rerun retries failed ones.
+"""Step 2: Haiku puts each collected question into one group -> labels.jsonl. A rerun labels only what is missing.
 
     python -m router_data.label --limit 30     # look at 30 first (nothing is saved)
     python -m router_data.label                # all that have no label yet (24,152 of 24,175 labeled: 17 min, $2.78)
@@ -9,14 +9,14 @@ from __future__ import annotations
 import argparse
 import asyncio
 import json
-import random
 import time
 
-from router_data.files import LABELS, ROWS, STAMP, read
+from router_data.files import LABELS, ROWS, STAMP, read, sample
 from router_data.groups import SCHEMA, SYSTEM, fingerprint
 
 CONCURRENCY = 64
-PRICE = (0.10e-6, 0.50e-6)  # Haiku 5.5, dollars per input / output token
+# Claude Haiku 5.5 prices in dollars per token. Used only for the cost printed at the end of a run: they change nothing else.
+INPUT_PRICE, OUTPUT_PRICE = 0.10e-6, 0.50e-6
 
 
 def request(row: dict) -> dict:
@@ -52,7 +52,7 @@ async def label(rows: list[dict], save: bool) -> None:
                 failed += 1
                 print(f"failed {row['id']}: {type(error).__name__}", flush=True)
                 continue
-            done, cost = done + 1, cost + m.usage.input_tokens * PRICE[0] + m.usage.output_tokens * PRICE[1]
+            done, cost = done + 1, cost + m.usage.input_tokens * INPUT_PRICE + m.usage.output_tokens * OUTPUT_PRICE
             if save:
                 with LABELS.open("a", encoding="utf-8") as f:
                     f.write(json.dumps({"id": row["id"], **verdict}) + "\n")
@@ -70,8 +70,10 @@ def main(argv=None) -> None:
     p.add_argument("--limit", type=int, help="label and print this many, save nothing")
     args = p.parse_args(argv)
     rows = read(ROWS)
+    if not rows:
+        raise SystemExit(f"no questions in {ROWS}: run python -m router_data.collect first")
     if args.limit:
-        asyncio.run(label(random.Random(5).sample(rows, args.limit), save=False))
+        asyncio.run(label(sample(rows, args.limit, 5, "run python -m router_data.collect first"), save=False))
         return
     check_stamp()
     have = {r["id"] for r in read(LABELS)}

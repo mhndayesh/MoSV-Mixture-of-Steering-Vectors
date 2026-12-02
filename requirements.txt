@@ -1,12 +1,18 @@
-# Python 3.12. Install PyTorch first, for your GPU: https://pytorch.org (NVIDIA: CUDA build; AMD: ROCm build).
+# Python 3.12.
+#
+# FIRST install PyTorch for your GPU, by hand: https://pytorch.org (NVIDIA: the CUDA build; AMD: the ROCm build).
+# torch is left out of this list on purpose: "pip install -r requirements.txt" alone would get pip's default build
+# (no GPU on Windows), and the packages below pull that build in themselves when no torch is installed yet.
+# Check afterwards: python -c "import torch; print(torch.__version__, torch.cuda.is_available())"
 # Tested with torch 2.13.0 + ROCm 10.0 on an RX 9070 XT (native Windows). Other GPUs: not tested.
-torch
+# torch
 transformers>=5.18      # tested with 5.18.0
 accelerate
-safetensors
 numpy
 gguf                    # writes the GGUF; or point [tools] gguf_py in mosv.toml at llama.cpp/gguf-py
-bitsandbytes            # only for models that need 4-bit training (Gemma 4 12B)
+bitsandbytes            # only for a model whose learner loads in 4-bit: the built-in "gemma", or four_bit = true in mosv.toml.
+                        # Not needed for qwen4b or for gemma12b (it trains on the packed GGUF)
 anthropic               # only for the optional Claude Haiku checks and labels
-pyarrow                 # only for router_data.fetch / collect
+pyarrow                 # only for router_data.collect (the DBA parquet file) and router_data.wildchat
 pytest
+# router_data.fetch also needs 7-Zip, which is a program, not a Python package: https://www.7-zip.org

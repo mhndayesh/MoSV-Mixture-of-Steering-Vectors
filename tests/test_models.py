@@ -1,5 +1,5 @@
 """Tests for the model switch (mosv/model.py: Gemma 4 12B by default, Qwen3-4B with MOSV_MODEL=qwen4b) and the
-Qwen3 expert layout. Run (ai-training-rocm-windows venv, repo root): python -m pytest tests/test_model_switch.py -q  (CPU only).
+Qwen3 expert layout. Run (repo root): python -m pytest tests/test_models.py -q  (CPU only).
 """
 
 import os

@@ -1,13 +1,13 @@
 """The router: which expert each token goes to. One small linear layer per steer layer.
 
-Step 1 of every training run (owner, 2026-12-02): it is fitted on the run's own data before the experts train, and
-checked on the held-out prompts, which neither the router nor the experts ever see. Class 0 is "none": its expert is
-all zeros, so a token routed there passes through unchanged. That is how the model stays the plain model on
-everything that is not a trained topic.
+Step 1 of every training run: it is fitted on the run's own data before the experts train, and checked on the
+held-out prompts, which neither the router nor the experts ever see. Class 0 is "none": its expert is all zeros, so a
+token routed there passes through unchanged. That is how the model stays the plain model on everything that is not a
+trained topic.
 
-It reads tokens from the prompt and the WHOLE answer. Reading only the first 96 answer tokens (until 2026-12-02) got
-95-97 % of unseen none / debugging / system-design tokens right; the whole answer gets over 99 %. With --router-data
-it also learns from thousands of labeled prompts (docs/ROUTER_PIPELINE.md).
+It reads tokens from the prompt and the WHOLE answer. Reading only the first 96 answer tokens got 95-97 % of unseen
+none / debugging / system-design tokens right; the whole answer gets over 99 %. With --router-data it also learns
+from thousands of labeled prompts (docs/ROUTER_PIPELINE.md).
 """
 
 from __future__ import annotations
@@ -42,7 +42,8 @@ def everyday_texts(*paths: Path, topics: list[str]) -> list[dict]:
     """Texts that belong to no topic of this run (class "none"), from the first of `paths` that exists."""
     path = next((p for p in paths if p.exists()), None)
     if path is None:
-        raise SystemExit(f"router: no everyday texts for class 'none' (looked in {', '.join(map(str, paths))})")
+        raise SystemExit("router: no everyday texts for class 'none': pass --none FILE (or --router-data FOLDER). "
+                         f"Not found: {', '.join(map(str, paths))}")
     rows = [{"label": "none", **json.loads(line)} for line in path.open(encoding="utf-8") if line.strip()]
     return [{**r, "id": hashlib.sha256(r["prompt"].encode()).hexdigest()[:16]} for r in rows
             if r["label"] == "none" and r["label"] not in topics]
@@ -65,6 +66,11 @@ def load_into(torch, path: Path, steer, model_name: str) -> dict:
 def tokens(tok, row: dict) -> tuple[list[int], list[int]]:
     """(prompt tokens, answer tokens) of one labeled text; the prompt is chat-formatted exactly as at test time."""
     return prompt_ids(tok, [row["prompt"]])[0], tok.encode(row.get("answer") or "", add_special_tokens=False)
+
+
+def same_card(index, like):
+    """`index` on the card of `like`. From another card it goes through the CPU, as every hand-off does (two_cards.py)."""
+    return index if index.device == like.device else index.to("cpu").to(like.device)
 
 
 class Done(Exception):
@@ -155,7 +161,7 @@ def collect(torch, model, steer, items: list[tuple], rng: random.Random, store: 
     hooks = [*router_hooks(core, steer, grabbed), core.layers[max(steer.layers) + 1].register_forward_pre_hook(stop)]
     texts = sorted(((label, len(head), (head + answer)[:MAX_TOKENS]) for label, head, answer in items), key=lambda t: len(t[2]))
     try:
-        for batch in batches(texts):
+        for batch in mixed_batches(texts, rng):
             width = max(len(full) for _, _, full in batch)
             ids = torch.zeros(len(batch), width, dtype=torch.long)
             mask = torch.zeros(len(batch), width, dtype=torch.long)
@@ -169,13 +175,23 @@ def collect(torch, model, steer, items: list[tuple], rng: random.Random, store: 
             picks = [sorted(rng.sample(range(len(full)), min(POSITIONS[len(full) > head], len(full)))) for _, head, full in batch]
             rows = torch.tensor([j for j, pos in enumerate(picks) for _ in pos], device="cuda:0")
             cols = torch.tensor([p for pos in picks for p in pos], device="cuda:0")
-            store.add({l: grabbed[l][rows, cols].half().cpu().numpy() for l in steer.layers},  # already scaled as llama.cpp scales it
+            # grabbed[l] is on its layer's card (--cards 2 puts some layers on the second one); already scaled as llama.cpp scales it
+            store.add({l: grabbed[l][same_card(rows, grabbed[l]), same_card(cols, grabbed[l])].half().cpu().numpy() for l in steer.layers},
                       [label for (label, _, _), pos in zip(batch, picks) for _ in pos],
                       [p >= head for (_, head, _), pos in zip(batch, picks) for p in pos])
     finally:
         for h in hooks:
             h.remove()
     store.close()
+
+
+def mixed_batches(texts: list[tuple], rng: random.Random) -> list[list[tuple]]:
+    """The batches of `texts`, in random order. Like-length texts share a batch (a fast forward pass), but the batches
+    must reach the disk mixed: fitting reads the pieces one after another, and a piece holding one kind of text makes the
+    router forget the others (measured on Gemma 4 12B with sorted pieces: 0.4-79 % per class at the first layer)."""
+    order = list(batches(texts))
+    rng.shuffle(order)
+    return order
 
 
 def batches(texts: list[tuple]):

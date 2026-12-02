@@ -2,8 +2,11 @@
 
     python -m router_data.build                                         # Qwen3-4B's answers
     python -m router_data.build --answers A.jsonl B.jsonl --out FOLDER  # another model's answers
+    python -m router_data.build --extra mine.jsonl                      # your own labeled prompts, rows {"label", "prompt"}
 Nothing is cut: the router training counts every class the same. One prompt in ten is held out; a prompt and all of its
 answers are always on the same side. Rows: {"label", "prompt", "answer" (may be empty), "source", "key"}.
+The debugging and "none" prompts come from private files (router_data/files.py): a missing one is named in one line, and
+--extra is how to give your own. Without any "none" row the build stops: a router needs prompts it must leave alone.
 """
 
 from __future__ import annotations
@@ -13,30 +16,43 @@ from collections import Counter
 from pathlib import Path
 
 from router_data.collect import locked
-from router_data.files import HELD, LABELS, OUT, ROOT, ROWS, TRAIN, is_held, key, keys, read, write
+from router_data.files import EVERYDAY, HELD, LABELS, OUT, ROOT, ROWS, TOPIC_DATA, TRAIN, is_held, key, keys, read, write
 from router_data.groups import ALL_CLASSES, CLASSES, MORE_TOPICS
 
-REVIEW = ROOT / "data_review"
-ANSWERS = REVIEW / "qwen4b" / "build" / "answers.jsonl"  # Qwen's own answers, plain and told: the router must know answers too
+# Qwen3-4B's own answers, plain and told: the router must know answers too. The default whatever MOSV_MODEL is.
+ANSWERS = ROOT / "data_review" / "qwen4b" / "build" / "answers.jsonl"
 NONE_TOPICS = {"none", "story", "teaching", "math_solving", "explanation", "professional_email"}
 ALL = False  # --all-topics: the topics of MORE_TOPICS become classes of their own
+OWN = "private data; give your own with --extra FILE"
 
 
-def prompt_rows() -> list[dict]:
-    group = {r["id"]: r["group"] for r in read(LABELS)}
+def optional(path: Path, adds: str) -> list[dict]:
+    """The rows of an input that may be missing. A missing one is named in one line, with what it would have added."""
+    if not path.exists():
+        print(f"skipped {adds}: {path} not found", flush=True)
+    return read(path)
+
+
+def prompt_rows(extra: list[Path] = ()) -> list[dict]:
+    group = {r["id"]: r["group"] for r in optional(LABELS, "the performance and security prompts (run python -m router_data.label first)")}
     rows = [{"label": group[r["id"]], "prompt": r["prompt"], "source": r["source"], "key": r["key"]}
             for r in read(ROWS) if r["id"] in group]
     rows += [{"label": "debugging", "prompt": r["prompt"], "source": "bug_reports", "key": key(r["prompt"])}
-             for r in read(REVIEW / "v6" / "debugging" / "train.jsonl")]
+             for r in optional(TOPIC_DATA / "debugging" / "train.jsonl", f"the debugging prompts ({OWN})")]
     for topic in MORE_TOPICS if ALL else ():  # prompts under 5 words are too short to show a topic
         rows += [{"label": topic, "prompt": r["prompt"], "source": topic, "key": key(r["prompt"])}
-                 for r in read(REVIEW / "v6" / topic / "train.jsonl") if len(r["prompt"].split()) >= 5]
-    # Real user requests (wildchat.py). Its security and performance labels are left out: in a spot check they were noisy
-    # and included harmful requests, and those groups have plenty of checked data.
-    rows += [{"label": r["label"], "prompt": r["prompt"], "source": "wildchat", "key": r["key"]} for r in read(OUT / "wildchat.jsonl")
-             if ALL and r["label"] not in ("security", "performance")]
+                 for r in optional(TOPIC_DATA / topic / "train.jsonl", f"the {topic} prompts ({OWN})") if len(r["prompt"].split()) >= 5]
+    if ALL:  # Real user requests (wildchat.py). Its security and performance labels are left out: in a spot check they
+        # were noisy and included harmful requests, and those groups have plenty of checked data.
+        rows += [{"label": r["label"], "prompt": r["prompt"], "source": "wildchat", "key": r["key"]}
+                 for r in optional(OUT / "wildchat.jsonl", "the WildChat prompts (run python -m router_data.wildchat first)")
+                 if r["label"] not in ("security", "performance")]
     rows += [{"label": "none", "prompt": r["text"], "source": "everyday", "key": key(r["text"])}
-             for r in read(REVIEW / "router_v2" / "prompts.jsonl") if r["label"] == "none" and r["split"] != "test"]
+             for r in optional(EVERYDAY, f'the everyday "none" prompts ({OWN})') if r["label"] == "none" and r["split"] != "test"]
+    for path in extra:
+        if not path.exists():
+            raise SystemExit(f"--extra {path}: not found")
+        rows += [{"label": r["label"], "prompt": r["prompt"], "source": "extra", "key": key(r["prompt"])} for r in read(path)]
     return rows
 
 
@@ -66,17 +82,28 @@ def without_repeats(rows: list[dict], skip: set[str], by_answer: bool = False) -
 
 def main(argv=None) -> None:
     p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    p.add_argument("--answers", type=Path, nargs="+", default=[ANSWERS], help="jsonl files with topic, prompt, answer")
-    p.add_argument("--out", type=Path, default=TRAIN.parent)
+    p.add_argument("--answers", type=Path, nargs="+",
+                   help='jsonl files with "topic", "prompt", "answer". Default: Qwen3-4B\'s answers, '
+                        "data_review/qwen4b/build/answers.jsonl, whatever MOSV_MODEL is: for another model, name its files")
+    p.add_argument("--extra", type=Path, nargs="+", default=[],
+                   help='jsonl files of your own prompts, rows {"label", "prompt"}, e.g. everyday requests labeled "none"')
+    p.add_argument("--out", type=Path, default=TRAIN.parent, help="folder for train.jsonl and held.jsonl (default: data_review/router_data)")
     p.add_argument("--all-topics", action="store_true", help="story, explanation, email and teaching as classes too")
     args = p.parse_args(argv)
     global ALL
     ALL = args.all_topics
+    if gone := [f for f in args.answers or () if not f.exists()]:
+        raise SystemExit(f"--answers {gone[0]}: not found")
+    if not args.answers and not ANSWERS.exists():
+        print(f"skipped the model's own answers, the router trains on prompts only: {ANSWERS} not found (--answers FILE names yours)", flush=True)
     skip = locked()
-    prompts = without_repeats(prompt_rows(), skip)
-    rows = prompts + without_repeats([r for r in answer_rows(prompts, args.answers) if not keys(r["prompt"]) & skip], set(), by_answer=True)
+    prompts = without_repeats(prompt_rows(args.extra), skip)
+    rows = prompts + without_repeats([r for r in answer_rows(prompts, args.answers or [ANSWERS]) if not keys(r["prompt"]) & skip], set(), by_answer=True)
     if unknown := {r["label"] for r in rows} - set(ALL_CLASSES if ALL else CLASSES):
         raise SystemExit(f"labels outside the locked classes: {unknown}")
+    if not any(r["label"] == "none" for r in rows):
+        raise SystemExit('no "none" rows: a router needs prompts it must leave alone. Give everyday requests of any kind with '
+                         '--extra FILE, a jsonl file with rows {"label": "none", "prompt": "..."}')
     for path, held in ((args.out / TRAIN.name, False), (args.out / HELD.name, True)):
         part = [r for r in rows if is_held(r["key"]) == held]
         write(path, part)

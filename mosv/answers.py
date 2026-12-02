@@ -3,12 +3,12 @@
   plain  the user's prompt alone: how the model answers by itself, and how the trained model is tested;
   told   the same prompt with the topic's rules (behaviors.guide) in a system message: the teacher's answers.
 
-Settings are the locked baseline's, on purpose, so every number in v6.0.1 compares with the 3.43 baseline:
-the model's recommended sampling with every sampler written out, thinking off, a q8_0 KV cache, 2,048 new tokens
-at most, 13 parallel answers on the display card and 16 on the other. The server start, the streaming request and
-the loop stop rule are in llama.py.
+Settings, the same for every answer so that numbers compare: the model's recommended sampling with every sampler
+written out, thinking off, a q8_0 KV cache, 2,048 new tokens at most. How many answers a card writes at once comes
+from the model's slots (model.py, mosv.toml). The server start, the streaming request and the loop stop rule are in
+llama.py.
 
-Other stages call record(). Every answer is appended the moment it ends; a rerun skips what is already written.
+Other modules call record(). Every answer is appended the moment it ends; a rerun skips what is already written.
 """
 
 from __future__ import annotations
@@ -22,15 +22,15 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from mosv.behaviors import guide, has_rules
-from mosv.core import recommended_sampling  # reads the model's own generation_config.json (critical rule)
+from mosv.core import recommended_sampling  # reads the model's own generation_config.json
 from mosv.files import append_row, read_rows
 from mosv.llama import CARDS, answer, start
 from mosv.model import TARGET, need
 
-SLOTS = TARGET.slots  # parallel answers on Vulkan0 (it also drives the display) and on Vulkan1; Gemma: 13 and 16
+SLOTS = TARGET.slots  # parallel answers per card, in the order of the [writer] cards in mosv.toml
 SLOT_CTX = 3072    # tokens one answer may use in total: prompt + rules + answer
-KV = "q8_0"        # KV cache type, the same as the baseline run
-MAX_NEW = 2048     # answer tokens at most (the baseline's cap)
+KV = "q8_0"        # KV cache type
+MAX_NEW = 2048     # answer tokens at most
 
 
 def job_seed(seed: int, row_id: str, variant: str, copy: int) -> int:
@@ -42,8 +42,8 @@ def record(rows: list[dict], plan: dict[str, int], model: Path, out: Path, seed:
     """Answer every prompt in `rows` as the plan says and append the answers to `out`. Returns how many failed.
 
     plan maps a variant to a number of copies, e.g. {"plain": 1, "told": 2} = one plain answer and two told answers
-    per prompt. card = "Vulkan0" or "Vulkan1": write on that card only, so the other one can train meanwhile.
-    A topic with no rules (none, math_solving) cannot be told, so it only gets its plain answers.
+    per prompt. card = a llama.cpp device name such as "Vulkan0": write on that card only, so another one can train
+    meanwhile. A topic with no rules (none, math_solving) cannot be told, so it only gets its plain answers.
     """
     done = {(r["id"], r["variant"], r["copy"]) for r in read_rows(out)}
     todo = [(row, variant, copy) for row in rows for variant, copies in plan.items()
@@ -56,13 +56,13 @@ def record(rows: list[dict], plan: dict[str, int], model: Path, out: Path, seed:
     use = [(c, port, n) for (c, port), n in zip(CARDS, SLOTS) if card in (None, c)]
     ports = [port for _, port, n in use for _ in range(n)]  # one entry per slot: jobs spread by slot count
     free = queue.Queue()  # the slots not writing right now. Picking the card by job number instead let one card queue
-    for port in ports:    # answers beyond its slots while the other card sat idle (gate 2026-11-30: 379 tok/s on two cards)
+    for port in ports:    # answers beyond its slots while the other card sat idle (measured 2026-11-30: 379 tok/s on two cards)
         free.put(port)
     lock, failed, t0, count = threading.Lock(), [], time.time(), [0]
 
     def work(numbered: tuple) -> None:
         _, (row, variant, copy) = numbered
-        ask = {"id": row["id"], "source": row["topic"], "prompt": row["prompt"]}  # the row shape answer() expects
+        ask = {"id": row["id"], "prompt": row["prompt"]}  # the row shape answer() expects
         rules = guide(row["topic"]) if variant == "told" else ""
         port = free.get()
         try:

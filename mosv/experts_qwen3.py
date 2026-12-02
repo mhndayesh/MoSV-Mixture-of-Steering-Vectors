@@ -1,4 +1,4 @@
-"""Qwen3 experts in PyTorch (layout of llama.cpp hy_v3), laid out exactly like the hy_v3 GGUF (mosv/gguf_qwen3.py) so training = shipping.
+"""Qwen3 experts in PyTorch, laid out exactly like the hy_v3 GGUF (mosv/gguf_qwen3.py), so training = shipping.
 
 At each steer layer the original MLP stays (the GGUF's shared expert) and a gated expert is added:
     out = mlp(x) + expert_k(x),  k = argmax(gate @ x)   (llama.cpp: sigmoid, top-1, weight normalised to 1)
@@ -12,7 +12,7 @@ import numpy as np
 import torch
 
 LAYERS = (9, 18, 27)
-FF = 128  # Expert width: sampling, patching and learning measured the same speed at 64-512 (2026-11-26).
+FF = 128  # Expert width: sampling and learning measured the same speed at 64-512 (2026-11-26).
 
 
 class Steer:
@@ -48,7 +48,7 @@ class Steer:
                 if not bool(mask.any()):
                     continue
                 h = x[mask]
-                # the learner's own number format (fp16 for Bonsai, bf16 for Qwen3-4B)
+                # the learner's own number format (fp16 or bf16)
                 part = lambda name: e[name][k - 1].T.to(h.dtype)  # noqa: E731
                 hidden = torch.nn.functional.silu(h @ part("gate")) * (h @ part("up"))
                 extra = extra.index_put((mask,), hidden @ part("down"))
@@ -65,7 +65,7 @@ class Steer:
         return out
 
     def to_moe(self) -> dict:
-        """The dict mosv/gguf_qwen3.py and mosv/gguf_qwen3_live.py write (expert 0 = zeros)."""
+        """The dict gguf_qwen3.build writes into the GGUF (expert 0 = zeros)."""
         layers = {}
         for layer in self.layers:
             e = {k: v.detach().float().cpu() for k, v in self.experts[layer].items()}

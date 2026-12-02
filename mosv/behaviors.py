@@ -1,17 +1,16 @@
-"""The behaviors v6.0.1 teaches: per topic, the rules told to the model and the yes/no questions that check them.
+"""The topics: per topic, the rules told to the model and the yes/no questions that check them.
 
-This file is the one place that says what "good behavior" means. Three stages read it:
+This file is the one place that says what "good behavior" means. Two modules read it:
   answers.py  tells the model the rules (the "guide") when it writes a "told" answer;
-  checks.py   asks Haiku the yes/no questions about an answer;
-  gate.py     compares plain and told answers question by question.
+  checks.py   asks Claude Haiku the yes/no questions about an answer.
 
-How the lists were written (owner rule: behavior, not knowledge):
+How the lists are written (behavior, not knowledge):
   - every rule and question is about HOW the answer is written, something the model can do when asked;
   - every question can be answered yes or no from the request and the answer alone, and "yes" is always good;
   - "checks" are the behaviors we want to teach;
   - "guards" are correctness questions that must not get worse while the behavior improves (an explanation that
     became plainer but false is not an improvement).
-Written from the 2026-11-26 dev answers (plain vs told) and their per-line scores; see docs/V6_GEMMA.md.
+The scores quoted in the comments (1 to 5) come from plain and told answers of the base model, read on 2026-11-26.
 
 math_solving has no entry on purpose. Its score depends on getting the answer right (ability, not behavior), and
 telling Gemma rules made it worse (4.10 -> 3.80). Its prompts are routed to "none", so they are answered unchanged.
@@ -48,7 +47,7 @@ BEHAVIORS = {
     # 2.4). Told, it reached 4.0 but also cut true content, so the guard asks whether the main cause is still right.
     "explanation": {
         # Second version. The first one said only "answer in one or two sentences": told answers shrank to ~100
-        # tokens and the correctness guard fell from 0.70 to 0.60, so the gate skipped the topic.
+        # tokens and the correctness guard fell from 0.70 to 0.60.
         "guide": """- Start with the direct answer in one or two sentences.
 - Then explain it step by step in one or two short paragraphs. Include every step of the real cause: a complete, correct answer matters more than a short one.
 - Use short sentences and everyday words. Explain any technical term you must use.
@@ -101,8 +100,7 @@ BEHAVIORS = {
     },
     # Stories. The base model opens on mood or weather and tells feelings in abstract words (lines "believable
     # characters" 2.8, "fresh detail" 3.0). Third version of the rules: the second ("first sentence = an action or a
-    # line of speech") made nearly every story open with a quote and reuse names like Elias. the archived variety.py also capped
-    # speech openings and repeated names among the kept answers.
+    # line of speech") made nearly every story open with a quote and reuse names like Elias.
     "story": {
         "guide": """- Write the piece in the form that was asked: story, poem or script.
 - Open on something specific: a character doing something, a line of speech, or one unusual concrete detail. Choose the opening that suits this story; do not default to dialogue. Never open with weather, light, sound, the time of day or a general mood.
@@ -143,28 +141,29 @@ BEHAVIORS = {
 def fingerprint() -> str:
     """A short code that changes whenever any rule or question changes.
 
-    Stages store it next to their cached answers (files.claim), so answers written under old rules are never mixed
-    with answers written under new ones.
+    It is the stamp of the released topics: tests/test_released_topics.py pins it, so a released rule or question
+    cannot change unnoticed, and answers saved under these rules are known to match them.
     """
     return f"{zlib.crc32(json.dumps(BEHAVIORS, sort_keys=True).encode()):08x}"
 
 
-# System-design branches ("sd_databases", ...) and the two locked groups ("performance", "security") as full topics: the general rules, then the branch's own (branches.py).
-# Not part of BEHAVIORS, so the fingerprint and the released topics stay as they are.
-BRANCH_TOPICS = {name: {**entry, "guide": f"{BEHAVIORS['system_design']['guide']}\n{entry['rules']}",
+# Topics outside BEHAVIORS, so the fingerprint and the released topics stay as they are:
+# the system-design branches ("sd_databases", ...) and the two groups ("performance", "security") as full topics
+# (the general system-design rules, then the branch's own, from branches.py), plus your own topics from topics.toml.
+EXTRA_TOPICS = {name: {**entry, "guide": f"{BEHAVIORS['system_design']['guide']}\n{entry['rules']}",
                                 "guards": BEHAVIORS["system_design"]["guards"]}
                  for name, entry in [*((f"sd_{n}", e) for n, e in BRANCHES.items()), *GROUPS.items()]}
 
-BRANCH_TOPICS |= own_topics({*BEHAVIORS, *BRANCH_TOPICS})  # your topics.toml
+EXTRA_TOPICS |= own_topics({*BEHAVIORS, *EXTRA_TOPICS})  # your topics.toml
 
 
 def _entry(topic: str) -> dict:
-    return BRANCH_TOPICS[topic] if topic in BRANCH_TOPICS else BEHAVIORS[topic]
+    return EXTRA_TOPICS[topic] if topic in EXTRA_TOPICS else BEHAVIORS[topic]
 
 
 def has_rules(topic: str) -> bool:
     """True when the topic has rules here, so the model can be told them."""
-    return topic in BEHAVIORS or topic in BRANCH_TOPICS
+    return topic in BEHAVIORS or topic in EXTRA_TOPICS
 
 
 def guide(topic: str) -> str:

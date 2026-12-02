@@ -1,12 +1,11 @@
-"""Tests for the v6.0.1 rules that have branches: the scoring math, the data split, the router, the writer, the data file.
+"""Tests for the rules that have branches: the scoring math, the data split, the router, the writer, the data file.
 
-Run (ai-training-rocm-windows venv, repo root):  python -m pytest tests/test_v6_0_1.py -q
-No GPU and no API call: these only test the decisions, not the stages that produce their inputs.
+Run (repo root):  python -m pytest tests/test_method.py -q
+No GPU and no API call: these only test the decisions, not the steps that produce their inputs.
 """
 
 from mosv import checks
 from mosv.behaviors import BEHAVIORS, guide, questions
-from mosv.evaluate import compare
 from mosv.train import split
 
 
@@ -29,26 +28,6 @@ def test_split_is_stable_and_disjoint():
     assert split(rows) == (train, held)                       # the same rows are held out on every run
     assert not {r["id"] for r in train} & {r["id"] for r in held}
     assert len(train) + len(held) == 400 and 20 <= len(held) <= 60  # about one row in ten
-
-
-def test_claim_refuses_answers_written_under_other_rules(tmp_path):
-    import pytest
-
-    from mosv.files import claim
-
-    claim(tmp_path, "aaaa", fresh=False)                 # an empty folder is claimed for the current rules
-    (tmp_path / "answers.jsonl").write_text("{}\n", encoding="utf-8")
-    claim(tmp_path, "aaaa", fresh=False)                 # same rules: the cached answers are reused
-    with pytest.raises(SystemExit):
-        claim(tmp_path, "bbbb", fresh=False)             # the rules changed: stop instead of mixing
-    claim(tmp_path, "bbbb", fresh=True)                  # --fresh: the old answers are deleted
-    assert not (tmp_path / "answers.jsonl").exists()
-
-
-def test_compare_counts_a_tie_as_half_a_win():
-    base = {"story": {"n": 2, "behavior": 0.5, "by_prompt": {"a": 0.5, "b": 0.5}}}
-    new = {"story": {"n": 2, "behavior": 0.75, "by_prompt": {"a": 1.0, "b": 0.5}}}
-    assert compare(base, new)["story"]["trained_wins_pct"] == 75.0
 
 
 def test_writer_never_gives_a_card_more_answers_than_its_slots(tmp_path, monkeypatch):
@@ -127,6 +106,15 @@ def test_router_batches_stay_under_the_token_budget_and_lose_nothing():
     assert all(len(p) == 1 or len(p) * len(p[-1][2]) <= BATCH_TOKENS for p in parts)
 
 
+def test_router_samples_are_indexed_on_the_card_that_holds_them():
+    import torch
+
+    from mosv.router import same_card
+    index = torch.tensor([0, 2])
+    assert same_card(index, torch.zeros(3)) is index                              # one card: nothing is copied
+    assert same_card(index, torch.empty(3, device="meta")).device.type == "meta"  # another device: the index follows the data
+
+
 def test_everyday_texts_are_only_the_none_rows(tmp_path):
     import json
 
@@ -168,3 +156,16 @@ def test_the_store_keeps_every_sample_in_small_pieces_on_disk(tmp_path, monkeypa
     store.remove()
     assert not (tmp_path / "s").exists()
 
+
+
+def test_router_batches_reach_the_disk_mixed_not_sorted_by_length():
+    """Sorted pieces made the router forget whole classes (2026-12-02): the batch order must not follow text length."""
+    import random
+
+    from mosv import router
+
+    texts = sorted(((0, 1, [0] * n) for n in range(1, 3000, 2)), key=lambda t: len(t[2]))
+    plain, mixed = list(router.batches(texts)), router.mixed_batches(texts, random.Random(0))
+    lengths = [len(batch[0][2]) for batch in mixed]
+    assert sorted(map(id, (t for b in mixed for t in b))) == sorted(map(id, (t for b in plain for t in b)))  # nothing lost
+    assert lengths != sorted(lengths) and len(mixed) == len(plain) > 10

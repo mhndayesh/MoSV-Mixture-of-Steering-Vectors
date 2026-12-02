@@ -1,11 +1,13 @@
 """Real user requests from WildChat (allenai/WildChat-1M, ODC-BY), sorted by Haiku into the router's classes.
 
 Our topic data sets are often one template ("Teach X to a Primary N student"), so a router trained on them alone learns
-the template, not the topic. WildChat is how people really ask. Download its parquet files into
-data_review/system_design_raw/wildchat/ (part0.parquet, part1.parquet: about 120,000 conversations), then:
+the template, not the topic. WildChat is how people really ask. fetch does not download it: get two of its parquet
+files (about 120,000 conversations, 450 MB; accept the data set's terms on Hugging Face first if it asks), then label:
 
+    hf download allenai/WildChat-1M --repo-type dataset --include "data/train-0000[01]-*.parquet" --local-dir data_review/system_design_raw/wildchat
     python -m router_data.wildchat --limit 20000      # -> data_review/router_data/wildchat.jsonl ({"label", "prompt", "key"})
-Kept: the first message of English, non-toxic conversations, 5 words to 3,000 characters, no repeats.
+Every .parquet file under that folder is read. Kept: the first message of English, non-toxic conversations, 5 words to
+3,000 characters, no repeats. A rerun labels only what is missing.
 """
 
 from __future__ import annotations
@@ -19,8 +21,13 @@ from collections import Counter
 from router_data.files import OUT, RAW, key, read, write
 from router_data.groups import ALL_CLASSES
 
+FOLDER = RAW / "wildchat"
 LABELED = OUT / "wildchat.jsonl"
 CLASSES = [c for c in ALL_CLASSES if c != "none"]
+# Not the definitions of groups.py, on purpose. There a technical question is sorted into one of two groups; here any
+# message gets one of eight classes, so each class has one line. The saved labels were made with this text and a rerun
+# labels only new messages: changing it would mix two definitions in wildchat.jsonl (move that file away first).
+# build.py leaves out the performance and security labels made here.
 SYSTEM = """You sort ONE message a user sent to an AI assistant. Pick the single class of the main task, or "none".
 
 - debugging: a bug or error the user wants explained or fixed (crashes, error messages, wrong behaviour)
@@ -40,8 +47,11 @@ SCHEMA = {"type": "object", "additionalProperties": False, "required": ["label"]
 
 def prompts(limit: int) -> list[dict]:
     import pyarrow.parquet as pq
+    paths = sorted(FOLDER.rglob("*.parquet"))
+    if not paths:
+        raise SystemExit(f"no WildChat parquet files under {FOLDER}: download them first (the command is at the top of router_data/wildchat.py)")
     seen, rows = set(), []
-    for path in sorted((RAW / "wildchat").glob("*.parquet")):
+    for path in paths:
         table = pq.read_table(path, columns=["conversation", "language", "toxic"]).to_pylist()
         for r in table:
             text = (r["conversation"][0]["content"] if r["conversation"] else "").strip()

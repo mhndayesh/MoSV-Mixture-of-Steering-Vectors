@@ -1,6 +1,7 @@
 """The small pieces the trainer, the router and the tests share: the log, the output layer, the backward pass.
 
-Taken unchanged from the old RL code (v6/train.py, rl/policy.py; archived 2026-12-01).
+policy_backward and build_policy_batch are named after policy-gradient training. The trainer calls them with every
+weight ("advantage") set to 1, which makes the loss plain cross-entropy on the answer tokens (train.teach).
 """
 
 from __future__ import annotations
@@ -12,7 +13,7 @@ from pathlib import Path
 
 from mosv.config import CONFIG, path
 
-V6_TOPICS = ("story", "teaching", "debugging", "math_solving", "explanation", "professional_email", "engineering")  # the locked 300 prompts
+HEAD_CHUNK = 512  # positions sent through the output layer (262k words on Gemma) at a time: keeps memory flat
 
 
 def use_gguf_py() -> None:
@@ -22,7 +23,9 @@ def use_gguf_py() -> None:
 
 
 def recommended_sampling(hf: Path) -> dict:
-    """The model's own generation_config, with every other llama.cpp sampler written out as off (critical rule)."""
+    """The model's own generation_config, with every other llama.cpp sampler written out as off.
+
+    Written out because llama.cpp turns some samplers on by itself (min_p 0.05) when a request leaves them out."""
     g = json.loads((hf / "generation_config.json").read_text(encoding="utf-8"))
     return {"temperature": float(g.get("temperature", 1.0)), "top_k": int(g.get("top_k", 0)),
             "top_p": float(g.get("top_p", 1.0)), "min_p": 0.0, "typical_p": 1.0, "repeat_penalty": 1.0,
@@ -60,7 +63,7 @@ def logits(model, hidden, softcap: float):
     return torch.tanh(out / softcap) * softcap if softcap else out
 
 
-def policy_backward(model, softcap, batch, advantages, norm, head_chunk: int = 512) -> float:
+def policy_backward(model, softcap, batch, advantages, norm, head_chunk: int = HEAD_CHUNK) -> float:
     import torch
 
     hidden = text_core(model)(input_ids=batch["input_ids"], attention_mask=batch["attention_mask"],

@@ -1,4 +1,4 @@
-"""Gemma 4 GGUF host for MoSV experts: add per-layer MoE (llama.cpp arch gemma4) at the steer layers.
+"""Gemma 4 GGUF: write the base model plus the router and experts as per-layer MoE (llama.cpp arch gemma4).
 
 llama.cpp's gemma4 graph treats a layer as MoE when it has ffn_gate_inp, and then computes
     out = post_ffw_norm( post_ffw_norm_1(original MLP) + post_ffw_norm_2(experts(pre_ffw_norm_2(h))) )
@@ -18,21 +18,12 @@ import numpy as np
 ARCH = "gemma4"
 
 
-def empty_parts(n_expert: int, width: int, ff: int) -> dict[str, np.ndarray]:
-    """GGUF tensor suffix -> array (numpy order = reversed ggml dims). Expert 0 and all experts start at zero."""
-    ones = np.ones(width, np.float32)
-    return {"ffn_gate_inp.weight": np.zeros((n_expert, width), np.float32),
-            "ffn_gate_inp.scale": ones.copy(),
-            "pre_ffw_norm_2.weight": ones.copy(),
-            "post_ffw_norm_1.weight": ones.copy(),
-            "post_ffw_norm_2.weight": ones.copy(),
-            "ffn_gate_exps.weight": np.zeros((n_expert, ff, width), np.float16),
-            "ffn_up_exps.weight": np.zeros((n_expert, ff, width), np.float16),
-            "ffn_down_exps.weight": np.zeros((n_expert, width, ff), np.float16)}
-
-
 def build(source: Path, out: Path, layers: dict[int, dict[str, np.ndarray]], classes: list[str], ff: int) -> None:
-    """layers: steer layer -> {suffix: array} (see empty_parts). Writes `out`; base tensors copied as-is."""
+    """Write `out`: every tensor of `source` copied as-is, plus the new tensors of each steer layer.
+
+    layers: steer layer -> {GGUF tensor suffix: array}, as experts_gemma4.GemmaSteer.gguf_layers() gives it
+    (numpy order = reversed ggml dims).
+    """
     reader = gguf.GGUFReader(source)
     if reader.fields["general.architecture"].contents() != ARCH:
         raise SystemExit("source must be a gemma4 GGUF")
@@ -60,24 +51,3 @@ def build(source: Path, out: Path, layers: dict[int, dict[str, np.ndarray]], cla
     for _, t in tensors:
         writer.write_tensor_data(np.ascontiguousarray(t) if isinstance(t, np.ndarray) else t.data)
     writer.close()
-
-
-def slots(path: Path, layers: dict[int, dict[str, np.ndarray]]) -> dict[str, tuple[int, int]]:
-    """name -> (byte offset, size) of every added tensor; read once, then patch() rewrites them in place."""
-    names = {f"blk.{l}.{s}" for l, parts in layers.items() for s in parts}
-    return {t.name: (int(t.data_offset), int(t.n_bytes)) for t in gguf.GGUFReader(path).tensors if t.name in names}
-
-
-def patch(path: Path, layers: dict[int, dict[str, np.ndarray]], where: dict[str, tuple[int, int]]) -> int:
-    written = 0
-    with open(path, "r+b") as f:
-        for l, parts in layers.items():
-            for s, array in parts.items():
-                offset, size = where[f"blk.{l}.{s}"]
-                data = np.ascontiguousarray(array).tobytes()
-                if len(data) != size:
-                    raise ValueError(f"blk.{l}.{s}: {len(data)} bytes, slot holds {size}")
-                f.seek(offset)
-                f.write(data)
-                written += size
-    return written

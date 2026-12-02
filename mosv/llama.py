@@ -37,23 +37,18 @@ def is_loop(text: str) -> bool:
     return len(text) > LOOP_WINDOW * (LOOP_REPEATS + 1) and text[:-LOOP_WINDOW].count(tail) >= LOOP_REPEATS
 
 
-def sampling_fields(sampling: str, seed: int) -> dict:
-    if sampling == "greedy":
-        return {"temperature": 0}
-    return {**json.loads(sampling), "seed": seed}
+def answer(row: dict, port: int, max_new: int, sampling: str, seed: int = 0, thinking: str = "off", guide: str = "") -> dict:
+    """Stream one answer to row["prompt"]; closing the stream on a loop makes llama-server stop that slot.
 
-
-def answer(row: dict, port: int, max_new: int, sampling: str = "greedy", seed: int = 0, thinking: str = "off",
-           guide: str = "") -> dict:
-    """Stream one answer; closing the stream on a loop makes llama-server stop that slot."""
+    sampling = the sampler settings as a JSON string; thinking = "on" or "off"; guide = an optional system message.
+    """
     system = [{"role": "system", "content": guide}] if guide else []
-    request = {"messages": [*system, {"role": "user", "content": row["prompt"]}], **sampling_fields(sampling, seed),
-               "max_tokens": max_new, "stream": True, "stream_options": {"include_usage": True}}
-    if thinking != "template":
-        request["chat_template_kwargs"] = {"enable_thinking": thinking == "on"}
+    request = {"messages": [*system, {"role": "user", "content": row["prompt"]}], **json.loads(sampling), "seed": seed,
+               "max_tokens": max_new, "stream": True, "stream_options": {"include_usage": True},
+               "chat_template_kwargs": {"enable_thinking": thinking == "on"}}
     body = json.dumps(request).encode()
     req = urllib.request.Request(f"http://127.0.0.1:{port}/v1/chat/completions", body, {"Content-Type": "application/json"})
-    t, parts, size, checked, finish, tokens, thought = time.time(), [], 0, 0, None, None, []
+    parts, size, checked, finish, tokens = [], 0, 0, None, None
     with urllib.request.urlopen(req, timeout=7200) as stream:
         for line in stream:
             if not line.startswith(b"data: ") or line.strip() == b"data: [DONE]":
@@ -62,9 +57,7 @@ def answer(row: dict, port: int, max_new: int, sampling: str = "greedy", seed: i
             if chunk.get("usage"):
                 tokens = chunk["usage"]["completion_tokens"]
             for choice in chunk.get("choices", []):
-                delta = choice.get("delta", {})
-                thought.append(delta.get("reasoning_content") or "")
-                text = delta.get("content") or ""
+                text = choice.get("delta", {}).get("content") or ""
                 parts.append(text)
                 size += len(text)
                 finish = choice.get("finish_reason") or finish
@@ -73,7 +66,4 @@ def answer(row: dict, port: int, max_new: int, sampling: str = "greedy", seed: i
                 if is_loop("".join(parts)):
                     finish = "loop"
                     break
-    text = "".join(parts)
-    return {"id": row["id"], "source": row["source"], "prompt": row["prompt"], "answer": text,
-            "tokens": tokens, "chars": len(text), "finish": finish, "seconds": round(time.time() - t, 2),
-            "thinking": "".join(thought)}
+    return {"id": row["id"], "prompt": row["prompt"], "answer": "".join(parts), "tokens": tokens, "finish": finish}

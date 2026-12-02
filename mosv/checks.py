@@ -1,11 +1,13 @@
-"""The v6.0.1 judge: Haiku answers yes/no questions about ONE answer at a time (strict JSON).
+"""The judge: Claude Haiku answers a topic's yes/no questions about ONE answer at a time (strict JSON).
 
-Why this replaces the v6 training judge: v6 showed Haiku four answers to one prompt and asked for 1-5 scores plus a
-ranking. On Gemma it could not repeat its own choice (same winner 25.5% of the time; chance is 25%). One answer per
-call is the form that did repeat (the single-answer scorer gave the same overall score to 88% of answers when run
-twice), and concrete yes/no questions leave less room for taste than a 1-5 scale. Measured repeat rate: 95 to 98 %.
+Why this form: a judge must give the same verdict when asked twice. Shown four answers at once and asked for 1-5
+scores plus a ranking, Haiku picked the same winner 25.5 % of the time (chance is 25 %). One answer per call with
+concrete yes/no questions repeats itself 95 to 98 % of the time (measured).
 
-Other stages call run() and shares(). Nothing here starts a GPU job.
+Other modules call check_all() and shares(). Nothing here starts a GPU job.
+
+The API key: the ANTHROPIC_API_KEY variable, or [tools] api_key_file in mosv.toml (the documented ways). The variable
+STEERING_JUDGE_KEY_FILE, naming a key file, also still works.
 """
 
 from __future__ import annotations
@@ -14,14 +16,12 @@ import asyncio
 import json
 import os
 import re
-from pathlib import Path
 
-from mosv.behaviors import BEHAVIORS, questions
+from mosv.behaviors import questions
 from mosv.config import CONFIG, ROOT
-from mosv.files import append_row, read_rows
 
 MODEL = "claude-haiku-5-5"
-KEY_FILE_ENV = "STEERING_JUDGE_KEY_FILE"
+KEY_FILE_ENV = "STEERING_JUDGE_KEY_FILE"  # older name of the key file setting; mosv.toml is the documented place
 KEY_PATTERN = re.compile(r"sk-ant-[A-Za-z0-9_\-]{20,}")
 
 SYSTEM = """You check one answer against a list of yes/no questions. You receive a user's request and ONE answer to it.
@@ -52,11 +52,6 @@ def load_api_key() -> str:
     return match.group(0)
 
 
-def key(row: dict) -> tuple:
-    """What identifies one answer: the prompt id, how it was written (plain / told / reference), and the copy number."""
-    return (row["id"], row["variant"], row["copy"])
-
-
 def request(row: dict) -> dict:
     """The API request for one answer: its topic's questions in the system prompt, the request and answer as the user turn."""
     asked = questions(row["topic"])
@@ -82,11 +77,7 @@ async def check_one(client, gate: asyncio.Semaphore, row: dict) -> dict:
         if message.stop_reason != "end_turn":  # a refusal or a cut-off reply holds no complete verdict
             return {"error": f"stop_reason {message.stop_reason}"}
         verdict = json.loads(next(block.text for block in message.content if block.type == "text"))
-        usage = message.usage  # token counts, so a caller can add up what the checks cost (v8/reward.py)
-        tokens = {"input": usage.input_tokens or 0, "output": usage.output_tokens or 0,
-                  "cache_read": getattr(usage, "cache_read_input_tokens", 0) or 0,
-                  "cache_write": getattr(usage, "cache_creation_input_tokens", 0) or 0}
-        return {"pass": {name: bool(verdict[name]) for name in questions(row["topic"])}, "tokens": tokens}
+        return {"pass": {name: bool(verdict[name]) for name in questions(row["topic"])}}
     except anthropic.APIStatusError as error:      # the API answered with an error status, after the SDK's retries
         return {"error": f"HTTP {error.status_code}: {error.message}"}
     except anthropic.APIConnectionError as error:  # the network failed, after the SDK's retries
@@ -105,27 +96,6 @@ async def check_all(rows: list[dict], concurrency: int) -> list[dict]:
         return await asyncio.gather(*(check_one(client, gate, row) for row in rows))
     finally:
         await client.close()
-
-
-def run(answers: list[dict], out: Path, round_no: int = 1, concurrency: int = 16) -> list[dict]:
-    """Check every answer not yet checked in this round, append the verdicts to `out`, and return the round's rows.
-
-    round_no 2 judges the same answers a second time; gate.py compares the two rounds to see whether the checker
-    repeats itself. Failed calls are printed and NOT saved, so running the stage again retries exactly those.
-    Answers of a topic with no questions (math_solving, none) are skipped.
-    """
-    done = {key(r) for r in read_rows(out) if r["round"] == round_no}
-    todo = [a for a in answers if a["topic"] in BEHAVIORS and key(a) not in done]
-    results = asyncio.run(check_all(todo, concurrency)) if todo else []
-    failed = [(a, r["error"]) for a, r in zip(todo, results) if "error" in r]
-    for a, r in zip(todo, results):
-        if "pass" in r:
-            append_row(out, {"id": a["id"], "topic": a["topic"], "variant": a["variant"], "copy": a["copy"],
-                             "round": round_no, "pass": r["pass"]})
-    for a, error in failed[:5]:  # enough to see what went wrong without flooding the screen
-        print(f"check failed {key(a)}: {error}", flush=True)
-    print(f"checks round {round_no}: {len(todo) - len(failed)} new, {len(failed)} failed, {len(done)} already done", flush=True)
-    return [r for r in read_rows(out) if r["round"] == round_no]
 
 
 def shares(passed: dict[str, bool]) -> tuple[float, float]:

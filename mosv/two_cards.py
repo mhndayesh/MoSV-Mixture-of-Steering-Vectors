@@ -1,12 +1,13 @@
 """Train a model that is too big for one card: whole layers on each of two cards (train.py --cards 2).
 
-    card A (cuda:0, no display)   embeddings, the first layers, the final norm and the output layer
-    card B (cuda:1, the display)  the remaining layers, fewer of them
+    card A (cuda:0)  embeddings, the first layers, the final norm and the output layer
+    card B (cuda:1)  the remaining layers, fewer of them: it is taken to be the card that also drives the display
 
 The text goes A -> B -> A, so the rest of the trainer still sees everything on cuda:0. Every hand-off goes through the
-CPU, forward and backward: a direct card-to-card copy can start before the source card has finished (54 of 1,600
-copies wrong on this box; 0 through the CPU). This is a layer split, never tensor parallel. It makes a big model fit;
-it is not faster than one card, because the cards work in turns. Native Windows only: never both cards from WSL.
+CPU, forward and backward: a direct card-to-card copy can start before the source card has finished (measured: 54 of
+1,600 direct copies were wrong; 0 through the CPU). This is a layer split, never tensor parallel. It makes a big model
+fit; it is not faster than one card, because the cards work in turns. Refused under WSL, where using both cards at
+once froze the test machine.
 """
 
 from __future__ import annotations
@@ -22,7 +23,7 @@ CARDS = ("cuda:0", "cuda:1")
 def refuse_wsl() -> None:
     import platform
     if "microsoft" in platform.release().lower():
-        raise SystemExit("two cards from WSL froze this PC (2026-11-26): run --cards 2 in native Windows only")
+        raise SystemExit("--cards 2 is refused under WSL: both cards at once froze the test machine (2026-11-26). Run it in native Windows")
 
 
 def cut_at(layers: int, first_share: float) -> int:

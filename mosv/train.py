@@ -1,7 +1,7 @@
 """The trainer: normal fine-tuning of the experts on a file of finished answers, like training a LoRA.
 
-This is the project's default training method (owner, 2026-12-01). One command, one copy of the model on one card, no
-answer writing, no judge, no llama.cpp: read the data, forward, loss, backward, step.
+One command, one copy of the model on one card, no answer writing, no judge, no llama.cpp: read the data, forward,
+loss, backward, step.
 
     python -m mosv.train --run NAME                          # the model's own saved data (data_review/<model>/train.jsonl)
     python -m mosv.train --run NAME --data my_data.jsonl --none everyday.jsonl     # any data: one {"topic", "prompt", "answer"} per line
@@ -21,9 +21,10 @@ gap_closed = (base_ce - val_ce) / (base_ce - teacher_ce): 0 = nothing learned, 1
 Step 1 fits the router (which expert each token goes to) on this data and checks it on the held-out prompts; step 2
 trains the experts. --reuse-router skips step 1 and takes the model's saved router: use it to repeat a released run.
 
-Run in the ai-training-rocm-windows venv, repo root; PyTorch uses HIP 0, the card without the display. Set
-MOSV_MODEL=qwen4b for Qwen3-4B. Writes checkpoints/<model>/<run>/{log.jsonl, steer_XXXX.pt, steer.pt}; test a
-checkpoint with evaluate.py. Measured on Qwen3-4B (2026-12-01): 357 answers, 3 passes, 13.2 min, 10 GB.
+Run from the repo root. PyTorch uses the card set by --torch-hip. MOSV_MODEL picks the base model (model.py), e.g.
+MOSV_MODEL=qwen4b for Qwen3-4B. Writes checkpoints/<model>/<run>/{log.jsonl, steer_XXXX.pt, steer.pt}. Next: build the
+GGUF with mosv.build, then test it with mosv.compare. Measured on Qwen3-4B (2026-12-01): 357 answers, 3 passes,
+13.2 min, 10 GB.
 """
 
 from __future__ import annotations
@@ -37,29 +38,28 @@ import zlib
 from pathlib import Path
 
 from mosv.behaviors import guide, has_rules
-from mosv.core import Log, build_policy_batch, logits, policy_backward, text_core, token_chunks
+from mosv.core import HEAD_CHUNK, Log, build_policy_batch, logits, policy_backward, text_core, token_chunks
 from mosv.files import DATA, RUNS, read_rows
 from mosv.model import TARGET, make_steer, need, strength
 
 STOP = TARGET.stop   # the model's end-of-turn token: the last target of every answer, so the model learns where to stop
 MIN_ROWS = 20        # a topic with fewer kept answers than this is not trained (its tokens go to "none")
-MAX_GRAD_NORM = 1.0  # gradient clipping, the same value as v6
+MAX_GRAD_NORM = 1.0  # gradient clipping
 MEMORY_SHARE = 0.90  # of the card: a too-big run fails instead of spilling into system RAM and freezing the PC
-HEAD_CHUNK = 512     # positions sent through the 262k-word output layer at a time (keeps memory flat)
 
 
 def parse_args(argv=None):
     p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    p.add_argument("--run", required=True, help="name of the run folder under checkpoints/v6_0_1/")
+    p.add_argument("--run", required=True, help="name of the run folder under checkpoints/<model>/")
     p.add_argument("--data", type=Path, default=None, help="jsonl of {topic, prompt, answer}; default: the model's saved train.jsonl")
     p.add_argument("--epochs", type=int, default=3, help="passes over the kept answers")
     p.add_argument("--batch", type=int, default=16, help="answers per optimizer step")
     p.add_argument("--lr", type=float, default=1e-3, help="learning rate of the expert weights")
     # w2 scales how strongly a layer's experts push. It starts at 0 (model unchanged). Supervised gradients point
-    # the same way step after step, so a small rate is enough; in v6 w2 only drifted because its gradient was noise.
+    # the same way step after step, so a small rate is enough.
     p.add_argument("--w2-lr", type=float, default=3e-3)
     p.add_argument("--eval-every", type=int, default=25, help="steps between held-out checks (a checkpoint is saved at each)")
-    p.add_argument("--chunk-tokens", type=int, default=4096, help="rows x longest row per forward pass (v6 value: 12.5 GB peak)")
+    p.add_argument("--chunk-tokens", type=int, default=4096, help="rows x longest row per forward pass (the default peaked at 12.5 GB on Gemma 4 12B)")
     p.add_argument("--none", type=Path, default=None,
                    help="jsonl of everyday prompts ({\"prompt\"} or {\"prompt\", \"answer\"}): what the router must leave alone. Not needed with --router-data")
     p.add_argument("--router-data", type=Path, default=None,
@@ -67,10 +67,10 @@ def parse_args(argv=None):
     p.add_argument("--router-only", action="store_true", help="stop after step 1 (needs --router-data; --data is not needed)")
     p.add_argument("--reuse-router", nargs="?", type=Path, const=RUNS / "router.pt", default=None, metavar="FILE",
                    help="skip step 1: take a saved router (default: the model's, which repeats released runs)")
-    p.add_argument("--torch-hip", default="0", help="HIP 0 = Vulkan1, the card without the display")
+    p.add_argument("--torch-hip", default="0", help="the card PyTorch trains on: its number for HIP_VISIBLE_DEVICES / CUDA_VISIBLE_DEVICES")
     p.add_argument("--cards", type=int, choices=(1, 2), default=1,
-                   help="2 = split a model too big for one card over both (two_cards.py): slower, native Windows only")
-    p.add_argument("--first-share", type=float, default=0.6, help="--cards 2: share of the layers on the card without the display")
+                   help="2 = split a model too big for one card over both (two_cards.py): slower, refused under WSL")
+    p.add_argument("--first-share", type=float, default=0.6, help="--cards 2: share of the layers on the first card")
     p.add_argument("--seed", type=int, default=0)
     return p.parse_args(argv)
 

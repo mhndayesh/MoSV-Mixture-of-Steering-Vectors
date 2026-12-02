@@ -1,11 +1,11 @@
-"""v6 steer layers for Gemma 4 in PyTorch, matching mosv/gguf_gemma4.py (llama.cpp gemma4 per-layer MoE) exactly.
+"""Gemma 4 experts in PyTorch, matching mosv/gguf_gemma4.py (llama.cpp gemma4 per-layer MoE) exactly, so training = shipping.
 
 At each steer layer, with h = the residual entering the feed-forward block and m = the original MLP output:
     ffn_out = post_ffw_norm( rms(m) + w2 * rms(expert_k(rms(h))) ),  k = argmax router(h)
 router(h) = rms(h) / sqrt(width) @ gate.T (softmax top-1 -> weight 1), expert 0 = "none" (adds exactly 0).
 In HF Gemma4 the post_feedforward_layernorm runs after the MLP, so the hook replaces the MLP output m with
 rms(m) + w2 * rms(e); the layer's own post norm then gives llama.cpp's result. w2 (post_ffw_norm_2 weight) starts at
-zero, so a fresh Steer leaves the model unchanged, then grows smoothly; expert directions are trained through it.
+zero, so a fresh GemmaSteer leaves the model unchanged, then grows smoothly; expert directions are trained through it.
 Experts: down(gelu_tanh(gate x) * up x), like llama.cpp's LLM_FFN_GELU expert path.
 """
 
@@ -33,12 +33,8 @@ class GemmaSteer:
         self.experts = {l: {"gate": rnd(n, ff, width), "up": rnd(n, ff, width), "down": rnd(n, width, ff),
                             "w2": torch.zeros(width, device=device, requires_grad=True)} for l in layers}
         # routing counts stay on the card: reading them to the CPU inside the forward pass made the CPU wait for the
-        # GPU three times per pass, which left the GPU idle while the CPU queued the next work (v7 bench, 2026-11-27)
+        # GPU three times per pass, which left the GPU idle while the CPU queued the next work (measured 2026-11-27)
         self.routed = {l: torch.zeros(len(classes), device=device) for l in layers}
-        # optional [batch, tokens] mask of real tokens: padding is then left out of the routing counts (padding all
-        # looks alike and goes to one class, which made one class look far too big; v7, 2026-11-27)
-        self.valid = None
-        self.off = False  # True: every expert is skipped, so the model is plain Gemma (v8 --beta reads it there)
         self.h = {}
         self.hooks = []
 
@@ -64,11 +60,8 @@ class GemmaSteer:
     def _add(self, layer):
         def add(_module, _inputs, m):
             h = self.h.pop(layer)
-            if self.off:
-                return rms(m)  # what the hook gives with every expert at strength 0
             pick = self.route(layer, h)
-            real = self.valid if self.valid is not None and self.valid.shape == pick.shape else torch.ones_like(pick, dtype=torch.bool)
-            self.routed[layer] += torch.bincount(pick.flatten(), weights=real.flatten().float(), minlength=len(self.classes))
+            self.routed[layer] += torch.bincount(pick.flatten(), minlength=len(self.classes))  # padding tokens are counted too
             e = self.experts[layer]
             x = rms(h)
             extra = torch.zeros_like(m)
@@ -91,7 +84,7 @@ class GemmaSteer:
         return out
 
     def gguf_layers(self) -> dict[int, dict[str, np.ndarray]]:
-        """Arrays for moe/gemma_host.build / patch (expert 0 = zeros). post_ffw_norm_2 carries w2."""
+        """The arrays gguf_gemma4.build writes, per steer layer (expert 0 = zeros). post_ffw_norm_2 carries w2."""
         out = {}
         for l in self.layers:
             e = {k: v.detach().float().cpu() for k, v in self.experts[l].items()}

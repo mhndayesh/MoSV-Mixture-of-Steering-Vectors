@@ -1,7 +1,8 @@
-"""The locked groups (owner, 2026-12-02) and the one prompt that sorts a question into them.
+"""The locked groups (2026-12-02) and the one prompt that sorts a question into them.
 
 Six system-design branches were tried first: the router got 61-63 % of their unseen tokens right, because the branches
-overlap. Two groups get 86-87 %. Debugging is locked as it is. "none" = everything else: the model stays unchanged.
+overlap. With two groups it gets 83-87 % (performance) and 87-89 % (security) of unseen prompt tokens right
+(docs/ROUTER_PIPELINE.md, Result). Debugging is locked as it is. "none" = everything else: the model stays unchanged.
 Changing SYSTEM makes every saved label stale (label.py checks fingerprint()).
 """
 
@@ -10,7 +11,7 @@ from __future__ import annotations
 import zlib
 
 CLASSES = ["none", "debugging", "performance", "security"]  # MoSV-Qwen3-4B-Coder's router classes; "none" is the all-zero expert
-# More topics: each is one data set (data_review/v6/<topic>/train.jsonl), so its labels are known. Math is left out.
+# More topics: each is one data set (files.TOPIC_DATA/<topic>/train.jsonl), so its labels are known. Math is left out.
 MORE_TOPICS = ["story", "explanation", "professional_email", "teaching"]
 ALL_CLASSES = [*CLASSES, *MORE_TOPICS]
 GROUPS = ["performance", "security"]                        # the two a design question is sorted into

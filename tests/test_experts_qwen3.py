@@ -1,4 +1,4 @@
-"""Light tests for v5/ (Bonsai trainer): the steer layout matches the GGUF export and starts as a no-op. CPU only.
+"""Light tests for the Qwen3 experts (mosv/experts_qwen3.py): the layout matches the GGUF export and starts as a no-op. CPU only.
 
 Run: python -m pytest tests/test_experts_qwen3.py   (skips when torch is missing)
 """

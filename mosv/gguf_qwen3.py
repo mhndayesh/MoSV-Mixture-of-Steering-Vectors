@@ -1,9 +1,7 @@
-"""v4 step 3: write Qwen3-4B + the trained gates/experts as ONE GGUF that stock llama.cpp runs (arch hy_v3).
+"""Qwen3 GGUF: write the base model plus the router and experts as ONE file that stock llama.cpp runs (arch hy_v3).
 
-Run with the gguf-tools venv (torch + gguf-py):
-    python mosv/gguf_qwen3.py <qwen3-F16.gguf> <out.gguf> [--moe checkpoints/moe_v4/moe.pt]
-Without --moe, all experts are zeros: the output then equals plain Qwen exactly, which checks the host
-architecture (checked 2026-11-25: 5/5 greedy answers identical to the qwen3 GGUF, same speed).
+model.build_gguf calls build(). With all experts at zero the output equals plain Qwen3 exactly (checked 2026-11-25:
+5 of 5 greedy answers identical to the qwen3 GGUF, same speed).
 
 Why hy_v3: it is the one llama.cpp architecture with Qwen3's attention (per-head q/k RMSNorm before RoPE, NEOX
 RoPE, GQA) that lets each layer be dense OR MoE (a layer is MoE when it has ffn_gate_inp) and adds an always-on
@@ -12,44 +10,11 @@ shared expert and the topic experts sit next to it. Gating: sigmoid, top-1, weig
 expert's output is added with weight exactly 1.
 """
 
-import argparse
 import sys
 from pathlib import Path
 
 import gguf
 import numpy as np
-
-STEER_LAYERS = (9, 18, 27)
-
-
-def parse_args(argv=None):
-    p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    p.add_argument("source", type=Path, help="Qwen3 GGUF (arch qwen3)")
-    p.add_argument("out", type=Path)
-    p.add_argument("--moe", type=Path, help="checkpoints/moe_v4/moe.pt")
-    p.add_argument("--empty", type=int, default=9, help="without --moe: this many all-zero experts")
-    return p.parse_args(argv)
-
-
-def load_moe(path: Path) -> dict:
-    """Per layer: gate (n, width) f32, gate/up exps (n, ff, width) and down exps (n, width, ff) f16, expert 0 = 0."""
-    import torch
-
-    saved = torch.load(path, map_location="cpu", weights_only=True)
-    layers = {}
-    for layer in saved["layers"]:
-        e = saved["experts"][layer]
-        zero = lambda t: torch.cat([torch.zeros_like(t[:1]), t])  # noqa: E731  Expert 0 = "none".
-        layers[int(layer)] = {"gate_inp": saved["gate"][layer].float().numpy(),
-                              "gate_exps": zero(e["gate"]).half().numpy(), "up_exps": zero(e["up"]).half().numpy(),
-                              "down_exps": zero(e["down"]).half().numpy()}
-    return {"classes": saved["classes"], "ff": int(saved["ff"]), "layers": layers}
-
-
-def empty_moe(n: int, width: int, ff: int = 64) -> dict:
-    blank = {"gate_inp": np.zeros((n, width), np.float32), "gate_exps": np.zeros((n, ff, width), np.float16),
-             "up_exps": np.zeros((n, ff, width), np.float16), "down_exps": np.zeros((n, width, ff), np.float16)}
-    return {"classes": [f"e{i}" for i in range(n)], "ff": ff, "layers": {l: blank for l in STEER_LAYERS}}
 
 
 def copy_metadata(reader, writer, moe: dict) -> None:
@@ -91,18 +56,17 @@ def source_reader(path: Path):
     return reader
 
 
-def main(argv=None):
-    args = parse_args(argv)
-    reader = source_reader(args.source)
-    width = int(reader.fields["qwen3.embedding_length"].contents())
-    moe = load_moe(args.moe) if args.moe else empty_moe(args.empty, width)
-    write(reader, args.out, moe)
+def build(source: Path, out: Path, moe: dict) -> None:
+    """Write the full GGUF: the base copied from `source` (a qwen3 GGUF) plus the router and experts in `moe`.
+
+    moe is experts_qwen3.Steer.to_moe(): {"classes", "ff", "layers": {layer: {"gate_inp", "gate_exps", "up_exps", "down_exps"}}}.
+    """
+    write(source_reader(source), out, moe)
 
 
 def write(reader, out: Path, moe: dict) -> None:
     """Write the hy_v3 GGUF: every source tensor (steer-layer MLPs renamed to the shared expert) + gates/experts."""
-    args = argparse.Namespace(out=out)
-    writer = gguf.GGUFWriter(str(args.out), "hy_v3")
+    writer = gguf.GGUFWriter(str(out), "hy_v3")
     copy_metadata(reader, writer, moe)
     tensors = tensor_list(reader, moe)
     for name, t in tensors:
@@ -116,8 +80,4 @@ def write(reader, out: Path, moe: dict) -> None:
     for _, t in tensors:
         writer.write_tensor_data(t if isinstance(t, np.ndarray) else t.data)
     writer.close()
-    print(f"wrote {args.out} with experts {moe['classes']} at layers {sorted(moe['layers'])}")
-
-
-if __name__ == "__main__":
-    main()
+    print(f"wrote {out} with experts {moe['classes']} at layers {sorted(moe['layers'])}")

@@ -1,6 +1,6 @@
 """Two-card training, tested without cards: the split plan, the hand-off and its gradient, the clipping.
 
-Run (ai-training-rocm-windows venv, repo root):  python -m pytest tests/test_two_cards.py -q      (no GPU)
+Run (repo root):  python -m pytest tests/test_two_cards.py -q      (no GPU)
 """
 
 import pytest
