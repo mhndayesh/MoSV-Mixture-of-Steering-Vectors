@@ -11,7 +11,7 @@ what the code does. A script checked 612 table numbers against those files: 0 mi
 and the RL-era charts stay in `paper/archive/`.
 
 Still open: the audit figures that are in no tracked file (verdict flip rate, strict scores, shared-opening counts)
-are stated in words only; the mermaid diagram was not checked in a renderer.
+are stated in words only.
 
 ## T-002 Tune the routers with the experts on (done, 2026-12-02)
 
@@ -34,7 +34,8 @@ together.
 Conclusion: a small effect on both models. No tuned layer gained 1 point of routing accuracy, the three layers did
 not agree more often afterwards, and on Gemma the share of tokens that all three layers route right fell slightly.
 The test results before and after are within the noise of one judging round, so no gain is shown. The step stays
-optional: cheap insurance, not a gain.
+optional insurance, not a gain. It is not cheap: 3,206 s and 9,678 s, against about 1,167 s and 4,620 s for the
+experts' training of the same runs (steps times the median step time in the result files).
 
 The between-layers gap that this ticket was opened for is small. The same routers measured with the experts off
 (`router.held_out_accuracy`) and on (`router_tune.before`), mean per layer: Qwen layer 18 91.0 % and 90.3 %, layer 27
@@ -61,15 +62,8 @@ Still open, not touched by that pass:
 
 | File | Needs |
 |---|---|
-| `release/MoSV-Qwen3-4B-Coder/README.md` (line 105, "Router first") | a limit line: its routers were not tuned with the experts on, and it was not gated |
-| `paper/mosv.md` 4.4, 4.5, 8 Limits | goes into the rewrite (T-001): the gate, the tune, the measured before / after numbers |
 | `docs/history/REFERENCE.md` line 292, `TRAINING_BIBLE.md` line 209 ("Fitted once") | a pointer to the current order |
 | `docs/history/V6_GEMMA.md` line 303 ("not refitted afterwards") | true for v6.0.1: leave, add a pointer to the current order |
-| `docs/ROUTER_PIPELINE.md` Result table, `README.md` "Results so far", `results/README.md` | the results update: the new models' numbers; `results/mosv_qwen3_4b.json` is not listed in `results/README.md` yet |
-| `mosv/router.py` lines 3-4 | docstring: "Step 1 of every training run": not with `--reuse-router`, and the tune (step 3) is not named |
-| `mosv/experts_qwen3.py` line 6 | docstring: "fitted first and frozen": the tune refits the later layers' routers afterwards |
-| `mosv/train.py` line 28 | docstring: the list of written files lacks `router.pt`, `steer_tuned.pt`, `router_tuned.pt` |
-| `mosv/gate.py` lines 7-8 | docstring: "pass the guard no less often"; the code allows a fall of 0.05 and asks for a habit gain of 0.10 |
 
 Facts of the first version of this ticket that are still written in no doc:
 
@@ -86,7 +80,7 @@ Plan: train both base models with the current method, then state the claims on t
 
 Done, 2026-12-02:
 
-- Both models are trained and tested: same method, same data pools, same 286 held-out test prompts, seven topics each,
+- Both models are trained and tested: same method, same data pools (one exception: for debugging, story and teaching Qwen was given only the prompts of Gemma's 674 older kept answers), same 286 held-out test prompts, seven topics each,
   strict counts (better / worse / same), unfinished answers reported, one tracked result file per model.
 - Qwen3-4B, run `all7d` (`results/mosv_qwen3_4b.json`): 933 training answers; final test 218 / 9 / 59 better / worse /
   same; guard passes 206 -> 227 of 286.
@@ -104,7 +98,7 @@ Done, 2026-12-02:
 
 Still open:
 
-- **The rules** (T-006): the gate on Gemma, the three rule sets, then the topics that change are retrained and tested
+- **The rules** (T-006): the three rule sets, then the topics that change are retrained and tested
   again. The numbers above are of the models as trained before the gate existed.
 - **Limits stated without their counts.** Four findings of the audit are in the docs in words only, because no tracked
   file holds their numbers: how often a single verdict flips between two near-identical checkpoints, the strict score
@@ -114,9 +108,18 @@ Still open:
 ## T-006 Rules that cost soundness: gate them, then retrain those topics (open, 2026-12-02)
 
 Found by the audit of the two new models. The experts learn the answers the base model writes when told a topic's
-rules. For some topics those told answers pass the guard less often than the model's plain answers, and the trained
-model then shows the same loss. Gemma 4 12B, guard passes of plain / told / trained: security 100 % / 80 % / 71 %,
-explanation 74 % / 63 % / 58 %, professional_email 98 % / 78 % / 81 %.
+rules. For some topics those told answers pass the guard less often than the model's plain answers. Gemma 4 12B,
+guard passes on the same 40 training prompts per topic, plain -> told (the gate,
+`data_review/gemma12b/gate_rules1.json`): security 37 -> 34 of 40 (93 % -> 85 %), explanation 30 -> 25 (75 % ->
+63 %), performance 31 -> 27 (78 % -> 68 %), professional_email 31 -> 31 (78 % -> 78 %).
+
+- On the same training prompts the rules lowered the guard for security, explanation and performance, not for email.
+- Email is the topic with the clearest guard loss in the test (42 -> 34 of 43 final; 42 -> 35 before the tune). Why
+  it fell is not established.
+- What is established for email: the trained emails drop the sign-off and the sender line.
+
+Corrected 2026-12-02: the plain / told / trained percentages first written here mixed the base model's plain answers
+on the test prompts with told answers on training prompts, two different sets. They are removed.
 
 Built: `python -m mosv.gate` (plain against told on training prompts; a topic passes when the habits rise by 0.10 and
 the guard falls by 0.05 at most). It was not run before the current models were trained.
@@ -126,13 +129,17 @@ pass: debugging, performance, professional_email (guard 0.83 -> 0.80), security,
 0.65 -> 0.48), story (0.93 -> 0.78; the trained model's story guard did not fall on the test, so 40 prompts are few).
 
 Gemma 4 12B, same 40 prompts per topic, current rules (`data_review/gemma12b/gate_rules1.json`), habits and guard,
-plain -> told: pass: debugging (0.25 -> 0.62, 1.00 -> 1.00), story (0.64 -> 0.79, 0.95 -> 0.93), teaching (0.62 ->
-0.99, 0.85 -> 0.88); fail: explanation (guard 0.75 -> 0.63), performance (guard 0.78 -> 0.68), security (guard 0.93
--> 0.85), professional_email (habits 0.59 -> 0.69, just under the 0.10 gain; guard 0.78 -> 0.78).
+plain -> told: pass: debugging (0.25 -> 0.62, 1.00 -> 1.00), professional_email (0.59 -> 0.69, a gain of exactly
+0.10; 0.78 -> 0.78), story (0.64 -> 0.79, 0.95 -> 0.93), teaching (0.62 -> 0.99, 0.85 -> 0.88); fail, all three on
+the guard: explanation (0.31 -> 0.70, 0.75 -> 0.63), performance (0.54 -> 0.91, 0.78 -> 0.68), security (0.48 ->
+0.99, 0.93 -> 0.85). The first version of this result failed professional_email too: a rounding bug in the gate
+computed its habit gain of exactly 0.10 as 0.0999 (`docs/LOCKED_FIXES.md` F-11, fixed).
 
-The gate, run afterwards, sorts Gemma's topics the way the test did: the three topics that pass are the ones whose
-test results held (debugging, story, teaching: guard 114 -> 119 of 126 in the final test), and the four that fail
-hold the whole guard loss (138 -> 122 of 160).
+The gate, run afterwards, flags three of Gemma's topics and does not flag the one with the largest guard loss. In
+the final test the four topics that pass went from 156 to 153 guard passes of 169, and the three that fail from 96
+to 88 of 117. But professional_email passes the gate and lost most in the test (42 -> 34 of 43). So the gate is a
+useful check, not a sufficient one. The earlier claim here, that the gate orders Gemma's topics the way the test
+did, rested on the rounding bug and is withdrawn.
 
 Second versions of three rule sets were written and tried on Qwen3-4B (not in the code; the code holds the rules the
 released models were trained with):
@@ -151,7 +158,12 @@ released models were trained with):
   false; one comparison only when it works like the real thing". Qwen gate: guard 0.48 -> 0.55 (plain 0.65), habits
   0.73 -> 0.51. Still fails: this topic may not be trainable as a short-answer habit on these models.
 
-To do: run the gate on Gemma 4 12B with the current rules (all seven topics); settle the three rule sets with the
-gate on both models; decide per model which topics are trained (a topic that fails is left to "none"); write the
-answers again for the changed topics, retrain, test. One judge and 40 prompts make the gate noisy at its edge: use
-60-80 prompts, or a second judging round, before dropping a topic.
+To do:
+
+- Settle the three rule sets with the gate on both models.
+- Find out why Gemma's email guard fell in the test although the rules do not lower it on the training prompts. The
+  gate does not catch this loss, so passing the gate is not enough to call a topic safe.
+- Decide per model which topics are trained (a topic that fails is left to "none"); write the answers again for the
+  changed topics, retrain, test.
+- One judge and 40 prompts make the gate noisy at its edge: use 60-80 prompts, or a second judging round, before
+  dropping a topic.

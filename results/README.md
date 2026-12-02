@@ -26,8 +26,8 @@ Trained and tested 2026-12-02 with the current method, seven topics each, the sa
 
 | File | Model | Cited by |
 |---|---|---|
-| `mosv_qwen3_4b.json` | MoSV-Qwen3-4B (7 topics), run `all7d` | `README.md` "Results so far"; the card `release/MoSV-Qwen3-4B/README.md`; `docs/ROUTER_PIPELINE.md` (the router tune); `docs/LOCKED_FIXES.md` F-10; `TICKETS.md` T-002 |
-| `mosv_gemma4_12b.json` | MoSV-Gemma-4-12B (7 topics), run `g_all7b` | `README.md` "Results so far"; the card `release/MoSV-Gemma-4-12B/README.md`; `docs/LOCKED_FIXES.md` F-7 and F-10; `TICKETS.md` T-002 |
+| `mosv_qwen3_4b.json` | MoSV-Qwen3-4B (7 topics), run `all7d` | `paper/mosv.md` (every number and chart of this model); `README.md` "Results so far"; the card `release/MoSV-Qwen3-4B/README.md`; `docs/ROUTER_PIPELINE.md` (the router tune); `docs/LOCKED_FIXES.md` F-10; `TICKETS.md` T-002 |
+| `mosv_gemma4_12b.json` | MoSV-Gemma-4-12B (7 topics), run `g_all7b` | `paper/mosv.md` (every number and chart of this model); `README.md` "Results so far"; the card `release/MoSV-Gemma-4-12B/README.md`; `docs/LOCKED_FIXES.md` F-7 and F-10; `TICKETS.md` T-002 |
 
 ![Habit score per topic, base model and model with MoSV experts](../paper/figures/f1_habits.png)
 
@@ -65,11 +65,12 @@ Both files have the same top-level keys:
 | `layers` | the three expert layers |
 | `training_answers` | kept training answers per topic |
 | `trained`, `held_out` | how many of those answers were trained on, and how many were held out to measure the loss |
-| `router` | the router as first fitted, experts off: `texts` (fitted and held out), `sampled_tokens`, and `held_out_accuracy` per layer, for prompt and answer tokens, per class. In the Qwen file `texts` is the tune's count: the first fit was finished from its cache and did not count its texts |
+| `router` | the router as first fitted, experts off: `texts` (fitted and held out), `sampled_tokens`, and `held_out_accuracy` per layer, for prompt and answer tokens, per class. In the Qwen file `texts` is empty (`null`) on purpose: that router was fitted in an earlier run, the fit was finished from its pieces on disk, and its log holds no text count. The first of the file's `notes` gives the counts (79,043 fitted, 8,980 held out) |
 | `experts` | the experts' run: `steps`, `best_step`, the held-out loss of the plain model, of the plain model told the rules, and of the model at the best step (overall and per topic), `gap_closed`, the median seconds per step, the peak card memory in GB |
 | `test` | the test of the best checkpoint **before the router tune**: the tested GGUF (`file`, `bytes`, `sha256`), totals, and per topic the prompts, habit score (`behavior_*`), guard share, better / worse / same, mean tokens, unfinished answers (`cut_off_*`) and the pass share of each check (`checks`: `b1`-`b4` are the habits, `g1` the guard) |
 | `router_tune` | the tune: the checkpoint it started from, `texts`, per tuned layer whether the new router was `fitted` (taken) or the `earlier` one kept, accuracy `before` and `after` with the experts on, `layers_agree`, `layers_agree_and_right`, and `seconds` |
 | `test_after_router_tune` | the same test on the tuned checkpoint: **each model's final test** |
+| `notes` | a list of sentences on what the numbers alone do not show: the router was fitted in an earlier run and reused; the 286 test prompts were used on earlier runs, with those runs' results; the name the tested file is published under. The Gemma file also says where its training answers come from |
 
 Read them with the limits in `README.md` ("Read this with care") and on the two cards. The totals `guard_passed_*`
 are each topic's guard share times its prompts, rounded, then added.
@@ -78,7 +79,7 @@ are each topic's guard share times its prompts, rounded, then added.
 
 | File | Model | What it holds | Cited by |
 |---|---|---|---|
-| `coder_qwen3_4b.json` | MoSV-Qwen3-4B-Coder (Qwen3-4B; debugging, performance, security) | Test on 40 unseen prompts per topic: behavior and guard base vs MoSV, better / worse / same, mean tokens, cut-off answers; held-out loss; router text counts and fit time | `paper/mosv.md` section 6.3; the same numbers are on the card `release/MoSV-Qwen3-4B-Coder/README.md` |
+| `coder_qwen3_4b.json` | MoSV-Qwen3-4B-Coder (Qwen3-4B; debugging, performance, security) | Test on 40 held-out prompts per topic: behavior and guard base vs MoSV, better / worse / same, mean tokens, cut-off answers; held-out loss; router text counts and fit time | `README.md` "Earlier models"; the same numbers are on the card `release/MoSV-Qwen3-4B-Coder/README.md`. The current `paper/mosv.md` does not quote this file; the paper that did (its section 6.3) is in git history, before commit `43118aa` |
 
 ## Released v6.0.1 models
 
@@ -91,7 +92,7 @@ are each topic's guard share times its prompts, rounded, then added.
 | `v6_0_1_gate_guides_v1.json`, `v6_0_1_gate_guides_v2_20prompts.json` | The first two gate runs, 20 prompts per topic, with earlier versions of the rules | `docs/history/V6_GEMMA.md` 5.3 |
 | `v6_0_1_data.json` | Building the training set: 300 prompts per topic, how many answers were kept and why the others were dropped | `docs/history/V6_GEMMA.md` 5.4 and 5.6, `docs/history/REFERENCE.md`, `paper/archive/paper_v6_0_1.md` |
 | `v6_0_1_eval_dev_gemma_v601_steer_0025.json` ... `_0117.json` (5 files) | Dev, 60 prompts per topic, one file per checkpoint: used to pick checkpoint 100 | `docs/history/V6_GEMMA.md` 5.6, `paper/archive/paper_v6_0_1.md` 4.1 |
-| `v6_0_1_eval_test_gemma_v601_steer_0100.json` | **The locked test** of the released checkpoint: 257 judged prompts, six topics | the card `release/MoSV-Gemma-4-12B-v6.0.1/README.md` (its numbers), `docs/history/V6_GEMMA.md` 5.6, `paper/mosv.md` 6.5, `paper/archive/paper_v6_0_1.md` 4.2 |
+| `v6_0_1_eval_test_gemma_v601_steer_0100.json` | **The locked test** of the released checkpoint: 257 judged prompts, six topics | the card `release/MoSV-Gemma-4-12B-v6.0.1/README.md` (its numbers), `docs/history/V6_GEMMA.md` 5.6, `README.md` "Earlier models", `paper/archive/paper_v6_0_1.md` 4.2 |
 | `v6_0_1_verify_upd100.json` | The experts measured inside llama.cpp and in PyTorch on 24 prompts | the card, `docs/history/V6_GEMMA.md` 5.6, `paper/archive/paper_v6_0_1.md` 4.3 |
 | `v6_0_1_demo.md` | Chat demo, base vs MoSV, hand-written prompts, full answers | the card, `docs/history/V6_GEMMA.md`, `paper/archive/paper_v6_0_1.md` |
 | `speed_v6_0_1/` (`README.md`, `speed.json`, `outputs.md`) | Speed test on one and two cards: tables, every request with its timings, every answer. The raw llama.cpp logs are not in git | the card (link), `docs/history/V6_GEMMA.md` 5.7, `paper/archive/paper_v6_0_1.md` 4.4 |
@@ -103,7 +104,7 @@ are each topic's guard share times its prompts, rounded, then added.
 | `qwen4b_gate.json` | Headroom gate, 60 dev prompts per topic | `docs/history/QWEN3_4B_V6_0_1.md` section 7 |
 | `qwen4b_data.json` | Building the training set: 300 prompts per topic, kept 174 (debugging) and 213 (system design) | `docs/history/QWEN3_4B_V6_0_1.md` section 7 |
 | `qwen4b_eval_dev_qwen_sd_dbg_steer_0069.json` | Dev, 60 prompts per topic, six topics | `docs/history/QWEN3_4B_V6_0_1.md` section 7 |
-| `qwen4b_eval_test_qwen_sd_dbg_steer_0069.json` | **The test** of the released checkpoint: the locked prompts of five topics (43 each) and 60 system-design prompts | the card `release/MoSV-Qwen3-4B-v6.0.1/README.md` (its numbers), `docs/history/QWEN3_4B_V6_0_1.md` section 7, `paper/mosv.md` 6.5 |
+| `qwen4b_eval_test_qwen_sd_dbg_steer_0069.json` | **The test** of the released checkpoint: the locked prompts of five topics (43 each) and 60 system-design prompts | the card `release/MoSV-Qwen3-4B-v6.0.1/README.md` (its numbers), `docs/history/QWEN3_4B_V6_0_1.md` section 7, `README.md` "Earlier models" |
 
 The side-by-side PDF of every test answer is not in git, because it shows locked test prompts. It is in the model's
 Hugging Face repo.

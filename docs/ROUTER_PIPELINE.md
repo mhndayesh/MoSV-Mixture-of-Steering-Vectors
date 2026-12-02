@@ -96,8 +96,8 @@ python -m mosv.build --run NAME --checkpoint steer_tuned.pt
 
 - **Why one command.** Fitted in the experts' command, the router also reads the run's own training answers.
   `--router-only` followed by `--reuse-router` does not: that router knows only the answers in the router data.
-- **What that cost** ([LOCKED_FIXES.md](LOCKED_FIXES.md) F-7). The 78,620-text router data has 9,905 security prompts
-  but only 27 security answers, and when the model runs most routed tokens are answer tokens. Share of held-out
+- **What that cost** ([LOCKED_FIXES.md](LOCKED_FIXES.md) F-7). The 78,620-text router data has 9,905 security texts,
+  only 27 of them with an answer, and when the model runs most routed tokens are answer tokens. Share of held-out
   security answer tokens sent to the security expert:
 
 | | Router data alone (`--router-only`) | With the run's own answers |
@@ -132,9 +132,9 @@ python -m mosv.build --run NAME --checkpoint steer_tuned.pt
 - **Time and disk.** It reads the router's texts again once for each tuned layer: about two more router fits. It
   stores one layer at a time, so about a third of the disk of a full fit.
 
-Measured once: Qwen3-4B, 7 topics, 79,217 texts to fit and 9,008 held out, checkpoint `steer_0100.pt`, 3,206 s
-(53 min). Share of held-out tokens routed right with the experts on, as the mean over the 8 classes, prompts and
-answers together:
+Measured on two Qwen3-4B runs and one Gemma 4 12B run. The table is the final Qwen3-4B run (`all7d`): 7 topics,
+79,217 texts to fit and 9,008 held out, checkpoint `steer_0100.pt`, 3,206 s (53 min). Share of held-out tokens
+routed right with the experts on, as the mean over the 8 classes, prompts and answers together:
 
 | | Layer 9 (not tuned) | Layer 18 | Layer 27 |
 |---|---|---|---|
@@ -147,7 +147,15 @@ answers together:
 - Single classes moved both ways. Layer 27, prompt tokens: `none` 65.7 % -> 81.3 %, `explanation` 90.7 % -> 76.9 %.
 - The test on 286 held-out prompts (same sources and templates as the training prompts), better / worse / same against the base model: 223 / 9 / 54 before the tune,
   218 / 9 / 59 after. One judging round. Better fell by 5 prompts and same rose by 5: no gain shown.
-- So far the tune is cheap insurance, not a measured gain. Gemma 4 12B: the same (layer 24 kept its earlier router, layer 36 moved from 88.6 % to 89.1 %; `results/mosv_gemma4_12b.json`).
+- The final Gemma 4 12B run (`g_all7b`): 79,367 texts to fit and 9,044 held out, checkpoint `steer_0150.pt`,
+  9,678 s. Layer 24 kept its earlier router (90.1 %); layer 36 moved from 88.6 % to 89.1 %. `layers_agree`: 0.7760
+  before, 0.7535 after; `layers_agree_and_right`: 0.7407 before, 0.7354 after. The test: 186 / 29 / 71 before the
+  tune, 186 / 20 / 80 after (`results/mosv_gemma4_12b.json`).
+- The earlier Qwen3-4B run (`all7c`), test only: 218 / 6 / 62 before its tune and 228 / 3 / 55 after; guard passes
+  228 before and 217 after, of 286 (`notes` in `results/mosv_qwen3_4b.json`).
+- So far the tune is optional insurance, not a measured gain. It is not cheap: 3,206 s and 9,678 s in the two final
+  runs, against about 1,167 s and 4,620 s for the experts' training of the same runs (steps times the median step
+  time in the result files).
 - Numbers: [`results/mosv_qwen3_4b.json`](../results/mosv_qwen3_4b.json), `router_tune`, `test` and
   `test_after_router_tune`. The means in the table are computed from its per-class numbers.
 
@@ -183,9 +191,9 @@ python -m router_data.wildchat --limit 20000
 ## How to make data in groups
 
 1. **Choose few groups that do not overlap.** If a person would often say "both", merge them. Six system-design
-   branches were tried first: the router got 61-63 % of their unseen tokens right
+   branches were tried first: the router got 61-63 % of their held-out tokens right
    ([history](history/SYSTEM_DESIGN_BRANCHES.md)). The two groups here get 83-87 % (`performance`) and 87-89 %
-   (`security`) of unseen prompt tokens right ([Result](#result)).
+   (`security`) of held-out prompt tokens right ([Result](#result)).
 2. **One data set, one topic? Use it as it is** (debugging, everyday prompts). **Mixed data set? Sort it** with one
    Haiku call per question. A site name is only a hint: part of the DBA questions are about security, and the other way round.
 3. **Write the group definitions as decisions, not keywords**, and say where the border cases go (databases above).
@@ -284,7 +292,7 @@ This is MoSV-Qwen3-4B-Coder, the model the example made. Its experts were traine
 `performance` rules; the code now holds the second version (`mosv/branches.py`, `GROUPS`), so a new run will not
 repeat these numbers.
 
-Router (`router_v1`, Qwen3-4B, 36,458 texts fitted, 19 min): share of tokens of unseen text sent to the right class,
+Router (`router_v1`, Qwen3-4B, 36,458 texts fitted, 19 min): share of tokens of held-out text sent to the right class,
 over 4,137 held-out texts. `none` is given per layer (9 / 18 / 27), the others as the range over the three layers.
 
 | | none | debugging | performance | security |

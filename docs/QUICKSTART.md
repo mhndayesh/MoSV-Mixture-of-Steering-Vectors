@@ -152,9 +152,13 @@ with the topic's checks and guards, so the gate needs the key from step 4.
 
 - **A topic passes** when, from plain to told, the share of checks passed rises by at least 0.10 (the habits rise)
   and the share of guards passed falls by at most 0.05 (the guard holds).
-- **Why:** the experts learn the told answers. What the rules cost there, the trained model costs too. Measured on
-  Gemma 4 12B, guard passed by plain / told / trained answers: security 100 % / 80 % / 71 %
+- **Why:** the experts learn the told answers. What the rules cost there, the trained model is likely to cost too. Measured on
+  Gemma 4 12B, on the same 40 training prompts per topic, guard passes plain -> told: security 37 -> 34,
+  explanation 30 -> 25, performance 31 -> 27, professional email 31 -> 31
   ([LOCKED_FIXES.md](LOCKED_FIXES.md) F-10, `../TICKETS.md` T-006). That model was trained before the gate existed.
+- **What it does not catch:** the gate passes Gemma's professional email, yet that is the topic whose guard fell
+  most in the test (42 -> 34 of 43 answers). Why it fell is not established; what is established is that the
+  trained emails drop the sign-off and the sender line. The gate is a useful check, not a sufficient one.
 - It prints one line per topic: `PASS` or `FAIL`, then habits and guard, plain -> told.
 - `data/gate.json` holds the numbers, `data/gate.answers.jsonl` the answers, `data/gate.checks.jsonl` the verdicts.
   A rerun writes only what is missing.
@@ -251,10 +255,15 @@ Optional, and part of the full method (the trainer calls it step 3). Give the sa
 | `kept` | per tuned layer: `fitted` = the new router was taken, `earlier` = the router of step 9 stayed |
 
 - **Time:** it reads the router's texts again once for each tuned layer, so plan for about two more router fits.
-- **What it gained so far: little.** Measured once, on Qwen3-4B: at the two tuned layers the mean share of held-out
-  tokens routed right rose by under 1 point, and the test counts hardly moved: 223 / 9 / 54 before and 218 / 9 / 59
-  after, better / worse / same of 286 prompts ([numbers](ROUTER_PIPELINE.md#the-router-tune-step-8)). It is cheap
-  insurance, not a measured gain. Gemma 4 12B: the same (layer 24 kept its earlier router, layer 36 moved from 88.6 % to 89.1 %; `results/mosv_gemma4_12b.json`). On the example files: not run.
+- **What it gained so far: little.** Measured on two Qwen3-4B runs and one Gemma 4 12B run
+  ([numbers](ROUTER_PIPELINE.md#the-router-tune-step-8)). The two final runs:
+  - Qwen3-4B: at the two tuned layers the mean share of held-out tokens routed right rose by under 1 point (90.3 %
+    to 91.1 % and 89.8 % to 90.4 %). The test: 223 / 9 / 54 before and 218 / 9 / 59 after, better / worse / same of
+    286 prompts. 3,206 s (`results/mosv_qwen3_4b.json`).
+  - Gemma 4 12B: layer 24 kept its earlier router, layer 36 moved from 88.6 % to 89.1 %. The test: 186 / 29 / 71
+    before and 186 / 20 / 80 after. 9,678 s (`results/mosv_gemma4_12b.json`).
+  - It is optional insurance, not a measured gain, and it is not cheap: the experts' training of the same runs took
+    about 1,167 s and 4,620 s (steps times the median step time). On the example files: not run.
 
 ## 11. Build, compare, use
 
@@ -343,7 +352,8 @@ $env:MOSV_MODEL = "gemma12b"                # bash: export MOSV_MODEL=gemma12b
 - The built-in writer setting for `gemma12b` passes `--no-mmap` to `llama-server`. Upstream llama.cpp at commit
   `abca692` has `--load-mode` instead. If your `llama-server` refuses `--no-mmap`, set
   `server_flags = ["--load-mode", "none"]` under `[models.gemma12b]` in `mosv.toml`. Not tested.
-- No Gemma 4 12B model made this way is released yet.
+- MoSV-Gemma-4-12B was made this way and is released: <https://huggingface.co/mhndayesh/MoSV-Gemma-4-12B>
+  ([card](../release/MoSV-Gemma-4-12B/README.md)).
 
 ## Going further
 

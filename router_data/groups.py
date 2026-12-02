@@ -1,7 +1,7 @@
 """The locked groups (2026-12-02) and the one prompt that sorts a question into them.
 
-Six system-design branches were tried first: the router got 61-63 % of their unseen tokens right, because the branches
-overlap. With two groups it gets 83-87 % (performance) and 87-89 % (security) of unseen prompt tokens right
+Six system-design branches were tried first: the router got 61-63 % of their held-out tokens right, because the branches
+overlap. With two groups it gets 83-87 % (performance) and 87-89 % (security) of held-out prompt tokens right
 (docs/ROUTER_PIPELINE.md, Result). Debugging is locked as it is. "none" = everything else: the model stays unchanged.
 Changing SYSTEM makes every saved label stale (label.py checks fingerprint()).
 """

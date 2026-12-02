@@ -22,6 +22,8 @@ Part of **MoSV (Mixture of Steering Vectors)**: the base model stays frozen; sma
 27) are picked per token by a router, or "none", in which case the model answers as plain Qwen.
 Code and full pipeline: [GitHub](https://github.com/mhndayesh/MoSV-Mixture-of-Steering-Vectors) ·
 other models: [MoSV collection](https://huggingface.co/collections/mhndayesh/mosv-mixture-of-steering-vectors-models-6b0741f6d2a1ae60f85f3dbb).
+Newer: [MoSV-Qwen3-4B](https://huggingface.co/mhndayesh/MoSV-Qwen3-4B) (seven topics) ·
+[MoSV-Gemma-4-12B](https://huggingface.co/mhndayesh/MoSV-Gemma-4-12B) (the same seven topics on Gemma 4 12B).
 
 It teaches **how to answer**, not new facts. It is not trained to write code better.
 
@@ -61,7 +63,7 @@ claim that contradicts the request.
 **Cut off:** base answers that reached the 2,048-token cap did not finish, so the base token means for performance
 and security are capped, and base checks about the end of an answer may be understated.
 
-Router, tokens of unseen text sent to the right expert (4,137 held-out texts; "none" at layers 9 / 18 / 27, the
+Router, tokens of held-out text sent to the right expert (4,137 held-out texts; "none" at layers 9 / 18 / 27, the
 others as the range over the three layers):
 
 | | none | debugging | performance | security |

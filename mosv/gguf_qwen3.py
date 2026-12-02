@@ -1,4 +1,4 @@
-"""Qwen3 GGUF: write the base model plus the router and experts as ONE file that stock llama.cpp runs (arch hy_v3).
+"""Qwen3 GGUF: write the base model plus the router and experts as ONE file in llama.cpp's hy_v3 architecture.
 
 model.build_gguf calls build(). With all experts at zero the output equals plain Qwen3 exactly (checked 2026-11-25:
 5 of 5 greedy answers identical to the qwen3 GGUF, same speed).

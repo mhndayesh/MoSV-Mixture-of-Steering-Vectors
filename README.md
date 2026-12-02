@@ -101,7 +101,7 @@ This model has three topics: **debugging**, **performance** and **security**. So
 3. **Answer:** instead of one confident guess, the model is pushed to name the clue (large file, `OutOfMemoryError`, since 2.3),
    tie each possible cause to it, and say how to confirm it, such as "open the same file in 2.2 and compare memory".
 
-*This shows the idea; it is not a real output. The habits are learned partly, not always: on 40 unseen bug reports the base
+*This shows the idea; it is not a real output. The habits are learned partly, not always: on 40 held-out bug reports the base
 model passed 0.09 of the debugging checks and this model 0.59 ([Earlier models](#earlier-models)).*
 
 ## How a model is trained
@@ -120,13 +120,16 @@ model passed 0.09 of the debugging checks and this model 0.59 ([Earlier models](
 In short: the model is told how to behave, its usable answers are kept, and the experts learn to behave that way without
 being told.
 
-- **Why the gate:** the experts learn the told answers, so what the rules cost there, the trained model costs too
+- **Why the gate:** the experts learn the told answers, so what the rules cost there, the trained model is likely to cost too
   ([docs/LOCKED_FIXES.md](docs/LOCKED_FIXES.md) F-10). The gate only reports. The released models were trained before
   it existed.
-- **What the tune gained so far:** little. Measured once, on Qwen3-4B: the two tuned layers routed under 1 point more
-  of the held-out tokens right (mean over the classes), and the test counts hardly moved
-  ([numbers](docs/ROUTER_PIPELINE.md#the-router-tune-step-8)). It is cheap insurance, not a measured gain. Gemma 4 12B:
-  measured since, see [Results so far](#results-so-far).
+- **What the tune gained so far:** little. Measured on two Qwen3-4B runs and one Gemma 4 12B run. In the two final
+  runs each tuned layer routed under 1 point more of the held-out tokens right (mean over the classes; Gemma's layer
+  24 kept its earlier router), and the test counts moved within the noise: Qwen 223 / 9 / 54 before and 218 / 9 / 59
+  after, Gemma 186 / 29 / 71 and 186 / 20 / 80, better / worse / same of 286 prompts
+  ([numbers](docs/ROUTER_PIPELINE.md#the-router-tune-step-8)). It is optional insurance, not a measured gain, and it
+  takes time: 3,206 s on Qwen3-4B and 9,678 s on Gemma, more than the experts' training itself (about 1,167 s and
+  4,620 s: steps times the median step time in the result files).
 - `python -m mosv.summary` writes one result file per trained model: numbers only, no prompts and no answers.
 
 **No reinforcement learning (RL) in the current method.** v1-v3, v5 and v6.0 used RL; v4 was distilled from v3's vectors.
@@ -140,7 +143,8 @@ Two groups of numbers. The **two current models** were made with the current met
 
 ### The two current models
 
-Trained, tested and published 2026-12-02: same method, same data pools, same 286 test prompts, seven topics each
+Trained, tested and published 2026-12-02: same method, same data pools (one exception, for the training prompts of
+debugging, story and teaching: [paper](paper/mosv.md), section 3.2), same 286 test prompts, seven topics each
 (debugging, explanation, performance, professional email, security, story, teaching). **On Hugging Face:**
 [mhndayesh/MoSV-Qwen3-4B](https://huggingface.co/mhndayesh/MoSV-Qwen3-4B) and
 [mhndayesh/MoSV-Gemma-4-12B](https://huggingface.co/mhndayesh/MoSV-Gemma-4-12B), both in the
@@ -194,6 +198,7 @@ checkpoint after the router tune (`test_after_router_tune` in the result file).
   the base answer to the same prompt.
 - **Guard passes:** the number of answers that pass the topic's one guard question (the stored share times the prompts).
 - **Answers that did not finish** (cut at 2,048 tokens or stopped for looping), base → model: Qwen 27 → 5, Gemma 1 → 0.
+  Gemma's one base answer is neither cut nor a loop: it has no finish reason and stops at 1,437 characters.
 - **Before the router tune** (the same experts with the routers as first fitted; `test` in the result files),
   better / worse / same and guard passes: Qwen 223 / 9 / 54 and 206 → 227; Gemma 186 / 29 / 71 and 252 → 231.
 
@@ -222,8 +227,10 @@ Both charts are made by [`paper/make_figures.py`](paper/make_figures.py) from th
    from the length cap: 27 base answers did not finish against 5 of the model's, and an unfinished answer fails the
    guard more easily. Teaching is the only clear gain (19 → 29 of 43). Explanation is not above base (26 → 24 of 43).
 5. **Gemma shows the habits more often but passes the guard less often than base Gemma:** 252 → 241 (231 before the
-   tune). Professional email lost in both tests (42 → 34 of 43; 35 before the tune). The cause is the rules: base
-   Gemma told the rules already passes the guard less often than plain Gemma, and the experts learn those answers
+   tune). Professional email is the clearest loss, in both tests (42 → 34 of 43; 35 before the tune), and why it fell
+   is not established. On the same 40 training prompts per topic, telling base Gemma the rules lowered the guard for
+   security (37 → 34), explanation (30 → 25) and performance (31 → 27), not for email (31 → 31). What is established
+   for email: the trained emails drop the sign-off and the sender line
    ([docs/LOCKED_FIXES.md](docs/LOCKED_FIXES.md) F-10, `TICKETS.md` T-006). Performance lost 6 in the final test
    (30 → 24 of 40) and nothing before the tune (30 → 30): by point 2 that is within the noise.
 6. **Some habits were not learned,** and the topic means hide it. Debugging "states no invented name as fact": Qwen
@@ -231,7 +238,15 @@ Both charts are made by [`paper/make_figures.py`](paper/make_figures.py) from th
    "opens on something specific": 4 → 3 of 43. Gemma explanation "gives an example" fell: 39 → 24 of 43. The model
    cards have every habit.
 7. **The router tune made no measurable difference** on either model: compare the "before" line with the tables.
-8. **English only, one setup, research only.** Trained and run on the hardware and software named at the top of this
+8. **The final test is not a first look.** The same 286 prompts were used on earlier runs the same day: Qwen run
+   `all7c` (218 / 6 / 62 better / worse / same, guard 228 of 286; after its router tune 228 / 3 / 55, guard 217) and
+   Gemma run `g_all7` (159 / 42 / 85, guard 232 against 252 for the base). Then training answers were added for
+   explanation and professional email (Qwen: 20 → 107 and 27 → 171; Gemma: 20 → 90 and 20 → 142) and the final runs
+   were trained. On Qwen, step 75 of the final run (231 / 9 / 46, guard 216) and a trial with other email rules
+   (224 / 4 / 58, guard 217) were tested too. Each shipped checkpoint is the one with the lowest held-out loss, and
+   none was chosen by its test result. But the decision to add training data for two topics was made after test
+   results had been seen (`notes` in the two result files).
+9. **English only, one setup, research only.** Trained and run on the hardware and software named at the top of this
    page. What went wrong on the way and what fixed it: [docs/LOCKED_FIXES.md](docs/LOCKED_FIXES.md).
 
 ### Earlier models
@@ -245,7 +260,7 @@ versions did, not as results of the current method.
 
 | Model | Released | Base file | Made with | Test |
 |---|---|---|---|---|
-| [MoSV-Qwen3-4B-Coder](https://huggingface.co/mhndayesh/MoSV-Qwen3-4B-Coder) | 2026-12-02 | Qwen3-4B-Instruct-2507, Q8_0 | the first run of the router pipeline: first version of the performance rules; performance and security answers not checked before training | 40 unseen prompts per topic; **not** a locked test |
+| [MoSV-Qwen3-4B-Coder](https://huggingface.co/mhndayesh/MoSV-Qwen3-4B-Coder) | 2026-12-02 | Qwen3-4B-Instruct-2507, Q8_0 | the first run of the router pipeline: first version of the performance rules; performance and security answers not checked before training | 40 held-out prompts per topic; **not** a locked test |
 | [MoSV-Qwen3-4B v6.0.1](https://huggingface.co/mhndayesh/MoSV-Qwen3-4B-v6.0.1) | 2026-12-01 | Qwen3-4B-Instruct-2507, Q8_0 | the v6.0.1 method: a headroom gate first; every training answer checked and kept only if it beat the plain answer | locked test: 43 debugging and 60 system-design prompts |
 | [MoSV-Gemma-4-12B v6.0.1](https://huggingface.co/mhndayesh/MoSV-Gemma-4-12B-v6.0.1) | 2026-11-27 | Gemma 4 12B, Q4_K_M | the v6.0.1 method; trained on the full weights loaded in 4-bit, shipped as a Q4_K_M file | locked test: 43 prompts per topic |
 
@@ -275,7 +290,8 @@ before any training and scored once.
 
 ### Experts in each earlier model
 
-Each model also has a "none" slot (all zeros): prompts outside its topics are answered by the plain base model.
+Each model also has a "none" slot (all zeros): tokens the router sends to "none" pass through unchanged. The router
+is not perfect, so other prompts can change too.
 
 | Model | Expert layers | Expert | What it teaches |
 |---|---|---|---|

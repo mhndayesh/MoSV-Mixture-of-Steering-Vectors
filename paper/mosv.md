@@ -26,8 +26,9 @@ same number on 59; its answers passed the guard, a broad soundness question, 227
 MoSV-Gemma-4-12B: 186 better, 20 worse, 80 the same; guard 241 against 252, so on Gemma the habits cost some
 soundness. Answers got shorter in every topic. The main caveats: the test prompts are held out but come from the same
 data sets and templates as the training prompts; there is one judge, one judging round and no human reading, and the
-same judge chose the training answers; the guard says little about whether an answer is right; and between two
-nearly identical checkpoints a topic's counts moved by up to 9 answers.
+same judge chose the training answers; the guard says little about whether an answer is right; between two
+nearly identical checkpoints a topic's counts moved by up to 9 answers; and the final test was not a first look,
+because earlier runs had been tested on the same prompts before training answers were added for two topics.
 
 ## 1. The idea
 
@@ -101,8 +102,8 @@ the box at the bottom shows what one expert is inside. Drawn from the code: `mos
 3,840 are `hidden_size` in each model's `config.json`, which is not in git; `README.md` and `docs/ROUTER_PIPELINE.md`
 also give them.*
 
-The PyTorch code computes what llama.cpp computes from the file, so what is trained is what ships. The two model
-families differ in where the expert sits:
+The PyTorch code is written to compute what llama.cpp computes from the file; this was not measured with the experts
+on for these two files. The two model families differ in where the expert sits:
 
 | | Qwen3-4B (llama.cpp architecture `hy_v3`) | Gemma 4 12B (llama.cpp architecture `gemma4`) |
 |---|---|---|
@@ -153,8 +154,14 @@ python -m mosv.gate --prompts prompts_train.jsonl --out data/gate
   passed falls by at most 0.05. The gate only reports.
 
 **The gate did not choose the topics of these two models: it did not exist yet** (sections 4.5 and 5). Run
-afterwards on Qwen3-4B, five topics passed and two failed: explanation (guard 0.65 to 0.48) and story (0.93 to 0.78)
-(`TICKETS.md`, T-006).
+afterwards on Qwen3-4B, five topics passed and two failed: explanation (guard 0.65 to 0.48) and story (0.93 to 0.78).
+Run afterwards on Gemma 4 12B, four topics passed (debugging, professional email, story, teaching) and three failed,
+all three on the guard: explanation (0.75 to 0.63), performance (0.78 to 0.68) and security (0.93 to 0.85). The gate
+reports are private files (`data_review/qwen4b/gate_rules1.json`, `data_review/gemma12b/gate_rules1.json`); their
+numbers are in `TICKETS.md`, T-006.
+
+**The gate is a useful check, not a sufficient one.** It does not flag Gemma's professional email, the topic with
+the largest guard loss in the test (section 4.5).
 
 ### 2.3 Step 1: the training answers
 
@@ -200,9 +207,18 @@ One command fits the router, then trains the experts. `FOLDER` holds the router 
    router sends to that class, for prompt tokens and answer tokens separately. Every token of a text carries the
    text's label. A text whose prompt is held out is not fitted.
 
-For Gemma's final run the router of an earlier run of the same day (`g_all7`) was reused. It had read fewer of the
-answers: 79,236 texts to fit and 9,014 held out, against 79,367 and 9,044 in the final run's tune (`router.texts`,
-`router_tune.texts`).
+Both final runs reused the router of an earlier run of the same day (`--reuse-router`). So each shipped router was
+first fitted with fewer answers than the final run trained on:
+
+- **Qwen3-4B:** fitted in run `all7c` with that run's 630 training answers, on 79,043 texts with 8,980 held out. The
+  final run `all7d` trained on 833 answers.
+- **Gemma 4 12B:** fitted in run `g_all7` with that run's 984 training answers, on 79,236 texts with 9,014 held out.
+  The final run `g_all7b` trained on 1,146 answers.
+
+Sources: the `notes` of the two result files, and `router.texts` for Gemma. For Qwen3-4B `router.texts` is empty on
+purpose: that fit was finished from its pieces on disk and logged no text count, and the first note gives the counts.
+The tunes of the final runs read 79,217 texts with 9,008 held out (Qwen3-4B) and 79,367 with 9,044 (Gemma)
+(`router_tune.texts`).
 
 ### 2.5 Step 3: the experts
 
@@ -218,7 +234,8 @@ Progress needs no judge. Three losses per answer token are measured on the held-
 model), **told** (the plain model with the rules in its system message) and **with experts**. `gap_closed` =
 (base - with experts) / (base - told): 0 means nothing learned, 1 means the model finds the answers as likely as if
 it had been told. A checkpoint is saved every 25 steps and at the end. **The one with the lowest held-out loss is
-built.** It was fixed before any test answer was written.
+built.** It is chosen by that loss, never by a test result. The test prompts had been used before, on earlier runs
+(section 6, limit 10).
 
 ### 2.6 Step 4: the router tune
 
@@ -271,7 +288,8 @@ python -m mosv.summary --run NAME --report data/report --tuned-report data/repor
 - **Habit score:** the share of the four checks passed, averaged over a topic's prompts.
 - **Better / worse / same:** the number of prompts where the model's answer passes more, fewer or as many of the
   four checks as the base answer to the same prompt. The guard is counted apart, as **guard passes**.
-- **Cut off:** answers cut at 2,048 tokens or stopped as a loop.
+- **Cut off:** answers cut at 2,048 tokens or stopped as a loop. One Gemma base answer is counted here that is
+  neither (section 4.3).
 
 `mosv.summary` writes the one result file per model that this paper reads: numbers only.
 
@@ -293,9 +311,11 @@ No data set's texts are in git. The result files hold numbers only.
 ### 3.1 The router data
 
 One labeled set for both models: 78,620 texts to fit and 8,908 held out, in 8 classes, "none" and the seven topics
-(`docs/ROUTER_PIPELINE.md`, section Memory). The scripts in `router_data/` make it. With each run's own answers
-added, the routers were fitted on 79,217 texts (Qwen3-4B) and 79,236 (Gemma) and checked on 9,008 and 9,014
-(`router.texts`).
+(`docs/ROUTER_PIPELINE.md`, section Memory). The scripts in `router_data/` make it. With a run's own answers added,
+the shipped routers were first fitted on 79,043 texts (Qwen3-4B, in run `all7c`) and 79,236 (Gemma, in run `g_all7`)
+and checked on 8,980 and 9,014 held-out texts (section 2.4; Qwen3-4B: the first of the result file's `notes`; Gemma:
+`router.texts`). The 79,217 and 9,008 texts of the Qwen3-4B file are those of the final run's router tune
+(`router_tune.texts`).
 
 | Class | Where its texts come from | How the label was made |
 |---|---|---|
@@ -310,12 +330,15 @@ added, the routers were fitted on 79,217 texts (Qwen3-4B) and 79,236 (Gemma) and
   fitted on them alone learns the template, not the topic.
 - **Held out by prompt.** One prompt in ten is held out by a hash of its text, with all its answers on the same side
   (`router_data/files.py`). Dev and test prompts of the topics are removed first (`router_data/collect.py`).
-- **Prompts outnumber answers:** 9,905 security prompts but only 27 security answers (`docs/LOCKED_FIXES.md`, F-7).
+- **Few texts have an answer:** 9,905 security texts, only 27 of them with an answer (`docs/LOCKED_FIXES.md`, F-7).
   The per-class counts of the whole set are in no tracked file.
 
 ### 3.2 The training prompts
 
-Both models were given the same pool of training prompts. Its file is not in git and its size is in no tracked file.
+Both models were given the same pool of training prompts for explanation, performance, professional email and
+security. For debugging, story and teaching they were not: Qwen3-4B was given only the prompts of the 674 answers
+that Gemma's older build had kept (section 2.3), not the full pool. The pool's file is not in git and its size is in
+no tracked file.
 
 - **Performance and security:** design questions from the fit side of the router data, clearly labeled, then scored
   by Haiku from 1 to 5 on three points: a situation of the asker's own, enough detail, a real trade-off. A question
@@ -340,6 +363,8 @@ near-duplicate test prompt in the training or router-fit data; its files are not
   are the locked test of the earlier models, used before.
 - The performance and security prompts were filtered by Haiku for quality, like the training prompts. All 74 are
   also in the router's held-out file, on which the tune's keep-the-better choice is scored.
+- The 286 prompts were used to test earlier runs of the same day, before the training answers of two topics were
+  extended (section 6, limit 10).
 
 ## 4. Results
 
@@ -568,7 +593,8 @@ measured gain. It is optional insurance, and it cost 3,206 s on Qwen3-4B and 9,6
   297 tokens on Qwen3-4B, 776 to 239 and 983 to 275 on Gemma. Length was not a training target; the told answers are
   shorter and the experts learn them.
 - **Cut-off answers.** The Qwen3-4B base did not finish 27 of 286 answers within 2,048 tokens, 16 of them on
-  performance and 9 on security. The model with experts did not finish 5. On Gemma: 1 against 0.
+  performance and 9 on security. The model with experts did not finish 5. On Gemma: 1 against 0. That one Gemma base
+  answer was neither cut at the cap nor stopped as a loop: it has no finish reason and stops at 1,437 characters.
 
 ### 4.4 Per habit, and the habits that were not learned
 
@@ -662,36 +688,54 @@ real loss (below).
 - **Teaching is the only clear gain:** 19 to 29 of 43, with no cut-off answer in either arm.
 - Explanation is not above base: 26 to 24 of 43.
 - Professional email: the guard barely moved (41 to 40 of 43), yet the emails lost parts. `TICKETS.md` (T-006)
-  counts a greeting in 34, a sign-off in 28 and the sender's name in 28 of this model's 43 test emails.
+  counts a greeting in 34, a sign-off in 28 and the sender's name in 28 of the 43 emails of the test before the
+  tune, not of the final file. For the final file there is a phrase count by the audit, not in a tracked file: a
+  sign-off phrase in about 33 of its 43 emails, against 43 of the base model's.
 
 **Gemma 4 12B: the guard fell, 252 to 241 of 286** (231 before the tune).
 
 - **Professional email** fell in both tests: 42 to 34 of 43 (35 before the tune). This loss is real. By the audit,
-  the trained emails drop the sign-off and the sender line, as on Qwen3-4B.
+  the trained emails drop the sign-off and the sender line, as on Qwen3-4B: a phrase count by the audit, not in a
+  tracked file, finds a sign-off phrase in about 14 of the 43 final emails, against 43 of the base model's.
 - **Explanation** fell from 32 to 25 of 43 before the tune and stands at 31 in the final test.
 - **Security** fell from 34 to 24 of 34 before the tune and stands at 33 in the final test. **Performance** was
   30 to 30 of 40 before the tune and is 30 to 24 in the final test. Swings of this size are noise (section 4.6):
   neither is a loss or a recovery.
 
-**The loss comes from the rules.** The experts learn the answers the base model writes when told the rules. For three
-topics those told answers already pass the guard less often than plain ones, and the trained model follows. Gemma
-4 12B, share of answers that pass the guard (`docs/LOCKED_FIXES.md`, F-10; `TICKETS.md`, T-006):
+**What the rules cost, and what is not explained.** The experts learn the answers the base model writes when told
+the rules. The gate, run on Gemma 4 12B after the model was trained, measures what the rules do to the guard on the
+same prompts: 40 training prompts per topic, each answered plain and told. Answers that pass the guard
+(`data_review/gemma12b/gate_rules1.json`, a private file; `docs/LOCKED_FIXES.md`, F-10; `TICKETS.md`, T-006):
 
-| Topic | Plain answers | Told answers | Trained model, test before the tune |
-|---|---|---|---|
-| security | 100 % | 80 % | 71 % |
-| explanation | 74 % | 63 % | 58 % |
-| professional email | 98 % | 78 % | 81 % |
+| Topic | Plain, 40 training prompts | Told, the same 40 prompts | Gate | The test, other prompts: base → model (final) |
+|---|---|---|---|---|
+| security | 37 (93 %) | 34 (85 %) | fails | 34 → 33 of 34 |
+| explanation | 30 (75 %) | 25 (63 %) | fails | 32 → 31 of 43 |
+| performance | 31 (78 %) | 27 (68 %) | fails | 30 → 24 of 40 |
+| professional email | 31 (78 %) | 31 (78 %) | passes | 42 → 34 of 43 |
 
-The tracked files do not say on which prompts the plain and told shares were measured. Keeping only told answers
-that pass the guard did not prevent the loss: the model learns the style and uses it on every prompt of the topic.
-Rewritten rules were tried on Qwen3-4B afterwards and are not settled: fuller email rules brought the sign-off back
-in 43 of 43 test emails, but the share of emails whose facts are all given or placeholders fell from 0.84 to 0.26
+- **On the same training prompts the rules lowered the guard for security, explanation and performance. They did
+  not lower it for professional email.**
+- **Professional email is the topic with the clearest guard loss in the test** (42 to 34 of 43; 42 to 35 before the
+  tune), **and why it fell is not established.** What is established: the trained emails drop the sign-off and the
+  sender line.
+- The last column is measured on the test prompts, a different set. The base rates of the two sets differ: base
+  Gemma passes the email guard on 42 of 43 test prompts and on 31 of 40 training prompts. So a plain share from one
+  set cannot be set against a told share from the other.
+- In the final test the three topics the gate fails went from 96 to 88 guard passes of 117, and the four it passes
+  from 156 to 153 of 169. The gate flags three of Gemma's topics and does not flag email: a useful check, not a
+  sufficient one.
+
+Keeping only told answers that pass the guard did not prevent the loss. Rewritten rules were tried on Qwen3-4B
+afterwards and are not settled: fuller email rules brought the sign-off back in 43 of 43 test emails, but the share
+of emails whose facts are all given or placeholders fell from 0.84 (the test before the tune) to 0.26
 (`TICKETS.md`, T-006).
 
 ### 4.6 Noise: what the repeated test showed
 
-Each model was tested twice: the best checkpoint, and the same experts after the router tune. The base arm gives the
+Each model's result file holds two tests of its final run: the best checkpoint, and the same experts after the
+router tune. They are not the only uses of the test prompts: earlier runs of the same day were tested on them too
+(section 6, limit 10). The base arm gives the
 same numbers in both tests (every base column of `test` and `test_after_router_tune` is equal). The model arm differs
 only by the retuned routers, two layers on Qwen3-4B and one on Gemma, each changed by under 1 point of routing
 accuracy. So the two tests are close to a repeat. Per topic, first test to second:
@@ -737,10 +781,11 @@ this table are from that file.
 | F-4 | The old evaluation script reported "better on X %" with a tie counted as half a win | An earlier model's card said 98 %, 81 % and 62 %; the strict counts were 41, 29 and 17 of 43 | `mosv.compare` reports better / worse / same as counts |
 | F-5 | Two tests read the user's environment and failed after the quickstart was followed | A failing test suite for a new user | The tests run with fixed settings |
 | F-6 | Writing answers on Gemma 12B with too many parallel answers spilled out of the card | 1.19 and 0.79 GB spilled into shared memory, 59 GB of RAM in use | Fewer parallel answers and no memory-mapping for this model |
-| F-7 | A router fitted on the router data alone hardly knew security answers (9,905 security prompts, 27 security answers) | Held-out security answer tokens right: 56 to 62 % on Qwen3-4B, 5 % at Gemma's layer 12 | The router also reads the run's own answers: 86 to 91 % on Qwen3-4B; on Gemma 87 % at layers 24 and 36, and 39 % at layer 12, which stays weak |
-| F-8 | A run on the card that drives the display spilled into system RAM | No data written for 66 minutes; 4.87 GB of shared memory in use | `--memory-share`: past its cap the run stops. Not locked yet |
+| F-7 | A router fitted on the router data alone hardly knew security answers (9,905 security texts, 27 of them with an answer) | Held-out security answer tokens right: 56 to 62 % on Qwen3-4B, 5 % at Gemma's layer 12 | The router also reads the run's own answers: 86 to 91 % on Qwen3-4B; on Gemma 87 % at layers 24 and 36, and 39 % at layer 12, which stays weak |
+| F-8 | A run on the card that drives the display spilled into system RAM | No data written for 66 minutes; 4.87 GB of shared memory in use | `--memory-share`: past its cap the run stops. Locked 2026-12-02 |
 | F-9 | A router fit died at its last step, after 35 minutes of reading texts | The final check loaded 1.56 GB at once and ran out of memory | The check runs in parts; the fit can be finished from its pieces on disk (done once, in 144 s) |
-| F-10 | Topics were trained without checking what their rules cost | Gemma, test before the tune: guard passed 231 times against 252 for the base | The gate. Built; not yet applied to these models |
+| F-10 | Topics were trained without checking what their rules cost | Gemma, test before the tune: guard passed 231 times against 252 for the base | The gate. Built after these models were trained and run on both afterwards (section 2.2). It did not choose their topics, and it does not flag Gemma's email loss |
+| F-11 | The gate rounded its two means before it compared them, so a habit gain of exactly 0.10 was computed as 0.0999 and failed | The gate failed Gemma's professional email (habits 0.5875 to 0.6875), and the docs said the gate fails four of Gemma's topics | The gate decides on the exact means; a test holds a gain of exactly the limit |
 
 **The sorted pieces (F-1).** Writing hidden states to disk in pieces keeps memory flat. But the texts were read
 sorted by length to make the forward pass fast, so each piece held one kind of text. The fit read piece after piece,
@@ -762,9 +807,13 @@ the kept answers still carry the style that causes it, and the trained model use
 topic. The rules rewritten afterwards name the styles: explanations that shorten a step into something false, emails
 without sign-off and sender, security answers that do not first answer the question asked (`TICKETS.md`, T-006).
 
+The gate is not enough either. Run afterwards on Gemma, it fails explanation, performance and security on the guard
+and passes professional email, the topic with the largest guard loss in the test (section 4.5). A rounding bug had
+first made it fail email too, for a habit gain of exactly its limit (F-11).
+
 ## 6. Limits
 
-These ten go with every number of the two models.
+These eleven go with every number of the two models.
 
 1. **Held-out, same sources and templates.** The test prompts were never trained on, but they come from the same
    data sets and templates as the training prompts. All 43 email prompts use one synthetic template; the teaching
@@ -784,10 +833,13 @@ These ten go with every number of the two models.
    (19 to 29 of 43; 30 before the tune). Explanation is not above base (26 to 24; 23 before the tune). What can be
    said: the guard did not get worse overall.
 5. **The guard on Gemma 4 12B fell, 252 to 241** (231 before the tune). The loss is real for professional email
-   (42 to 34 of 43; 35 before the tune) and showed for explanation in the first test (32 to 25, then 31). It comes
-   from the rules: base Gemma told the rules already passes the guard less often than plain (security 100 % to
-   80 %, explanation 74 % to 63 %, email 98 % to 78 %). The trained emails drop the sign-off and the sender line.
-   Revised rules were tried and are not settled (`TICKETS.md`, T-006).
+   (42 to 34 of 43; 35 before the tune) and showed for explanation in the first test (32 to 25, then 31). On the
+   same 40 training prompts per topic, telling base Gemma the rules lowered the guard for security (37 to 34 of
+   40), explanation (30 to 25) and performance (31 to 27), not for professional email (31 to 31). The gate, run on
+   Gemma afterwards, fails those three topics on the guard and passes email. So why the email guard fell is not
+   established. What is established: the trained emails drop the sign-off and the sender line. Revised rules were
+   tried and are not settled, and both models are published as trained, before the rules are settled
+   (`TICKETS.md`, T-006).
 6. **The topic means hide habits that were not learned:** debugging b2 "no invented names" and explanation b4 on
    both models, story b1 on Qwen3-4B. At most 115 of 286 Qwen3-4B answers and 149 of 286 Gemma answers show all four
    habits and pass the guard (section 4.4).
@@ -795,18 +847,37 @@ These ten go with every number of the two models.
 8. **One machine, one software stack.** Two AMD RX 9070 XT cards, native Windows, PyTorch with ROCm, and one local
    Vulkan build of a llama.cpp fork that wrote every answer (`docs/QUICKSTART.md`). NVIDIA, Linux, upstream
    llama.cpp and LM Studio were not tested with these files.
-9. **Checkpoint choice.** By held-out loss only, fixed before the test; never by test score.
-10. **English only. Research only.** Not for production use.
+9. **Checkpoint choice.** Each model's checkpoint is the one with the lowest held-out loss; none was chosen by its
+   test result. That does not make the final test a first look (limit 10).
+10. **The test prompts were used before, and the training data was extended afterwards.** All of it on the same
+    day (`notes` in the two result files).
+    - **Qwen3-4B.** An earlier run, `all7c` (20 explanation and 27 professional email training answers), was tested
+      on the 286 prompts: 218 better, 6 worse, 62 same, guard 228 of 286; after its router tune 228 / 3 / 55, guard
+      217. Then explanation went to 107 answers and email to 171, and the final run `all7d` was trained. Step 75 of
+      `all7d` was also tested once (231 / 9 / 46, guard 216), and so was a trial with other email rules
+      (224 / 4 / 58, guard 217).
+    - **Gemma 4 12B.** An earlier run, `g_all7` (20 explanation and 20 professional email training answers), was
+      tested: 159 / 42 / 85, guard 232 against 252 for the base. Then explanation went to 90 answers and email to
+      142, and the final run `g_all7b` was trained.
+    - In every case the shipped checkpoint is the one with the lowest held-out loss; none was chosen by its test
+      result. But the decision to add training answers for two topics was made after test results had been seen.
+      **The final test is not a first look.**
+11. **English only. Research only.** Not for production use.
 
 Also not measured or not done:
 
 - **Prompts outside the seven topics.** The test has none, while 19 to 35 % of the tokens of everyday prompts are
   routed to some expert at a layer (section 4.1).
-- **The gate** did not choose the topics. In its later run on Qwen3-4B, explanation and story failed
-  (`TICKETS.md`, T-006).
-- **Gemma's answers are mixed:** 674 of 1,282 come from an earlier build of the base model under an older keep rule,
-  and its router read fewer answers than the final run trained on (sections 2.3 and 2.4).
-- **Speed**, and whether a build with all experts at zero answers exactly like the base file.
+- **The gate** did not choose the topics. In its later runs explanation and story failed on Qwen3-4B, and
+  explanation, performance and security failed on Gemma 4 12B, all three on the guard (section 2.2; `TICKETS.md`,
+  T-006). It did not flag Gemma's professional email.
+- **Gemma's answers are mixed:** 674 of 1,282 come from an earlier build of the base model under an older keep rule
+  (section 2.3).
+- **Both routers read fewer answers than the final runs trained on:** Qwen3-4B 630 at the fit and 833 trained on,
+  Gemma 984 and 1,146 (section 2.4).
+- **Speed.**
+- **A build with all experts at zero** was checked on 2026-11-25 for Qwen3: 5 of 5 greedy answers were identical to
+  the base file's (`mosv/gguf_qwen3.py`). It was not checked for these two files, and not for Gemma's QAT build.
 
 ## 7. Where the idea comes from, and related work
 

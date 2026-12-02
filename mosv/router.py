@@ -3,10 +3,10 @@
 Step 1 of a training run (unless --reuse-router takes a saved one): it is fitted on the run's own data before the
 experts train, and checked on the held-out prompts, which neither the router nor the experts ever see. Step 3
 (--tune-router) fits the later layers again while the trained experts act. Class 0 is "none": its expert is all zeros, so a
-token routed there passes through unchanged. That is how the model stays the plain model on everything that is not a
-trained topic.
+token routed there passes through unchanged. Tokens the router sends there are how the model stays close to the plain
+model outside its topics; the router is not perfect, so some of those tokens do reach an expert.
 
-It reads tokens from the prompt and the WHOLE answer. Reading only the first 96 answer tokens got 95-97 % of unseen
+It reads tokens from the prompt and the WHOLE answer. Reading only the first 96 answer tokens got 95-97 % of held-out
 none / debugging / system-design tokens right; the whole answer gets over 99 %. With --router-data it also learns
 from thousands of labeled prompts (docs/ROUTER_PIPELINE.md).
 """

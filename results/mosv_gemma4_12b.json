@@ -830,5 +830,11 @@
     }
    }
   }
- }
+ },
+ "notes": [
+  "The router was fitted in an earlier run of this model (g_all7) with that run's 984 training answers and reused here (--reuse-router); its text counts are the ones under router.texts.",
+  "The 286 test prompts were used before this run. The earlier run g_all7 (20 explanation and 20 professional_email training answers) was tested on them: 159 better, 42 worse, 85 same, guard 232 of 286 against 252 for the base. Then more training answers were written for those two topics and this run was trained. The checkpoint in this file is the one with the lowest held-out loss; no checkpoint was chosen by its test result.",
+  "674 of the 1,282 training answers (debugging, teaching, story) were written by an earlier build of the same base model (its Q4_K_M file, under an older keep rule); 608 by the QAT Q4_0 file the model is trained on.",
+  "The file tested after the router tune is published as MoSV-Gemma-4-12B-QAT-Q4_0.gguf (same bytes)."
+ ]
 }

@@ -99,7 +99,7 @@ BRANCHES = {
 GROUPS = {
     # Second version (2026-12-02, after MoSV-Qwen3-4B-Coder, which used the first: commit 6b487bd). Two of the first four
     # habits ("what breaks first", "what must stay correct") did not fit plain speed or caching questions, so the model wrote
-    # them in 65-69 % of its told answers and learned them weakly (0.15 and 0.23 on unseen questions). Every rule below fits
+    # them in 65-69 % of its told answers and learned them weakly (0.15 and 0.23 on held-out questions). Every rule below fits
     # every performance question.
     "performance": {
         "rules": """- Start from the facts that limit the design (load, data size, latency target, team, existing parts). If one is missing, say the number you assume.

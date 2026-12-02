@@ -121,3 +121,15 @@ def test_the_gate_passes_only_when_habits_rise_and_the_guard_holds():
     assert gate.verdict(plain, better)["passes"] is True
     assert gate.verdict(plain, unsound) == {"prompts": 10, "behavior_plain": 0.0, "guard_plain": 1.0, "behavior_told": 1.0, "guard_told": 0.8, "passes": False}
     assert gate.verdict(plain, plain)["passes"] is False  # nothing learned
+
+
+def test_the_gate_passes_a_habit_gain_of_exactly_its_limit():
+    """0.5875 -> 0.6875 is a gain of 0.10, but 0.688 - 0.588 is 0.0999...: the gate failed Gemma's email on that (2026-12-02)."""
+    from mosv import gate
+
+    plain = [{"b1": True, "b2": True, "b3": False, "b4": False, "g1": True}] * 26 + [{"b1": True, "b2": True, "b3": True, "b4": False, "g1": True}] * 14
+    told = [dict(r) for r in plain]
+    for r in told[:16]:
+        r["b3"] = True
+    got = gate.verdict(plain, told)
+    assert (got["behavior_plain"], got["behavior_told"]) == (0.588, 0.688) and got["passes"] is True

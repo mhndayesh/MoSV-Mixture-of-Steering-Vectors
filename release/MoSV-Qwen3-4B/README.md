@@ -25,6 +25,9 @@ Code and full pipeline: [GitHub](https://github.com/mhndayesh/MoSV-Mixture-of-St
 this model on Hugging Face: [mhndayesh/MoSV-Qwen3-4B](https://huggingface.co/mhndayesh/MoSV-Qwen3-4B) ·
 other models: [MoSV collection](https://huggingface.co/collections/mhndayesh/mosv-mixture-of-steering-vectors-models-6b0741f6d2a1ae60f85f3dbb).
 
+Not the file `MoSV-Qwen3-4B-F16.gguf` in the older repo [mhndayesh/mosv](https://huggingface.co/mhndayesh/mosv):
+that is v4, a different, older model.
+
 It teaches **how to answer**, not new facts.
 
 **In short.** On 286 held-out prompts it passes more of the taught habit checks than plain Qwen3-4B on 218 prompts,
@@ -54,7 +57,7 @@ are told the general system-design rules first.
 286 held-out prompts, plain (no rules told), answered by this GGUF and by plain Qwen3-4B in llama.cpp with Qwen's
 recommended sampling, at most 2,048 new tokens. Each answer is judged alone, once, by Claude Haiku with the topic's
 four habit checks and its guard. "Held out" means never used to train an expert or fit a router; the prompts are not
-new (Limits, point 1).
+new, and they were used to test an earlier run and two other checkpoints (Limits, points 1 and 10).
 
 This is the final test (`test_after_router_tune`), base → this model:
 
@@ -115,6 +118,9 @@ half up.
 | 18 | 71 % (`none`) to 94 % | 91 % (`security`) to 100 % |
 | 27 | 68 % (`none`) to 93 % | 88 % (`security`) to 100 % |
 
+This table is the first fit. The router tune then replaced the routers of layers 18 and 27 in the shipped file; the
+shipped routers, measured with the experts on, are under `router_tune.after` in the result file.
+
 No class is under 50 % at any layer. The weakest are the prompt tokens of `none` (67-71 %) and of `teaching`
 (71-74 %).
 
@@ -156,8 +162,10 @@ not used to choose its topics.
 2. **Router.** One linear layer per expert layer, fitted on labeled texts in 8 classes: the router data (78,620 texts
    to fit and 8,908 held out, [docs/ROUTER_PIPELINE.md](https://github.com/mhndayesh/MoSV-Mixture-of-Steering-Vectors/blob/main/docs/ROUTER_PIPELINE.md)) plus a run's own training
    answers. The router in this model was fitted in an earlier run of the same day (`all7c`) with that run's 630
-   training answers and reused by the final run `all7d` (the reuse is in the run's log, which is not in git; the 630
-   and the fit are in [docs/LOCKED_FIXES.md](https://github.com/mhndayesh/MoSV-Mixture-of-Steering-Vectors/blob/main/docs/LOCKED_FIXES.md) F-7 and F-9). Its accuracy is the table above.
+   training answers, on 79,043 texts with 8,980 held out, and reused by the final run `all7d`, which trained on 833
+   answers (the first of the `notes` in the result file; the 630 and the fit are also in
+   [docs/LOCKED_FIXES.md](https://github.com/mhndayesh/MoSV-Mixture-of-Steering-Vectors/blob/main/docs/LOCKED_FIXES.md) F-7 and F-9). The accuracy of that first
+   fit is the table above; step 4 then replaced the routers of layers 18 and 27.
 3. **Experts.** Supervised training on the plain prompt: the model learns to give, without the rules, the answer it
    gave with them. Base frozen, all seven experts in one run on one card. 159 steps; the checkpoint with the
    best held-out loss, step 100, was taken. Held-out loss: plain Qwen 1.1638, Qwen told the rules 0.4411, this model
@@ -166,7 +174,8 @@ not used to choose its topics.
 4. **Router tune.** The routers of layers 18 and 27 were fitted again while the trained experts act, on 79,217 texts
    with 9,008 held out; both new routers were kept. 3,206 s. Share of tokens that all three layers send to the right
    expert: 0.8264 before, 0.8330 after. The test before and after cannot be told apart (the "before" line under the
-   results table), so the tune is cheap insurance, not a measured gain.
+   results table), so the tune is optional insurance, not a measured gain. It is not cheap: its 3,206 s are more
+   than twice the experts' training (159 steps × 7.34 s, about 1,167 s).
 5. **Build and test.** The tuned checkpoint and the base GGUF became one GGUF, which is the file tested above.
 
 ## Limits
@@ -193,11 +202,14 @@ not used to choose its topics.
    after it. Teaching is the only clear gain (19 → 29 of 43; 30 before the tune). Explanation is not above base
    (26 → 24 of 43; 23 before the tune).
 5. **What the rules cost.** The experts learn the answers the base model writes when told the rules, so what the rules
-   cost there, the model costs too. Email: this model often leaves out parts of a complete email. `TICKETS.md` T-006
-   counts, for this run's 43 test emails, a sign-off in 28 and a sender name in 28; the guard (40 of 43) did not show
-   it. Explanation: the gate, run later on 40 training prompts, fails this topic on Qwen3-4B (guard 0.65 plain, 0.48
-   told), and this model's explanation guard is 26 → 24 of 43. T-006 holds these numbers and the revised rules that
-   were tried.
+   cost there, the model is likely to cost too (it held for explanation; it is not a rule without exceptions). Email: this model often leaves out parts of a complete email. `TICKETS.md` T-006
+   counts, for the 43 emails of this run's test before the tune (not the final file), a sign-off in 28 and a sender
+   name in 28; the guard (40 of 43) did not show it. For the final file, a phrase count by the audit, not in a
+   tracked file, finds a sign-off phrase in about 33 of its 43 test emails, against 43 of the base model's. The
+   gate, run later on 40 training prompts per topic, fails two topics on Qwen3-4B, both on the guard: explanation
+   (0.65 plain, 0.48 told) and story (0.93 plain, 0.78 told). This model's explanation guard is 26 → 24 of 43; its
+   story guard did not fall on the test (37 → 38 of 43). T-006 holds these numbers and the revised rules that were
+   tried. This model is published as trained, before the rules are settled (T-006).
 6. **Habits that were not learned** are listed under "Every habit"; the topic means hide them. A strict score (all
    four habits and the guard on one answer) is not in the result file.
 7. **Style collapse.** The audit found that this model's answers often share their opening words within a topic. The
@@ -205,8 +217,17 @@ not used to choose its topics.
 8. **One hardware and software setup:** two AMD RX 9070 XT cards, native Windows, PyTorch with ROCm, and one local
    Vulkan build of a llama.cpp fork to write the answers. NVIDIA, Linux, upstream llama.cpp and LM Studio were not
    tested with this file.
-9. **Checkpoint choice.** Step 100 of 159 was chosen by held-out loss alone, before the test, never by a test score.
-10. **English only. Research only:** not for production use; do not rely on it for security decisions.
+9. **Checkpoint choice.** Step 100 of 159 is the checkpoint with the lowest held-out loss. It was not chosen by a
+   test score. That does not make the final test a first look (point 10).
+10. **The test prompts were used before, and the training data was extended afterwards.** An earlier run of the same
+    day, `all7c` (20 explanation and 27 professional email training answers), was tested on the same 286 prompts:
+    218 better, 6 worse, 62 same, guard 228 of 286; after its router tune 228 / 3 / 55, guard 217. Then more
+    training answers were written for those two topics (explanation 107, professional email 171) and the final run
+    `all7d` was trained. Step 75 of `all7d` was also tested once (231 / 9 / 46, guard 216), and so was a trial with
+    other email rules (224 / 4 / 58, guard 217). No checkpoint was chosen by its test result. But the decision to
+    add training answers for two topics was made after test results had been seen, so the final test is not a first
+    look (`notes` in the result file).
+11. **English only. Research only:** not for production use; do not rely on it for security decisions.
 
 Also: the test has only prompts of the seven topics, so what the model does to other prompts was not measured. Speed
 was not measured.

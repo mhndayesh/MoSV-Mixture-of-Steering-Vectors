@@ -30,8 +30,8 @@
  "held_out": 100,
  "router": {
   "texts": {
-   "fit": 79217,
-   "held_out": 9008
+   "fit": null,
+   "held_out": null
   },
   "sampled_tokens": 1880276,
   "held_out_accuracy": {
@@ -830,5 +830,10 @@
     }
    }
   }
- }
+ },
+ "notes": [
+  "The router was fitted in an earlier run of this model (all7c) with that run's 630 training answers and reused here (--reuse-router): 79,043 texts fitted, 8,980 held out. That fit was finished from its pieces on disk, so its log holds no text count; the counts are those of all7c's router tune, which read the same texts.",
+  "The 286 test prompts were used before this run. The earlier run all7c (20 explanation and 27 professional_email training answers) was tested on them: 218 better, 6 worse, 62 same, guard 228 of 286; after its router tune 228 / 3 / 55, guard 217. Then more training answers were written for those two topics and this run was trained. Step 75 of this run was tested once too (231 / 9 / 46, guard 216), and so was a trial with other email rules (224 / 4 / 58, guard 217). The checkpoint in this file is the one with the lowest held-out loss; no checkpoint was chosen by its test result.",
+  "The file tested after the router tune is published as MoSV-Qwen3-4B-Q8_0.gguf (same bytes)."
+ ]
 }

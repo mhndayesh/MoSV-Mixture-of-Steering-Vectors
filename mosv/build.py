@@ -20,7 +20,7 @@ from mosv.model import TARGET, need
 def build_gguf(checkpoint: Path, out: Path) -> list[str]:
     """Write the shippable model: the base GGUF plus this checkpoint's router and experts. Returns its classes.
 
-    Runs on the CPU. Base tensors are copied unchanged, so the file works in stock llama.cpp and LM Studio.
+    Runs on the CPU. Base tensors are copied unchanged; the file uses llama.cpp's hy_v3 or gemma4 architecture.
     """
     os.environ.setdefault("HIP_VISIBLE_DEVICES", "-1")  # keep PyTorch off the cards: llama.cpp needs their memory
     use_gguf_py()

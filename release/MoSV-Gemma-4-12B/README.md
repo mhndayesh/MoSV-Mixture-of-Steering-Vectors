@@ -33,11 +33,12 @@ It teaches **how to answer**, not new facts.
 **Read this first: it shows the habits more often, and passes the guard less often, than base Gemma.** On 286
 held-out prompts it passes more of the taught habit checks than plain Gemma on 186 prompts, fewer on 20, the same
 number on 80. But 241 of its answers pass the guard against 252 of base Gemma's (231 before the router tune). The
-guard is the one check that asks whether an answer is still sound. Why: the experts learn the answers base Gemma
-writes when it is told a topic's rules, and for some topics those told answers already pass the guard less often than
-plain ones (security 100 % plain, 80 % told; explanation 74 %, 63 %; professional email 98 %, 78 %: `TICKETS.md`
-T-006). The gate that checks this before training was built after this model was trained. Professional email is the
-topic that lost in both tests (42 → 34 of 43 answers pass the guard). Every number here is from
+guard is the one check that asks whether an answer is still sound. The experts learn the answers base Gemma writes
+when it is told a topic's rules. On the same 40 training prompts per topic, those told answers pass the guard less
+often than plain ones for security (37 → 34 of 40), explanation (30 → 25) and performance (31 → 27), and as often
+for professional email (31 → 31) (`TICKETS.md` T-006). The gate that measures this was built after this model was
+trained. Professional email is the topic with the clearest loss, in both tests (42 → 34 of 43 answers pass the
+guard; 42 → 35 before the tune), and why it fell is not established (Limits, point 5). Every number here is from
 [results/mosv_gemma4_12b.json](https://github.com/mhndayesh/MoSV-Mixture-of-Steering-Vectors/blob/main/results/mosv_gemma4_12b.json) unless another file is named.
 
 ## What the experts do
@@ -61,7 +62,7 @@ are told the general system-design rules first.
 286 held-out prompts, plain (no rules told), answered by this GGUF and by plain Gemma 4 12B in llama.cpp with Gemma's
 recommended sampling, thinking off, at most 2,048 new tokens. Each answer is judged alone, once, by Claude Haiku with
 the topic's four habit checks and its guard. "Held out" means never used to train an expert or fit a router; the
-prompts are not new (Limits, point 1).
+prompts are not new, and they were used to test an earlier run (Limits, points 1 and 10).
 
 This is the final test (`test_after_router_tune`), base → this model:
 
@@ -81,7 +82,8 @@ This is the final test (`test_after_router_tune`), base → this model:
 - **Better / worse / same:** the number of prompts where this model's answer passes more, fewer or as many habit checks
   as the base answer to the same prompt.
 - **Guard passes:** the number of answers that pass the guard (the stored share times the prompts).
-- **Did not finish:** answers cut at 2,048 tokens or stopped for looping.
+- **Did not finish:** answers cut at 2,048 tokens or stopped for looping. The one base answer counted here
+  (debugging) is neither: it has no finish reason and stops at 1,437 characters.
 - **Before the router tune** (the same experts with the routers as first fitted; `test` in the result file):
   186 / 29 / 71 better / worse / same, guard 252 → 231, did not finish 1 → 0. Guard passes per topic in that test:
   debugging 37 → 40, explanation 32 → 25, performance 30 → 30, professional email 42 → 35, security 34 → 24,
@@ -128,10 +130,15 @@ half up.
 | 24 | 69 % (`teaching`) to 93 % | 87 % (`security`) to 100 % |
 | 36 | 66 % (`teaching`) to 91 % | 87 % (`security`) to 100 % |
 
+This table is the first fit. The router tune then replaced the router of layer 36 in the shipped file (layer 24 kept
+its earlier one); the shipped routers, measured with the experts on, are under `router_tune.after` in the result
+file.
+
 **Layer 12 is the weak one.** Only 39 % of security answer tokens reach the security expert there (41 % measured with
 the experts on, `router_tune.before`), so at that layer the security expert mostly does not act on security answers.
-Also low at layer 12: explanation answers 61 %, performance prompts 56 %, teaching prompts 54 %. At layers 24 and 36
-the weakest class is the teaching prompts (69 % and 66 %).
+Also low at layer 12: explanation answers 61 %, performance prompts 56 %, teaching prompts 54 %. At layer 24 the
+weakest class is the teaching prompts (69 %). At layer 36 of the shipped file it is the `none` prompts (65 %,
+`router_tune.after`); the teaching prompts are at 66 %.
 
 ## Use
 
@@ -163,7 +170,8 @@ load it: not tested.
 ## How it was trained
 
 The steps that were run, in order. The gate (`python -m mosv.gate`) was built after this model was trained and was
-not used to choose its topics.
+not used to choose its topics. Run on Gemma afterwards, it fails explanation, performance and security on the guard
+(Limits, point 5).
 
 1. **Answers.** Gemma wrote the training answers while told each topic's rules, and Claude Haiku chose which to keep.
    Kept: 1,282 (debugging 221, explanation 90, performance 177, professional email 142, security 199, story 181,
@@ -176,9 +184,10 @@ not used to choose its topics.
 2. **Router.** One linear layer per expert layer, fitted on 79,236 labeled texts in 8 classes, with 9,014 held out:
    the router data (78,620 and 8,908, [docs/ROUTER_PIPELINE.md](https://github.com/mhndayesh/MoSV-Mixture-of-Steering-Vectors/blob/main/docs/ROUTER_PIPELINE.md)) plus a run's own
    training answers. The router in this model was fitted in an earlier run of the same day (`g_all7`) with that run's
-   training answers and reused by the final run `g_all7b`. That earlier run had fewer answers than the final 1,282;
-   their count is not in a tracked file. Its accuracy is the table above
-   ([docs/LOCKED_FIXES.md](https://github.com/mhndayesh/MoSV-Mixture-of-Steering-Vectors/blob/main/docs/LOCKED_FIXES.md) F-7).
+   training answers and reused by the final run `g_all7b`. That earlier run had 984 training answers; the final run
+   trained on 1,146 (`notes` in the result file). The accuracy of that first fit is the table above
+   ([docs/LOCKED_FIXES.md](https://github.com/mhndayesh/MoSV-Mixture-of-Steering-Vectors/blob/main/docs/LOCKED_FIXES.md) F-7);
+   step 4 then replaced the router of layer 36.
 3. **Experts.** Supervised training on the plain prompt: the model learns to give, without the rules, the answer it
    gave with them. The base is Google's own 4-bit file (QAT, Q4_0), frozen, its weights kept packed on the card. All
    seven experts in one run on one card. 216 steps; the checkpoint with the best held-out loss, step 150, was taken.
@@ -187,8 +196,9 @@ not used to choose its topics.
 4. **Router tune.** The routers of layers 24 and 36 were fitted again while the trained experts act, on 79,367 texts
    with 9,044 held out. Layer 36 took the new router. Layer 24 kept its earlier one, because the new one did not
    route the held-out texts better. 9,678 s. Share of tokens that all three layers send to the right expert: 0.7407
-   before, 0.7354 after. The test before and after cannot be told apart (Limits, point 2), so the tune is cheap
-   insurance, not a measured gain.
+   before, 0.7354 after. The test before and after cannot be told apart (Limits, point 2), so the tune is optional
+   insurance, not a measured gain. It is not cheap: its 9,678 s are about twice the experts' training (216 steps ×
+   21.39 s, about 4,620 s).
 5. **Build and test.** The tuned checkpoint and the base GGUF became one GGUF, which is the file tested above.
 
 ## Limits
@@ -211,13 +221,21 @@ not used to choose its topics.
    for technical correctness. On email it is the check that fell, but it does not say what was lost (point 5).
 4. **The length cap plays no part here.** Only one base answer and none of this model's did not finish, so the guard
    numbers of this model are not moved by cut-off answers.
-5. **The guard fell: 252 → 241 of 286 (231 before the tune), and the cause is the rules.** Base Gemma told the rules
-   passes the guard less often than plain Gemma, and the trained model follows. `TICKETS.md` T-006, guard passed by
-   plain / told / trained answers (trained: the test before the tune): security 100 % / 80 % / 71 %, explanation
-   74 % / 63 % / 58 %, professional email 98 % / 78 % / 81 %. In the final test: security 34 → 33 of 34, explanation
-   32 → 31 of 43, professional email 42 → 34 of 43, and performance 30 → 24 of 40. Professional email is the loss
-   that shows in both tests. The trained emails often drop the sign-off and the sender line; the count is not in a
-   tracked file. T-006 holds the revised rules that were tried and what they did.
+5. **The guard fell: 252 → 241 of 286 (231 before the tune). The rules explain part of it, not the email loss.**
+   - **In the final test:** security 34 → 33 of 34, explanation 32 → 31 of 43, professional email 42 → 34 of 43,
+     and performance 30 → 24 of 40. Professional email is the loss that shows in both tests (42 → 35 before the
+     tune).
+   - **What the rules do, on the same prompts.** The gate was run on Gemma after this model was trained: 40
+     training prompts per topic, each answered plain and told the rules (`TICKETS.md` T-006). Guard passes, plain →
+     told: security 37 → 34 of 40 (0.93 → 0.85), explanation 30 → 25 (0.75 → 0.63), performance 31 → 27
+     (0.78 → 0.68), professional email 31 → 31 (0.78 → 0.78). So explanation, performance and security fail the
+     gate on the guard. Debugging, professional email, story and teaching pass it.
+   - **Why the email guard fell is not established.** On the same training prompts the rules did not lower it, and
+     the gate does not flag it: the gate is a useful check, not a sufficient one. What is established: the trained
+     emails often drop the sign-off and the sender line. A phrase count by the audit, not in a tracked file, finds a
+     sign-off phrase in about 14 of this model's 43 final test emails, against 43 of base Gemma's.
+   - T-006 holds the revised rules that were tried and what they did. This model is published as trained, before
+     the rules are settled (T-006).
 6. **Habits that were not learned, and habits that got worse,** are listed under "Every habit"; the topic means hide
    them. A strict score (all four habits and the guard on one answer) is not in the result file.
 7. **Style collapse.** The audit found that trained answers often share their opening words within a topic. It was
@@ -226,8 +244,15 @@ not used to choose its topics.
 8. **One hardware and software setup:** two AMD RX 9070 XT cards, native Windows, PyTorch with ROCm, and one local
    Vulkan build of a llama.cpp fork to write the answers. NVIDIA, Linux, upstream llama.cpp and LM Studio were not
    tested with this file.
-9. **Checkpoint choice.** Step 150 of 216 was chosen by held-out loss alone, before the test, never by a test score.
-10. **English only. Research only:** not for production use; do not rely on it for security decisions.
+9. **Checkpoint choice.** Step 150 of 216 is the checkpoint with the lowest held-out loss. It was not chosen by a
+   test score. That does not make the final test a first look (point 10).
+10. **The test prompts were used before, and the training data was extended afterwards.** An earlier run of the same
+    day, `g_all7` (20 explanation and 20 professional email training answers), was tested on the same 286 prompts:
+    159 better, 42 worse, 85 same, guard 232 of 286 against 252 for the base. Then more training answers were
+    written for those two topics (explanation 90, professional email 142) and the final run `g_all7b` was trained.
+    No checkpoint was chosen by its test result. But the decision to add training answers for two topics was made
+    after test results had been seen, so the final test is not a first look (`notes` in the result file).
+11. **English only. Research only:** not for production use; do not rely on it for security decisions.
 
 Also: the router's first expert layer is weak for security answers (the Router section). The test has only prompts of
 the seven topics, so what the model does to other prompts was not measured. Speed was not measured.
@@ -236,5 +261,5 @@ the seven topics, so what the model does to other prompts was not measured. Spee
 
 **Code, MoSV experts, routers and steering vectors: MIT** (free to use, change and sell, keep the notice). The GGUF
 also contains the base model's weights, which stay under the base model's own license:
-[google/gemma-4-12B-it](https://huggingface.co/google/gemma-4-12B-it), Apache-2.0
+[google/gemma-4-12B-it](https://huggingface.co/google/gemma-4-12B-it), Apache-2.0 (the weights in this file are Google's QAT 4-bit build of it, [google/gemma-4-12B-it-qat-q4_0-gguf](https://huggingface.co/google/gemma-4-12B-it-qat-q4_0-gguf))
 ([Gemma 4 license](https://ai.google.dev/gemma/docs/gemma_4_license)).

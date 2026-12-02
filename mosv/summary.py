@@ -46,7 +46,8 @@ def test(report: Path, model: Path | None = None) -> dict:
     return {"source": place(report.with_suffix(".json")), **({"gguf": gguf(model)} if model else {}), "total": total, "topics": topics}
 
 
-def summary(run: str, report: Path, tuned_report: Path | None, model: Path | None = None, tuned_model: Path | None = None) -> dict:
+def summary(run: str, report: Path, tuned_report: Path | None, model: Path | None = None, tuned_model: Path | None = None,
+            notes: list[str] | None = None) -> dict:
     log = RUNS / run / "log.jsonl"
     events = [json.loads(line) for line in log.open(encoding="utf-8")]
     start, router, levels, done, tune = (last(events, k) for k in ("start", "router", "levels", "done", "router_tune"))
@@ -55,9 +56,8 @@ def summary(run: str, report: Path, tuned_report: Path | None, model: Path | Non
     out = {
         "model": TARGET.name, "run": run, "source": place(log), "classes": start["classes"], "layers": start["layers"],
         "training_answers": start["kept"], "trained": start["train"], "held_out": start["held_out"],
-        # a router fit finished from its cache (Store.reopen) did not count its texts; the tune read the same ones
-        "router": {"texts": router["texts"] if router["texts"].get("fit") else (tune or {}).get("texts"),
-                   **{k: router[k] for k in ("sampled_tokens", "held_out_accuracy") if k in router}},
+        # the router as it was fitted (before any tune). With --reuse-router the counts are those of the run that fitted it
+        "router": {k: router[k] for k in ("texts", "sampled_tokens", "held_out_accuracy") if k in router},
         "experts": {"steps": done["steps"], "best_step": done["best_step"], "held_out_loss_base": levels["base_ce"],
                     "held_out_loss_told_the_rules": levels["teacher_ce"], "held_out_loss": done["best_val_ce"],
                     "gap_closed": best["gap_closed"], "held_out_loss_base_by_topic": levels["base_by_topic"],
@@ -70,6 +70,8 @@ def summary(run: str, report: Path, tuned_report: Path | None, model: Path | Non
         out["router_tune"] = {k: tune[k] for k in ("checkpoint", "texts", "kept", "before", "after", "seconds")}
     if tuned_report:
         out["test_after_router_tune"] = test(tuned_report, tuned_model)
+    if notes:
+        out["notes"] = notes
     return out
 
 
@@ -80,9 +82,10 @@ def main(argv=None) -> None:
     p.add_argument("--tuned-report", type=Path, help="the --out given to mosv.compare for steer_tuned.pt (after --tune-router)")
     p.add_argument("--model", type=Path, help="the GGUF that --report tested: its name, size and sha256 are recorded")
     p.add_argument("--tuned-model", type=Path, help="the GGUF that --tuned-report tested")
+    p.add_argument("--note", action="append", help="a sentence a reader of the file must know (may be given more than once)")
     p.add_argument("--out", type=Path, required=True)
     args = p.parse_args(argv)
-    result = summary(args.run, args.report, args.tuned_report, args.model, args.tuned_model)
+    result = summary(args.run, args.report, args.tuned_report, args.model, args.tuned_model, args.note)
     args.out.parent.mkdir(parents=True, exist_ok=True)
     args.out.write_text(json.dumps(result, indent=1), encoding="utf-8")
     total = result["test"]["total"]

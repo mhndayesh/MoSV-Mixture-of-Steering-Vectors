@@ -22,6 +22,8 @@ Part of **MoSV (Mixture of Steering Vectors)**: the base model stays frozen; sma
 27) are picked per token by a router, or "none", in which case the model answers as plain Qwen.
 Code, method and design bible: [GitHub](https://github.com/mhndayesh/MoSV-Mixture-of-Steering-Vectors) ·
 other models: [MoSV collection](https://huggingface.co/collections/mhndayesh/mosv-mixture-of-steering-vectors-models-6b0741f6d2a1ae60f85f3dbb).
+Newer: [MoSV-Qwen3-4B](https://huggingface.co/mhndayesh/MoSV-Qwen3-4B) (seven topics) ·
+[MoSV-Gemma-4-12B](https://huggingface.co/mhndayesh/MoSV-Gemma-4-12B) (the same seven topics on Gemma 4 12B).
 
 ## What the experts do
 
@@ -69,7 +71,7 @@ ways, for example email behavior 0.50 → 0.44, explanation guard 0.58 → 0.77,
 moves a 43-prompt score by 0.023; how much a score moves between two judging rounds was not measured. For
 comparison, MoSV-Gemma-4-12B v6.0.1 on the same 43 debugging prompts: 0.17 → 0.44, better on 29 of 43 and worse on 2.
 
-**Read every answer:** [qwen4b_test_answers.pdf](qwen4b_test_answers.pdf)
+**Read every answer:** [qwen4b_test_answers.pdf](https://huggingface.co/mhndayesh/MoSV-Qwen3-4B-v6.0.1/blob/main/qwen4b_test_answers.pdf)
 (13 MB, in this model's Hugging Face repo) shows all 103 test prompts of the two trained topics with the base and MoSV answers side
 by side, in full, with each check's verdict.
 
