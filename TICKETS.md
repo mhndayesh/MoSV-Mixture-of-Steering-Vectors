@@ -204,3 +204,20 @@ Still open:
   is below its teacher there, with weaker habits (0.91 told, 0.71 trained).
 - One judge and 40 prompts make the gate noisy at its edge: use 60-80 prompts, or a second judging round, before
   dropping a topic.
+
+## T-007 Story router and Qwen3 norm-bounded experts (done, 2026-12-06)
+
+Resolution (commits `8a593bf`, `4ce327a`):
+- Fixed prompt-vs-answer class-weight skew in `mosv/router.py` (`F-14`, `8a593bf`), added in-RAM `MemStore` (`--router-in-ram`), stratified per-class sampling (`--router-per-class`), duplicate-slot merging (`collapse_state`), and sequential expert-aware fitting (`fit_sequential_in_ram`: fits L9 -> L18 -> L27 in RAM with active experts).
+- Fixed Qwen3 cubic SwiGLU norm growth on multi-thousand-step runs (`F-13`, `4ce327a`) via scale-invariant per-expert max-norm projection (`Steer.clamp_norms_` in `mosv/experts_qwen3.py`, called after `opt.step()` in `mosv/train.py` with `--weight-decay 0.01`).
+- Trained all experts jointly on 44,718 newline-intact pairs (`story-full-20261206`, `val_ce: 2.7756 -> 1.6820`), unified duplicate `general_story + story -> story` (8 classes), fitted the sequential in-RAM router (`87.9 %` three-layer agreement-and-right, `99.5 %` `none` answer accuracy, `0` weak spots), and verified the norm-bounded GGUF against plain Qwen3-4B on all 27 uncapped diagnostic prompts: **27 / 27 natural stops, 0 loops, 0 chat preambles** (vs 5 / 27 loops in Round 1 and 2 / 27 loops before `clamp_norms_`).
+- Docs updated: `docs/LOCKED_FIXES.md` (`F-13`, `F-14`).
+
+### Story model checklist
+
+- [x] Score the saved standalone router on all 10,310 held-out rows and inspect 12 fresh prompts.
+- [x] Train all eight expert slots and verify the untuned MoSV GGUF (`story-full-20261206`, 44,718 train / 5,040 held-out pairs).
+- [x] Draft the topic rubrics and everyday control rubric in `../creative data/expert-rubric.json` and calibrate LM Studio (`v6`: 18/18 quality decisions).
+- [x] Build reviewed LM Studio answers + answered `none` controls and restore 100 % newline-intact formatting across raw sources.
+- [x] Unify `general_story + story -> story` (8 classes), filter Q&A forum chatter from `worldbuilding`, and fit L9 -> L18 -> L27 sequentially in RAM with experts active (`0` weak spots).
+- [x] Bound Qwen3 expert Frobenius norms (`Steer.clamp_norms_`, `F-13`) and verify plain Qwen3-4B vs untuned vs 8-class bounded MoSV in `llama.cpp` Vulkan on the 27 uncapped diagnostic prompts (`27/27` stops, `0` loops, `0` preambles).
