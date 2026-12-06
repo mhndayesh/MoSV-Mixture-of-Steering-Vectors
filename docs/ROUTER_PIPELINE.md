@@ -240,9 +240,10 @@ read back piece by piece while the card trains (`mosv/router.py`, `Store`).
 
 **In-RAM fitting (`--router-in-ram`) and sequential expert-aware fitting.** When system RAM holds the sampled tokens
 comfortably (for example, 13,345 fit + 1,603 held-out texts in `T-007` took under 8 GB RAM), `--router-in-ram` uses
-`router.MemStore` instead of `Store`, writing zero disk shards. `router.fit_sequential_in_ram` fits all three expert
-layers sequentially in RAM (`L0 -> L1 -> L2`) with the trained experts already loaded, so each later router is fitted
-directly on the hidden states produced by the earlier experts and earlier newly fitted routers. Tokenization worker
+`router.MemStore` instead of `Store`, writing zero disk shards. `router.fit_sequential_in_ram` (`mosv.train
+--tune-router --tune-all-layers --router-in-ram`) fits all three expert layers sequentially in RAM (`L0 -> L1 -> L2`)
+with the trained experts already loaded, so each later router is fitted directly on the hidden states produced by the
+earlier experts and earlier newly fitted routers. Tokenization worker
 threads can be tuned via `MOSV_ROUTER_TOKEN_WORKERS` (default up to 4) and GPU-to-CPU double-buffered transfers via
 `MOSV_ROUTER_GPU_PREFETCH`.
 

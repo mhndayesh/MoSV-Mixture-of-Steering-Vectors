@@ -351,7 +351,7 @@ def layer_panel(ax, y0: float, title: str, classes: list[str], width: int, gemma
                  "w2 = one trained vector per layer, shared by its experts; it starts at zero, so untrained experts add nothing"]
     else:
         formula = "out = mlp(x) + expert_k(x)     k = argmax( router @ x )"
-        notes = ["x = the layer's normed MLP input, as it is;  down_k of every expert starts at zero, so an untrained expert adds nothing"]
+        notes = ["x = normed MLP input;  down_k starts at zero (untrained = plain model);  training caps gate_k, up_k, down_k norms (clamp_norms_)"]
     strip = 3.1 + 1.9 * len(notes)
     ax.add_patch(Rectangle((1.5, y0), 97, strip, facecolor="#f5f4f0", edgecolor="none", zorder=1))
     write(ax, 3, y0 + strip - 1.6, formula, weight="bold", ha="left", mono=True)

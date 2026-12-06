@@ -41,7 +41,7 @@ Then:
 ```powershell
 python -c "import torch; print(torch.__version__, torch.cuda.is_available())"    # must end with True
 pip install -r requirements.txt
-python -m pytest                    # no GPU, no API call; 74 tests on the tested machine
+python -m pytest                    # no GPU, no API call; 78 tests on the tested machine
 ```
 
 The tests put your `MOSV_MODEL`, `mosv.toml` and `topics.toml` aside (`tests/conftest.py`), so they also pass after the
@@ -332,7 +332,7 @@ llama-server -m data/my_model.gguf -ngl 99 -fa on --jinja --temp 0.7 --top-k 20 
 ```
 
 The GGUF uses llama.cpp's `hy_v3` architecture (Qwen3) or `gemma4` (Gemma 4). LM Studio, a desktop app that runs GGUF
-files, was tested on Windows with Qwen3 `hy_v3` files (v4 and the 2026-12-06 8-class Story model; requires a runtime
+files, was tested on Windows with Qwen3 `hy_v3` files (v4 and `MoSV-Qwen3-4B-Writing`; requires a runtime
 build that includes `hy_v3`).
 
 ## Example run

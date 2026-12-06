@@ -16,11 +16,12 @@ code does. All eleven are listed under [Figures](#figures). Earlier write-ups ar
 Gemma 4 12B, and the gate is now part of `mosv.make_answers --check` (sections 2.2, 2.3 and 5, F-12). No number of
 the two tests changed.*
 
-*Updated 2026-12-06: scaling Qwen3-4B 53× to 44,718 creative-writing pairs (`MoSV-Qwen3-4B-Writing`,
-[`results/writing_qwen3_4b.json`](../results/writing_qwen3_4b.json), `TICKETS.md` T-007) exposed two large-run bugs now
-fixed in the codebase: cubic Frobenius norm growth in Qwen3's unnormalised `hy_v3` experts (`Steer.clamp_norms_` +
-`--weight-decay 0.01`, sections 2.1, 2.5 and 5, F-13), and prompt-only `none` rows skewing answer-token class weights
-(`mosv/router.py`, sections 2.4 and 5, F-14). No number of the two 2026-12-02 models changed.*
+*Updated 2026-12-06: section 4.7 adds `MoSV-Qwen3-4B-Writing`
+([`results/writing_qwen3_4b.json`](../results/writing_qwen3_4b.json), `TICKETS.md` T-007), which scaled joint Qwen3-4B
+training 53× to 44,718 creative-writing pairs (2,795 steps). That scale test exposed two large-run bugs now fixed in the
+codebase: cubic Frobenius norm growth in Qwen3's unnormalised `hy_v3` experts (`Steer.clamp_norms_` + `--weight-decay
+0.01`, sections 2.1, 2.5, 4.7 and 5, F-13), and prompt-only `none` rows skewing answer-token class weights
+(`mosv/router.py`, sections 2.4, 2.6, 4.7 and 5, F-14). No number of the two 2026-12-02 models changed.*
 
 ## Abstract
 
@@ -34,7 +35,11 @@ seven topics and tested against their own base on 286 held-out prompts, each ans
 yes/no questions. MoSV-Qwen3-4B showed more of the trained habits than its base on 218 prompts, fewer on 9, the
 same number on 59; its answers passed the guard, a broad soundness question, 227 times against 206 for the base.
 MoSV-Gemma-4-12B: 186 better, 20 worse, 80 the same; guard 241 against 252, so on Gemma the habits cost some
-soundness. Answers got shorter in every topic. The main caveats: the test prompts are held out but come from the same
+soundness. Answers got shorter in every topic. Scaling Qwen3-4B 53× to 44,718 creative-writing pairs (2,795 steps,
+`MoSV-Qwen3-4B-Writing`) exposed cubic SwiGLU norm growth in Qwen3's unnormalised `hy_v3` experts and prompt-vs-answer
+router class-weight skew; bounding per-expert Frobenius norms (`Steer.clamp_norms_`) and weighting prompt and answer
+regions separately restored 27 / 27 natural stops (0 loops) and 87.9 % three-layer router agreement-and-right with zero
+changes to `llama.cpp`. The main caveats: on the 286-prompt benchmark the test prompts are held out but come from the same
 data sets and templates as the training prompts; there is one judge, one judging round and no human reading, and the
 same judge chose the training answers; the guard says little about whether an answer is right; between two
 nearly identical checkpoints a topic's counts moved by up to 9 answers; and the final test was not a first look,
@@ -123,7 +128,7 @@ on for these two files. The two model families differ in where the expert sits:
 | Router | class = argmax of (matrix x input); one matrix of classes x width per layer, no bias | the same |
 | Expert `k` | `down_k( silu(gate_k x) * (up_k x) )`, inner width 128 | `down_k( gelu(gate_k x) * (up_k x) )` on `x = rms(h)`, inner width 128 |
 | How it joins | `out = mlp(x) + expert_k(x)` | `out = rms(mlp output) + w2 * rms(expert_k output)`, then the layer's own norm |
-| Strength | set by the expert's own `down` matrix | `w2`: one vector per layer, shared by all experts of that layer |
+| Strength | set by the expert's `gate`, `up` and `down` matrices; Frobenius norms bounded per expert during training (`Steer.clamp_norms_`, F-13) | `w2`: one vector per layer, shared by all experts of that layer (expert output is RMS-normed first) |
 | Starts as the plain model because | `down` starts at zero | `w2` starts at zero |
 
 Sources: `mosv/experts_qwen3.py`, `mosv/experts_gemma4.py`, `mosv/model.py`.
@@ -285,6 +290,10 @@ python -m mosv.train --run NAME --data data/answers.jsonl --router-data FOLDER -
   after the other. The first is left alone. The experts do not change.
 - **Keep the better.** A layer keeps its earlier router when that one routes the held-out texts as well or better,
   by the mean over the classes, prompt and answer tokens together.
+- **Refitting all three layers (`--tune-all-layers`).** When the class set itself changes after training (for example,
+  merging two overlapping classes with `router.collapse_state`) or when replacing the router corpus, `--tune-router
+  --tune-all-layers` (with `--router-in-ram`, calling `router.fit_sequential_in_ram`) fits layer 0 first and then each
+  later layer on the states produced by the active experts and newly fitted earlier routers (section 4.7).
 
 ![D3: one answer, three layers: each token is routed again at each layer](figures/d3_routing.png)
 
@@ -862,6 +871,37 @@ earlier topics one answer judged twice got the same verdict 95 to 98 % of the ti
 topics it was measured after publication for Gemma's guard: of 286 answers judged twice, 14 of the base model's
 verdicts and 13 of the trained model's flipped, about 5 % (section 4.5).
 
+### 4.7 Scaling to 44,718 pairs: `MoSV-Qwen3-4B-Writing`
+
+The two 2026-12-02 models trained on 833 and 1,146 answers (159 and 216 optimizer steps). To test how the `hy_v3`
+layout and router pipeline behave on a 53× larger run, Qwen3-4B-Instruct-2507 was trained on **49,758** newline-intact
+creative-writing pairs (**44,718** trained on, **5,040** held out; **2,795** steps, `batch 16`, `lr 1e-3`,
+`--weight-decay 0.01`, `6.78 s` median step, `10.42 GB` peak VRAM) and published as `MoSV-Qwen3-4B-Writing`
+([`results/writing_qwen3_4b.json`](../results/writing_qwen3_4b.json),
+[`release/MoSV-Qwen3-4B-Writing`](../release/MoSV-Qwen3-4B-Writing/README.md)).
+
+- **Held-out answer loss** fell from **2.7756** (plain Qwen3-4B) to **1.6820** at step 2,795 (`character` `2.70 →
+  1.42`, `children` `3.04 → 1.44`, `general_story` `2.78 → 1.54`, `story` `2.53 → 1.82`, `scifi` `2.65 → 1.89`,
+  `screenplay` `2.81 → 2.27`, `worldbuilding` `3.21 → 2.72`, `poetry` `3.56 → 2.99`).
+- **Merging overlapping story routes + sequential 8-class router (`F-14`).** `general_story` and `story` overlapped at
+  layer 9; merging them via `router.collapse_state` into `story` (`none` + 7 creative classes: `character`, `children`,
+  `poetry`, `scifi`, `screenplay`, `story`, `worldbuilding`, keeping `story` weights at `1.7710` combined story CE vs
+  `1.8890` for `general_story`) and fitting `L9 → L18 → L27` sequentially in RAM (`13,345` fit / `1,603` held-out
+  texts, including `1,300` fit and `151` held-out answered `none` controls, with separate prompt-vs-answer class
+  weights) gave **89.02 %** `layers_agree`, **87.88 %** `layers_agree_and_right`, **0** weak spots, and **97.5 / 99.6 /
+  99.5 %** `none` answer accuracy across layers 9 / 18 / 27.
+- **Uncapped generation stability (`F-13`, 27 diagnostic prompts, `llama-server` Vulkan, `seed 42`, no token cap):**
+
+| Checkpoint | Natural stops | Loops | Chat preambles | Mean tokens (non-looped) |
+|---|---|---|---|---|
+| Plain `Qwen3-4B-Instruct-2507` (`Q8_0`) | 27 / 27 | 0 | 0 | 463.9 |
+| Round 1 isolated experts (unbounded) | 22 / 27 | 5 | 0 | 271.1 |
+| Joint 44.7k run, 8-class router (before `F-13` norm bound) | 25 / 27 | 2 | 0 | 258.9 |
+| **`MoSV-Qwen3-4B-Writing`** (8-class router + `Steer.clamp_norms_`) | **27 / 27** | **0** | **0** | **429.2** |
+
+*Source: `results/writing_qwen3_4b.json`, key `diagnostic_27.arms`. Unlike the 286-prompt benchmark above, this
+27-prompt set is an engineering diagnostic used across rounds rather than a locked Claude Haiku evaluation.*
+
 ## 5. What went wrong, and what it taught
 
 Both models were trained and tested on one day, and that day's mistakes are part of the result. Each is recorded with
@@ -971,8 +1011,9 @@ These eleven go with every number of the two models.
    habits and pass the guard (section 4.4).
 7. **Style collapse.** Trained answers of a topic share openings and form (section 4.4).
 8. **One machine, one software stack.** Two AMD RX 9070 XT cards, native Windows, PyTorch with ROCm, and one local
-   Vulkan build of a llama.cpp fork that wrote every answer (`docs/QUICKSTART.md`). NVIDIA, Linux, upstream
-   llama.cpp and LM Studio were not tested with these files.
+   Vulkan build of a llama.cpp fork that wrote every answer (`docs/QUICKSTART.md`). LM Studio on Windows was tested on
+   2026-12-06 with `MoSV-Qwen3-4B-Writing` (`hy_v3`), not with the two 2026-12-02 files; NVIDIA, Linux and upstream
+   llama.cpp remain untested.
 9. **Checkpoint choice.** Each model's checkpoint is the one with the lowest held-out loss; none was chosen by its
    test result. That does not make the final test a first look (limit 10).
 10. **The test prompts were used before, and the training data was extended afterwards.** All of it on the same
@@ -992,8 +1033,10 @@ These eleven go with every number of the two models.
 
 Also not measured or not done:
 
-- **Prompts outside the seven topics.** The test has none, while 19 to 35 % of the tokens of everyday prompts are
-  routed to some expert at a layer (section 4.1).
+- **Prompts outside the seven topics.** The 286-prompt test of the two 2026-12-02 models has none, while 19 to 35 % of
+  the tokens of everyday prompts are routed to some expert at a layer (section 4.1). (`MoSV-Qwen3-4B-Writing` later
+  included 1,451 answered `none` controls in router fit/eval — `97.5–99.6 %` `none` answer accuracy — and 3 everyday
+  controls in its 27-prompt diagnostic, section 4.7.)
 - **The gate** did not choose the topics. In its later runs explanation and story failed on Qwen3-4B, and
   explanation, performance and security failed on Gemma 4 12B, all three on the guard (section 2.2; `TICKETS.md`,
   T-006). With all email prompts mixed it did not flag Gemma's professional email; with them grouped by kind it does
@@ -1023,8 +1066,9 @@ The project's own path (`README.md`, [`docs/history/`](../docs/history/README.md
   at once, the judge picked the same winner 25.5 % of the time, where chance is 25 % (`mosv/checks.py`).
 - The next version replaced the training: yes/no checks of one answer at a time, and supervised training on told
   answers that pass them. Three earlier models are published.
-- The current method adds a router fitted first on a large labeled set and on the run's own answers, the router
-  tune, training on the packed 4-bit file, and the gate.
+- The current method adds a router fitted first on a large labeled set and on the run's own answers (with separate
+  prompt and answer class weights, F-14), the router tune (or sequential in-RAM fitting across all layers), training on
+  the packed 4-bit file, per-expert Frobenius norm bounds on Qwen3 (`Steer.clamp_norms_`, F-13), and the gate.
 
 ## 8. Reproduce
 
@@ -1066,7 +1110,7 @@ repo root.
 |---|---|
 | The code (`mosv/`, `router_data/`), the tests, the docs | The data sets' texts: training prompts, test prompts, router data. Part is private research data; the test prompts stay locked |
 | The rules, checks and guards of every topic | The answers of both arms and the judge's verdicts (`data_review/`, named in the result files' `source` keys) |
-| The two result files: numbers, and the tested files' names, sizes and sha256 | The trained checkpoints, the run logs and the built GGUF files. The two final GGUF files are on Hugging Face (`mhndayesh/MoSV-Qwen3-4B`, `mhndayesh/MoSV-Gemma-4-12B`) |
+| The three result files (`mosv_qwen3_4b.json`, `mosv_gemma4_12b.json`, `writing_qwen3_4b.json`): numbers, and the tested files' names, sizes and sha256 | The trained checkpoints, the run logs and the built GGUF files. The final GGUF files are on Hugging Face (`mhndayesh/MoSV-Qwen3-4B`, `mhndayesh/MoSV-Gemma-4-12B`, `mhndayesh/MoSV-Qwen3-4B-Writing`) |
 | The script that makes the charts and the diagrams, and its images | |
 
 So the method can be rerun on one's own data and every number here can be traced to a file, but the two models'
