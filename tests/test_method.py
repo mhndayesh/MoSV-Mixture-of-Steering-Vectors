@@ -219,3 +219,66 @@ def test_router_store_can_be_reopened_from_disk(tmp_path):
     assert (again.count, again.labels) == (1, [0, 1, 1, 2])
     (xs, y, answer), = again.pieces()
     assert xs[3].shape == (4, 8) and list(y) == [0, 1, 1, 2] and list(answer) == [False, True, True, False]
+
+
+def test_mem_store_matches_disk_store_without_writing_files(tmp_path):
+    import numpy as np
+
+    from mosv import router
+
+    rng = np.random.default_rng(7)
+    mem = router.MemStore((3, 5))
+    disk = router.Store(tmp_path / "disk", (3, 5))
+    for k in range(3):
+        a = (rng.standard_normal((10, 16)) * 0.2).astype(np.float16)
+        b = (rng.standard_normal((10, 16)) * 0.5).astype(np.float16)
+        ys = [k % 3] * 10
+        ans = [i % 2 == 0 for i in range(10)]
+        mem.add({3: a, 5: b}, ys, ans)
+        disk.add({3: a, 5: b}, ys, ans)
+    mem.close()
+    disk.close()
+    assert not list((tmp_path).glob("mem*"))
+    assert mem.labels == disk.labels and mem.count == 1
+    assert abs(mem.unit_scale(3) - disk.unit_scale(3)) < 1e-4
+    (mx, my, ma), = mem.pieces()
+    assert mx[3].shape == (30, 16) and list(my) == mem.labels and len(ma) == 30
+    mem.remove()
+    assert mem.count == 0
+
+
+def test_stratify_rows_caps_large_classes_and_prioritizes_answered_rows():
+    from mosv import router
+
+    rows = (
+        [{"label": "none", "prompt": f"p{i}"} for i in range(50)]
+        + [{"label": "none", "prompt": f"pa{i}", "answer": f"a{i}"} for i in range(6)]
+        + [{"label": "poetry", "prompt": f"po{i}", "answer": "v"} for i in range(4)]
+    )
+    kept = router.stratify_rows(rows, per_class=10, seed=0)
+    none_kept = [r for r in kept if r["label"] == "none"]
+    poetry_kept = [r for r in kept if r["label"] == "poetry"]
+    assert len(none_kept) == 10 and sum(bool(r.get("answer")) for r in none_kept) == 6
+    assert len(poetry_kept) == 4
+
+
+def test_collapse_state_merges_duplicate_story_slot_cleanly():
+    import torch
+
+    from mosv import router
+    from mosv.experts_qwen3 import Steer
+
+    classes = ["none", "character", "general_story", "poetry", "story"]
+    s = Steer(classes, width=16, device="cpu", ff=8, layers=(9, 18))
+    with torch.no_grad():
+        for l in (9, 18):
+            for k in range(1, len(classes)):
+                s.experts[l]["down"][k - 1].fill_(float(k * 10 + l))
+    merged = router.collapse_state(s.state(), drop_class="general_story", into_class="story", take_slot="general_story")
+    assert merged["classes"] == ["none", "character", "poetry", "story"]
+    for l in (9, 18):
+        assert merged["experts"][l]["down"].shape[0] == 3
+        # character stayed slot 0 (value 10+l), poetry became slot 1 (value 30+l), story took general_story (value 20+l)
+        assert float(merged["experts"][l]["down"][0, 0, 0]) == float(10 + l)
+        assert float(merged["experts"][l]["down"][1, 0, 0]) == float(30 + l)
+        assert float(merged["experts"][l]["down"][2, 0, 0]) == float(20 + l)
