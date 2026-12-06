@@ -164,3 +164,21 @@ def test_the_report_flags_a_topic_whose_guard_fell():
     one = {str(i): {"b1": True, "b2": True, "b3": True, "b4": True, "g1": i >= 1} for i in range(20)}
     assert compare.numbers(rows, text, {"base": base, "mosv": worse})["story"]["guard_fell"] is True
     assert compare.numbers(rows, text, {"base": base, "mosv": one})["story"]["guard_fell"] is False   # one flipped verdict is noise
+
+
+def test_slot_ports_interleaves_cards_and_keeps_slot_counts():
+    from mosv.answers import slot_ports
+
+    use = [("Vulkan0", 8101, 2), ("Vulkan1", 8102, 4)]
+    got = slot_ports(use)
+    assert got[:4] == [8101, 8102, 8101, 8102]
+    assert got.count(8101) == 2 and got.count(8102) == 4
+
+
+def test_load_without_need_rules_accepts_custom_or_none_topics(tmp_path):
+    path = tmp_path / "custom.jsonl"
+    path.write_text('{"topic": "character", "prompt": "Write a character sheet."}\n{"topic": "none", "prompt": "2 + 2?"}\n', encoding="utf-8")
+    with pytest.raises(SystemExit, match="has no rules"):
+        make_answers.load(path)
+    loaded = make_answers.load(path, need_rules=False)
+    assert [r["topic"] for r in loaded] == ["character", "none"]

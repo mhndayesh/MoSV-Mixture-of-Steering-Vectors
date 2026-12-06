@@ -42,7 +42,8 @@ class Steer:
         # down starts at zero, so a fresh Steer leaves the model exactly unchanged.
         self.experts = {l: {"gate": small(n, ff, width), "up": small(n, ff, width),
                             "down": torch.zeros(n, width, ff, device=device, requires_grad=True)} for l in self.layers}
-        self.routed = {l: torch.zeros(len(classes), dtype=torch.long) for l in self.layers}
+        # Keep routing counters on the card so forward passes do not stall waiting on 3 GPU-to-CPU syncs per batch.
+        self.routed = {l: torch.zeros(len(classes), dtype=torch.long, device=device) for l in self.layers}
         self.hooks = []
 
     def parameters(self) -> list[torch.Tensor]:
@@ -64,7 +65,7 @@ class Steer:
         def add_expert(_module, inputs, output):
             x = inputs[0]
             pick = (x.float() @ self.gate[layer].T).argmax(-1)
-            self.routed[layer] += torch.bincount(pick.flatten(), minlength=len(self.classes)).cpu()
+            self.routed[layer] += torch.bincount(pick.flatten(), minlength=len(self.classes))
             extra = torch.zeros_like(output)
             e = self.experts[layer]
             for k in range(1, len(self.classes)):
@@ -83,8 +84,9 @@ class Steer:
         """Share of tokens each layer sent to each expert since the last call; then resets the counters."""
         out = {}
         for layer, counts in self.routed.items():
-            total = max(int(counts.sum()), 1)
-            out[layer] = {c: round(int(n) / total, 4) for c, n in zip(self.classes, counts)}
+            counts_cpu = counts.cpu()
+            total = max(int(counts_cpu.sum()), 1)
+            out[layer] = {c: round(int(n) / total, 4) for c, n in zip(self.classes, counts_cpu)}
             counts.zero_()
         return out
 

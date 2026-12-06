@@ -2,8 +2,8 @@
 
     python -m router_data.build                                         # Qwen3-4B's answers
     python -m router_data.build --answers A.jsonl B.jsonl --out FOLDER  # another model's answers
-    python -m router_data.build --extra mine.jsonl                      # your own labeled prompts, rows {"label", "prompt"}
-Nothing is cut: the router training counts every class the same. One prompt in ten is held out; a prompt and all of its
+    python -m router_data.build --extra mine.jsonl                      # your own labeled texts, rows {"label", "prompt", optional "answer"}
+Prompt tokens and answer tokens are balanced separately by router.fit_pieces (F-14). One prompt in ten is held out; a prompt and all of its
 answers are always on the same side. Rows: {"label", "prompt", "answer" (may be empty), "source", "key"}.
 The debugging and "none" prompts come from private files (router_data/files.py): a missing one is named in one line, and
 --extra is how to give your own. Without any "none" row the build stops: a router needs prompts it must leave alone.
@@ -52,7 +52,8 @@ def prompt_rows(extra: list[Path] = ()) -> list[dict]:
     for path in extra:
         if not path.exists():
             raise SystemExit(f"--extra {path}: not found")
-        rows += [{"label": r["label"], "prompt": r["prompt"], "source": "extra", "key": key(r["prompt"])} for r in read(path)]
+        rows += [{"label": r["label"], "prompt": r["prompt"], "source": "extra", "key": key(r["prompt"]),
+                  **({"answer": r["answer"]} if r.get("answer") else {})} for r in read(path)]
     return rows
 
 
@@ -86,7 +87,7 @@ def main(argv=None) -> None:
                    help='jsonl files with "topic", "prompt", "answer". Default: Qwen3-4B\'s answers, '
                         "data_review/qwen4b/build/answers.jsonl, whatever MOSV_MODEL is: for another model, name its files")
     p.add_argument("--extra", type=Path, nargs="+", default=[],
-                   help='jsonl files of your own prompts, rows {"label", "prompt"}, e.g. everyday requests labeled "none"')
+                   help='jsonl files of your own texts, rows {"label", "prompt"} (with optional "answer", e.g. answered everyday "none" controls)')
     p.add_argument("--out", type=Path, default=TRAIN.parent, help="folder for train.jsonl and held.jsonl (default: data_review/router_data)")
     p.add_argument("--all-topics", action="store_true", help="story, explanation, email and teaching as classes too")
     args = p.parse_args(argv)

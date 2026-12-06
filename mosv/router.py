@@ -313,8 +313,9 @@ def collect(torch, model, steer, items: list[tuple], rng: random.Random, store: 
     def stop(*_):
         raise Done
 
-    core, grabbed = text_core(model), {}
-    hooks = [*router_hooks(core, steer, grabbed), core.layers[max(store.layers) + 1].register_forward_pre_hook(stop)]
+    core, grabbed, last = text_core(model), {}, max(store.layers)
+    hooks = [*router_hooks(core, steer, grabbed),
+             *([core.layers[last + 1].register_forward_pre_hook(stop)] if last + 1 < len(core.layers) else [])]
     texts = sorted(((label, len(head), (head + answer)[:MAX_TOKENS]) for label, head, answer in items), key=lambda t: len(t[2]))
     try:
         for batch in mixed_batches(texts, rng):
@@ -365,8 +366,8 @@ def batches(texts: list[tuple]):
 def fit(torch, model, tok, steer, rows: list[dict], held: list[dict], seed: int, cache: Path, layers=None,
         keep_better: bool = False, in_ram: bool = False) -> dict:
     """Fit steer.gate from labeled texts ({"label", "prompt", "answer" (may be missing)}); returns its accuracy on
-    `held`, per layer. Nothing is cut to equal sizes: every class counts the same in the loss. The hidden states pass
-    through `cache` on disk (Store) or `MemStore` when `in_ram=True`, so memory stays bounded.
+    `held`, per layer. Prompt tokens and answer tokens get separate inverse-frequency class weights in the loss (F-14).
+    The hidden states pass through `cache` on disk (Store) or `MemStore` when `in_ram=True`, so memory stays bounded.
 
     layers = only these layers are read and fitted (default: all). The router tune fits one layer at a time, each on
     the states that the already-tuned layers before it produce. keep_better = a layer keeps the router it had when
@@ -391,6 +392,8 @@ def fit(torch, model, tok, steer, rows: list[dict], held: list[dict], seed: int,
 def fit_sequential_in_ram(torch, model, tok, steer, rows: list[dict], held: list[dict], seed: int = 0) -> dict:
     """Fit every steer layer sequentially in RAM with trained experts active: L9 first, then L18 seeing L9's active
     experts, then L27 seeing L9+L18's active experts. Needs no disk cache and no separate --tune-router afterwards."""
+    if missing := set(steer.classes) - {r["label"] for r in rows}:
+        raise SystemExit(f"router: no texts for {sorted(missing)}")
     tok_train = tokenize_rows(tok, rows, steer.classes)
     tok_held = tokenize_rows(tok, held, steer.classes)
     acc_all = {}

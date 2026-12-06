@@ -135,3 +135,16 @@ def test_build_names_missing_inputs_and_needs_none_rows(tmp_path, monkeypatch, c
     made = files.read(tmp_path / "out" / "train.jsonl") + files.read(tmp_path / "out" / "held.jsonl")
     assert sorted({r["label"] for r in made}) == ["none", "performance", "security"] and len(made) == 44
     assert files.read(tmp_path / "out" / "held.jsonl")  # one prompt in ten is held out
+
+
+def test_extra_rows_preserve_answers_for_none_controls(tmp_path, monkeypatch):
+    labeled(tmp_path, monkeypatch)
+    for module in (build, collect):
+        monkeypatch.setattr(module, "TOPIC_DATA", tmp_path / "topics")
+    for name in ("EVERYDAY", "ANSWERS"):
+        monkeypatch.setattr(build, name, tmp_path / "missing.jsonl")
+    files.write(tmp_path / "none_answered.jsonl", [{"label": "none", "prompt": f"math {i}", "answer": f"ans {i}"} for i in range(20)])
+    build.main(["--out", str(tmp_path / "out2"), "--extra", str(tmp_path / "none_answered.jsonl")])
+    made = files.read(tmp_path / "out2" / "train.jsonl") + files.read(tmp_path / "out2" / "held.jsonl")
+    none_rows = [r for r in made if r["label"] == "none"]
+    assert len(none_rows) == 20 and all(r["answer"].startswith("ans ") for r in none_rows)

@@ -282,3 +282,10 @@ def test_collapse_state_merges_duplicate_story_slot_cleanly():
         assert float(merged["experts"][l]["down"][0, 0, 0]) == float(10 + l)
         assert float(merged["experts"][l]["down"][1, 0, 0]) == float(30 + l)
         assert float(merged["experts"][l]["down"][2, 0, 0]) == float(20 + l)
+
+
+def test_parse_args_accepts_tune_all_layers_and_router_in_ram():
+    from mosv import train
+
+    args = train.parse_args(["--run", "r", "--tune-router", "--tune-all-layers", "--router-in-ram", "--router-per-class", "500"])
+    assert args.tune_router == "best" and args.tune_all_layers and args.router_in_ram and args.router_per_class == 500

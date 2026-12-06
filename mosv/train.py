@@ -81,6 +81,8 @@ def parse_args(argv=None):
     p.add_argument("--tune-router", nargs="?", const="best", default=None, metavar="CHECKPOINT",
                    help="step 3, after the experts: refit the routers of the later layers with the run's trained experts acting "
                         "(a checkpoint file of --run; default: its best). Needs the same --data and --router-data / --none as the run")
+    p.add_argument("--tune-all-layers", action="store_true",
+                   help="with --tune-router: refit all expert layers sequentially (including the first) when router data or classes changed")
     p.add_argument("--memory-share", type=float, default=MEMORY_SHARE,
                    help="share of the card's memory this run may take; past it the run stops instead of spilling into system RAM. "
                         "Give less on the card that drives the display: other programs hold memory there too "
@@ -242,11 +244,18 @@ def tune_router(torch, args, log, model, tok, steer, checkpoint: Path, texts: li
     steer.load(saved["steer"])
     cache, t0 = RUNS / args.run / "router_cache", time.time()
     before = router.measure(torch, model, tok, steer, held, args.seed, cache, in_ram=args.router_in_ram)
-    kept = {}
-    for layer in steer.layers[1:]:  # a layer keeps its earlier router when that one routes the held-out texts better
-        kept |= router.fit(torch, model, tok, steer, texts, held, args.seed, cache, layers=(layer,),
-                           keep_better=True, in_ram=args.router_in_ram)["kept"]
-    after = router.measure(torch, model, tok, steer, held, args.seed, cache, in_ram=args.router_in_ram)
+    if args.tune_all_layers and args.router_in_ram:
+        after = router.fit_sequential_in_ram(torch, model, tok, steer, texts, held, seed=args.seed)
+        kept = {l: "fitted" for l in steer.layers}
+    else:
+        kept = {}
+        target_layers = steer.layers if args.tune_all_layers else steer.layers[1:]
+        for layer in target_layers:  # default: a later layer keeps its earlier router when that one routes held-out texts better
+            kept |= router.fit(torch, model, tok, steer, texts, held, args.seed, cache, layers=(layer,),
+                               keep_better=not args.tune_all_layers, in_ram=args.router_in_ram)["kept"] if not args.tune_all_layers else (
+                    router.fit(torch, model, tok, steer, texts, held, args.seed, cache, layers=(layer,),
+                               keep_better=False, in_ram=args.router_in_ram) and {layer: "fitted"})
+        after = router.measure(torch, model, tok, steer, held, args.seed, cache, in_ram=args.router_in_ram)
     torch.save({**saved, "steer": steer.state(), "tuned_from": checkpoint.name}, RUNS / args.run / "steer_tuned.pt")
     router.save(torch, RUNS / args.run / "router_tuned.pt", steer, TARGET.name, after)
     for line in router.weak_spots(after["held_out_accuracy"]):

@@ -38,6 +38,11 @@ def job_seed(seed: int, row_id: str, variant: str, copy: int) -> int:
     return seed * 100003 + zlib.crc32(f"{row_id}|{variant}|{copy}".encode())
 
 
+def slot_ports(use: list[tuple[str, int, int]]) -> list[int]:
+    """One port entry per parallel slot, interleaved across cards so small batches use every card at once."""
+    return [port for i in range(max((n for _, _, n in use), default=0)) for _, port, n in use if i < n]
+
+
 def record(rows: list[dict], plan: dict[str, int], model: Path, out: Path, seed: int = 6, card: str | None = None) -> int:
     """Answer every prompt in `rows` as the plan says and append the answers to `out`. Returns how many failed.
 
@@ -54,7 +59,7 @@ def record(rows: list[dict], plan: dict[str, int], model: Path, out: Path, seed:
     need(TARGET.hf / "generation_config.json", model)
     sampling = json.dumps(recommended_sampling(TARGET.hf))  # answer() takes the sampler settings as a JSON string
     use = [(c, port, n) for (c, port), n in zip(CARDS, SLOTS) if card in (None, c)]
-    ports = [port for _, port, n in use for _ in range(n)]  # one entry per slot: jobs spread by slot count
+    ports = slot_ports(use)  # one entry per slot, interleaved across cards so small runs do not starve card 2
     free = queue.Queue()  # the slots not writing right now. Picking the card by job number instead let one card queue
     for port in ports:    # answers beyond its slots while the other card sat idle (measured 2026-11-30: 379 tok/s on two cards)
         free.put(port)

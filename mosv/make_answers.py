@@ -26,12 +26,12 @@ from mosv.files import append_row, read_rows
 from mosv.model import TARGET
 
 
-def load(path: Path) -> list[dict]:
+def load(path: Path, need_rules: bool = True) -> list[dict]:
     rows = []
     for n, r in enumerate(read_rows(path), start=1):
         if not r.get("topic") or not r.get("prompt"):
             raise SystemExit(f"{path} row {n}: needs a topic and a prompt")
-        if not has_rules(r["topic"]):
+        if need_rules and not has_rules(r["topic"]):
             raise SystemExit(f"{path} row {n}: topic {r['topic']!r} has no rules (add it to topics.toml)")
         rows.append({"id": r.get("id") or hashlib.sha256(r["prompt"].encode()).hexdigest()[:16], "topic": r["topic"], "prompt": r["prompt"],
                      **({"group": r["group"]} if r.get("group") else {})})
