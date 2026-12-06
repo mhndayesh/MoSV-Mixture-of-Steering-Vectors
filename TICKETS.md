@@ -201,9 +201,9 @@ Still open:
 
 ## T-007 Story router and Qwen3 norm-bounded experts (done, 2026-12-06)
 
-Resolution (commits `8a593bf`, `4ce327a`):
-- Fixed prompt-vs-answer class-weight skew in `mosv/router.py` (`F-14`, `8a593bf`), added in-RAM `MemStore` (`--router-in-ram`), stratified per-class sampling (`--router-per-class`), duplicate-slot merging (`collapse_state`), and sequential expert-aware fitting (`fit_sequential_in_ram`: fits L9 -> L18 -> L27 in RAM with active experts).
-- Fixed Qwen3 cubic SwiGLU norm growth on multi-thousand-step runs (`F-13`, `4ce327a`) via scale-invariant per-expert max-norm projection (`Steer.clamp_norms_` in `mosv/experts_qwen3.py`, called after `opt.step()` in `mosv/train.py` with `--weight-decay 0.01`).
+Resolution (commits `6366c7a`, `03b4011`, `fb57abe`):
+- Fixed prompt-vs-answer class-weight skew in `mosv/router.py` (`F-14`, `6366c7a`), added in-RAM `MemStore` (`--router-in-ram`), stratified per-class sampling (`--router-per-class`), duplicate-slot merging (`collapse_state`), and sequential expert-aware fitting (`fit_sequential_in_ram`: fits L9 -> L18 -> L27 in RAM with active experts).
+- Fixed Qwen3 cubic SwiGLU norm growth on multi-thousand-step runs (`F-13`, `03b4011`) via scale-invariant per-expert max-norm projection (`Steer.clamp_norms_` in `mosv/experts_qwen3.py`, called after `opt.step()` in `mosv/train.py` with `--weight-decay 0.01`).
 - Trained all experts jointly on 44,718 newline-intact pairs (`story-full-20261206`, `val_ce: 2.7756 -> 1.6820`), unified duplicate `general_story + story -> story` (8 classes), fitted the sequential in-RAM router (`87.9 %` three-layer agreement-and-right, `99.5 %` `none` answer accuracy, `0` weak spots), and verified the norm-bounded GGUF against plain Qwen3-4B on all 27 uncapped diagnostic prompts: **27 / 27 natural stops, 0 loops, 0 chat preambles** (vs 5 / 27 loops in Round 1 and 2 / 27 loops before `clamp_norms_`).
 - Docs updated: `docs/LOCKED_FIXES.md` (`F-13`, `F-14`).
 
