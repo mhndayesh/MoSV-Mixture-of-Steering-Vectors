@@ -3,25 +3,40 @@
 At each steer layer the original MLP stays (the GGUF's shared expert) and a gated expert is added:
     out = mlp(x) + expert_k(x),  k = argmax(gate @ x)   (llama.cpp: sigmoid, top-1, weight normalised to 1)
 Expert 0 is "none" (adds nothing). x is the layer's normed MLP input, the same tensor llama.cpp feeds its gate.
-The router (gate) is fitted first (mosv/router.py); expert training changes only the experts. The router tune then
-refits the later layers' gates with the experts acting.
+
+Unlike Gemma 4 (which RMS-normalises each expert's output before multiplying by w2), hy_v3 adds expert_k(x) raw, so
+unconstrained training lets ||gate|| * ||up|| * ||down|| grow cubically over thousands of steps and overpower the
+shared MLP. `clamp_norms_` projects each expert's matrices onto scale-invariant Frobenius balls after each optimizer
+step, keeping training and the exported GGUF identical while guaranteeing bounded steering strength at any dataset size.
 """
 
 from __future__ import annotations
+
+import math
 
 import numpy as np
 import torch
 
 LAYERS = (9, 18, 27)
 FF = 128  # Expert width: sampling and learning measured the same speed at 64-512 (2026-11-26).
+GATE_SCALE = 0.025  # per-expert Frobenius cap = GATE_SCALE * sqrt(ff * width) (init is 0.02 * sqrt(ff * width))
+DOWN_SCALE = 0.16   # per-expert Frobenius cap = DOWN_SCALE * sqrt(width) (~8.1 on Qwen3-4B; released all7d used ~5.8)
+
+
+def cap_norm_(t: torch.Tensor, limit: float) -> None:
+    """In-place per-expert max-norm projection: keeps `||t[k]||_F <= limit` without changing slices already inside."""
+    norms = t.detach().float().flatten(1).norm(dim=1).clamp_min(limit).view(-1, 1, 1)
+    t.mul_((limit / norms).to(t.dtype))
 
 
 class Steer:
     def __init__(self, classes: list[str], width: int, device: str, ff: int = FF, seed: int = 0,
-                 layers: tuple[int, ...] = LAYERS):
+                 layers: tuple[int, ...] = LAYERS, gate_cap: float | None = None, down_cap: float | None = None):
         g = torch.Generator().manual_seed(seed)
         n = len(classes) - 1  # trainable experts; expert 0 = none
         self.classes, self.ff, self.width, self.layers = list(classes), ff, width, tuple(layers)
+        self.gate_cap = float(GATE_SCALE * math.sqrt(ff * width) if gate_cap is None else gate_cap)
+        self.down_cap = float(DOWN_SCALE * math.sqrt(width) if down_cap is None else down_cap)
         self.gate = {l: torch.zeros(len(classes), width, device=device) for l in self.layers}
         small = lambda *s: (torch.randn(*s, generator=g) * 0.02).to(device).requires_grad_()  # noqa: E731
         # down starts at zero, so a fresh Steer leaves the model exactly unchanged.
@@ -32,6 +47,14 @@ class Steer:
 
     def parameters(self) -> list[torch.Tensor]:
         return [t for parts in self.experts.values() for t in parts.values()]
+
+    @torch.no_grad()
+    def clamp_norms_(self) -> None:
+        """Project every expert slice onto `(gate_cap, gate_cap, down_cap)` so cubic SwiGLU gain cannot run away."""
+        for e in self.experts.values():
+            cap_norm_(e["gate"], self.gate_cap)
+            cap_norm_(e["up"], self.gate_cap)
+            cap_norm_(e["down"], self.down_cap)
 
     def attach(self, model) -> None:
         for layer in self.layers:

@@ -53,6 +53,33 @@ class TestSteer(unittest.TestCase):
         self.assertTrue(torch.equal(picked, changed))
         self.assertAlmostEqual(sum(steer.routed_share()[9].values()), 1.0, places=3)
 
+    def test_expert_norms_are_bounded_and_hook_matches_gguf_export(self):
+        import torch
+
+        steer, mlps = self.make()
+        mlp = mlps[9]
+        steer.gate[9][1] = 1.0
+        opt = torch.optim.AdamW(steer.parameters(), lr=0.5)
+        x = torch.ones(1, 3, 8).half()
+        for _ in range(25):
+            opt.zero_grad()
+            (-mlp(x).float().sum()).backward()  # maximize expert output aggressively
+            opt.step()
+            steer.clamp_norms_()
+
+        moe_l9 = steer.to_moe()["layers"][9]
+        g_exp = torch.from_numpy(moe_l9["gate_exps"][1]).float()
+        u_exp = torch.from_numpy(moe_l9["up_exps"][1]).float()
+        d_exp = torch.from_numpy(moe_l9["down_exps"][1]).float()
+
+        self.assertLessEqual(float(g_exp.norm()), steer.gate_cap + 1e-2)
+        self.assertLessEqual(float(u_exp.norm()), steer.gate_cap + 1e-2)
+        self.assertLessEqual(float(d_exp.norm()), steer.down_cap + 1e-2)
+
+        hook_extra = (mlp(x) - torch.nn.functional.linear(x, mlp.weight)).float()
+        gguf_extra = (torch.nn.functional.silu(x.float() @ g_exp.T) * (x.float() @ u_exp.T)) @ d_exp.T
+        self.assertTrue(torch.allclose(hook_extra, gguf_extra, atol=2e-2, rtol=2e-2))
+
 
 if __name__ == "__main__":
     unittest.main()

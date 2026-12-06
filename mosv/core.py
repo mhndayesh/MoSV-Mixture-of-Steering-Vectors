@@ -78,7 +78,9 @@ def policy_backward(model, softcap, batch, advantages, norm, head_chunk: int = H
         loss = -(weights[idx] * lp.gather(1, batch["targets"][idx].unsqueeze(1)).squeeze(1)).sum()
         loss.backward()
         total += float(loss.detach())
-    selected.backward(proxy.grad)
+    # A batch whose tokens all route to "none" has no active expert gradient.
+    if selected.requires_grad:
+        selected.backward(proxy.grad)
     return total
 
 

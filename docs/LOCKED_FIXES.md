@@ -201,3 +201,25 @@ Habit scores, told / trained:
 - In the gate's 40 email prompts the two kinds went opposite ways. Real-user requests: 11 -> 13 of 19, the rules
   help. Template requests: 20 -> 18 of 21, the rules hurt. Mixed: 78 % -> 78 %, so the topic passed the gate.
 - The trained model's test emails: a sign-off in 14 of 43 (base 43), guard 34 of 43.
+
+## F-13 Unconstrained Qwen3 experts grew cubically on large runs and caused generation loops
+
+| | |
+|---|---|
+| Status | **Locked** (2026-12-06) |
+| Symptom | Qwen3-4B trained jointly for 2,795 steps on 44,718 story pairs (`story-full-20261206`): 2 of 27 diagnostic prompts looped indefinitely, whereas the 100-step `all7d` run (833 pairs) had 0 loops. Per-expert cubic product `\|\|gate\|\| * \|\|up\|\| * \|\|down\|\|` at layer 18 climbed from ~950 in `all7d` to ~13,500 at step 2,000 (1 loop) and ~20,255 at step 2,795 (2 loops). |
+| Cause | Unlike `GemmaSteer` (which RMS-normalises each expert's output before multiplying by `w2`), Qwen3's `hy_v3` architecture adds `silu(x @ gate) * (x @ up) @ down` raw, so long runs push all three matrices outward together and overpower the shared MLP, suppressing `<\|im_end\|>`. |
+| Fix | Scale-invariant per-expert Frobenius max-norm projection (`Steer.clamp_norms_`: `gate_cap = 0.025 * sqrt(ff * width)`, `down_cap = 0.16 * sqrt(width)`) in `mosv/experts_qwen3.py`, called after `opt.step()` in `mosv/train.py` (`--weight-decay 0.01`). `hy_v3` GGUF export needs no `llama.cpp` change (`training == shipping`). |
+| Proof | On the same 27 uncapped diagnostic prompts (`llama-server` Vulkan, seed 42), bounding the 8-class checkpoint moved natural stops from 25 / 27 (2 loops) to **27 / 27 (0 loops, 0 preambles)** — matching plain Qwen3-4B's 27 / 27 while obeying tight length and format constraints. 74 tests pass. |
+| Guard | `tests/test_experts_qwen3.py::TestSteer::test_expert_norms_are_bounded_and_hook_matches_gguf_export` |
+
+## F-14 Prompt-only `none` rows skewed router class weights across the chat-template boundary
+
+| | |
+|---|---|
+| Status | **Locked** (2026-12-06) |
+| Symptom | With 44,132 prompt-only `none` rows and answer-heavy creative rows, a single global inverse-frequency class weight sent held-out `none` *answer* tokens to `none` only 44.2 % of the time at layer 9 (`story-router-20261205-resumed`). |
+| Cause | `router.fit_pieces` balanced class counts over prompt and answer tokens pooled together, under-weighting `none` in the answer region and over-weighting it in the prompt region. |
+| Fix | `router.fit_pieces` computes inverse-frequency class weights separately for prompt tokens (`answer == 0`) and answer tokens (`answer == 1`), and `router.stratify_rows` (`--router-per-class`) prioritizes answered rows when capping large classes; `MemStore` (`--router-in-ram`) and `fit_sequential_in_ram` fit L9 -> L18 -> L27 in RAM without disk shards. |
+| Proof | Full 97k router (`story-full-20261206`): `none` answer accuracy rose to 94.0 % / 99.0 % / 96.2 % at layers 9 / 18 / 27; sequential 8-class router (`13,345` fit / `1,603` held, experts active): 97.5 % / 99.6 % / 99.5 % `none` answer accuracy, 87.9 % three-layer agreement-and-right, 0 weak spots. |
+| Guard | `tests/test_method.py::test_mem_store_matches_disk_store_without_writing_files`, `tests/test_method.py::test_stratify_rows_caps_large_classes_and_prioritizes_answered_rows` |

@@ -59,6 +59,7 @@ def parse_args(argv=None):
     p.add_argument("--epochs", type=int, default=3, help="passes over the kept answers")
     p.add_argument("--batch", type=int, default=16, help="answers per optimizer step")
     p.add_argument("--lr", type=float, default=1e-3, help="learning rate of the expert weights")
+    p.add_argument("--weight-decay", type=float, default=0.01, help="AdamW weight decay to bound unnormalized Qwen3 expert norms")
     # w2 scales how strongly a layer's experts push. It starts at 0 (model unchanged). Supervised gradients point
     # the same way step after step, so a small rate is enough.
     p.add_argument("--w2-lr", type=float, default=3e-3)
@@ -70,6 +71,10 @@ def parse_args(argv=None):
                    help="folder with train.jsonl and held.jsonl from router_data.build: more labeled texts for step 1")
     p.add_argument("--router-sample", type=int, default=0, metavar="N",
                    help="fit the router on a random N of its texts (and N/4 held-out ones): a check of minutes before the full run")
+    p.add_argument("--router-per-class", type=int, default=0, metavar="N",
+                   help="stratified cap per class for router fit/tune (prioritizing answered rows); 0 = use all")
+    p.add_argument("--router-in-ram", action="store_true",
+                   help="hold sampled FP16 router activations in RAM instead of writing .npy shards to disk")
     p.add_argument("--router-only", action="store_true", help="stop after step 1 (needs --router-data; --data is not needed)")
     p.add_argument("--reuse-router", nargs="?", type=Path, const=RUNS / "router.pt", default=None, metavar="FILE",
                    help="skip step 1: take a saved router (default: the model's, which repeats released runs)")
@@ -197,6 +202,8 @@ def teach(torch, model, softcap: float, opt, steer, items: list[tuple], chunk_to
     else:
         torch.nn.utils.clip_grad_norm_(steer.parameters(), MAX_GRAD_NORM)
     opt.step()
+    if hasattr(steer, "clamp_norms_"):
+        steer.clamp_norms_()
     return loss
 
 
@@ -212,6 +219,9 @@ def router_texts(args, train_rows: list[dict], held_rows: list[dict], more: dict
     out = seen(held_rows) | seen(everyday_held) | seen(more["held"])
     texts = [r for r in label(train_rows) + everyday + more["train"] if " ".join(r["prompt"].split())[:300] not in out]
     held = label(held_rows) + everyday_held + more["held"]
+    if args.router_per_class:
+        texts = router.stratify_rows(texts, args.router_per_class, seed=args.seed)
+        held = router.stratify_rows(held, max(50, args.router_per_class // 4), seed=args.seed)
     if args.router_sample:  # the same code on a small part of the data: minutes instead of hours
         pick = random.Random(args.seed)
         texts, held = pick.sample(texts, min(args.router_sample, len(texts))), pick.sample(held, min(args.router_sample // 4, len(held)))
@@ -231,11 +241,12 @@ def tune_router(torch, args, log, model, tok, steer, checkpoint: Path, texts: li
     saved = torch.load(checkpoint, weights_only=False)
     steer.load(saved["steer"])
     cache, t0 = RUNS / args.run / "router_cache", time.time()
-    before = router.measure(torch, model, tok, steer, held, args.seed, cache)
+    before = router.measure(torch, model, tok, steer, held, args.seed, cache, in_ram=args.router_in_ram)
     kept = {}
     for layer in steer.layers[1:]:  # a layer keeps its earlier router when that one routes the held-out texts better
-        kept |= router.fit(torch, model, tok, steer, texts, held, args.seed, cache, layers=(layer,), keep_better=True)["kept"]
-    after = router.measure(torch, model, tok, steer, held, args.seed, cache)
+        kept |= router.fit(torch, model, tok, steer, texts, held, args.seed, cache, layers=(layer,),
+                           keep_better=True, in_ram=args.router_in_ram)["kept"]
+    after = router.measure(torch, model, tok, steer, held, args.seed, cache, in_ram=args.router_in_ram)
     torch.save({**saved, "steer": steer.state(), "tuned_from": checkpoint.name}, RUNS / args.run / "steer_tuned.pt")
     router.save(torch, RUNS / args.run / "router_tuned.pt", steer, TARGET.name, after)
     for line in router.weak_spots(after["held_out_accuracy"]):
@@ -299,7 +310,8 @@ def main(argv=None):
         log.write("log.jsonl", event="router", fitted=False, **router.load_into(torch, args.reuse_router, steer, TARGET.name))
     else:  # step 1: the router, on this data
         texts, check = router_texts(args, train_rows, held_rows, more, topics)
-        report = router.fit(torch, model, tok, steer, texts, check, args.seed, RUNS / args.run / "router_cache")
+        report = router.fit(torch, model, tok, steer, texts, check, args.seed, RUNS / args.run / "router_cache",
+                            in_ram=args.router_in_ram)
         router.save(torch, RUNS / args.run / "router.pt", steer, TARGET.name, report)
         for line in router.weak_spots(report["held_out_accuracy"]):
             print("router: WEAK", line)
@@ -319,8 +331,8 @@ def main(argv=None):
         raise SystemExit(f"too few answers to train and hold some out: {len(train_pairs)} train, {len(held_pairs)} held out")
     by_topic = lambda: {t: round(mean_ce(torch, model, softcap, part, args.chunk_tokens), 4) for t in topics  # noqa: E731 - one number per expert
                         if (part := [held_pairs[k] for k, i in enumerate(usable) if held_rows[i]["topic"] == t])}
-    base_ce = mean_ce(torch, model, softcap, held_pairs, args.chunk_tokens)        # the student before any training
-    teacher_ce = mean_ce(torch, model, softcap, teacher_pairs, args.chunk_tokens) if told else None  # shown the rules
+    base_ce = mean_ce(torch, model, softcap, held_pairs, args.chunk_tokens)  # the student before any training
+    teacher_ce = mean_ce(torch, model, softcap, teacher_pairs, args.chunk_tokens) if told else None
     base_topics = by_topic() if len(topics) > 1 else None
     steer.routed_share()  # reset the routing counters, so the first report covers training text only
     log.write("log.jsonl", event="levels", base_ce=round(base_ce, 4), teacher_ce=round(teacher_ce, 4) if told else None,
@@ -329,12 +341,12 @@ def main(argv=None):
     w2s = [e["w2"] for e in steer.experts.values() if "w2" in e]  # Gemma's output scale; the Qwen3 layout has none
     rest = [t for t in steer.parameters() if all(t is not w for w in w2s)]
     groups = [{"params": rest, "lr": args.lr}] + ([{"params": w2s, "lr": args.w2_lr}] if w2s else [])
-    opt = torch.optim.AdamW(groups, weight_decay=0.0)
+    opt = torch.optim.AdamW(groups, weight_decay=args.weight_decay)
     best = {"step": 0, "val_ce": base_ce}
 
     def check_and_save(step: int) -> None:
         val = mean_ce(torch, model, softcap, held_pairs, args.chunk_tokens)
-        closed = round((base_ce - val) / max(base_ce - teacher_ce, 1e-9), 3) if told else None
+        closed = round((base_ce - val) / (base_ce - teacher_ce), 3) if told and (base_ce - teacher_ce) > 1e-6 else None
         torch.save({"steer": steer.state(), "update": step, "val_ce": val, "base_ce": base_ce, "teacher_ce": teacher_ce,
                     "args": settings}, RUNS / args.run / f"steer_{step:04d}.pt")
         if val < best["val_ce"]:
