@@ -16,9 +16,10 @@ tags:
 # MoSV v4: Mixture of Steering Vectors (Qwen3-4B, earlier model)
 
 > This repo holds the **earlier** MoSV files: v4 (one GGUF) and v3 (vectors and router). **Newest:
-> [MoSV-Qwen3-4B](https://huggingface.co/mhndayesh/MoSV-Qwen3-4B)** and
-> **[MoSV-Gemma-4-12B](https://huggingface.co/mhndayesh/MoSV-Gemma-4-12B)** - seven experts each, trained supervised
-> (no RL). **Earlier:
+> [MoSV-Qwen3-4B](https://huggingface.co/mhndayesh/MoSV-Qwen3-4B)**,
+> **[MoSV-Gemma-4-12B](https://huggingface.co/mhndayesh/MoSV-Gemma-4-12B)** (seven experts each) and
+> **[MoSV-Qwen3-4B-Writing](https://huggingface.co/mhndayesh/MoSV-Qwen3-4B-Writing)** (seven creative-writing experts),
+> trained supervised (no RL). **Earlier:
 > [MoSV-Qwen3-4B-Coder](https://huggingface.co/mhndayesh/MoSV-Qwen3-4B-Coder)** - Qwen3-4B with debugging, performance and
 > security experts. **Also:
 > [MoSV-Qwen3-4B-v6.0.1](https://huggingface.co/mhndayesh/MoSV-Qwen3-4B-v6.0.1)** - Qwen3-4B with debugging and

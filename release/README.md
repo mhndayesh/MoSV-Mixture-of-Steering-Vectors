@@ -4,7 +4,8 @@ Copies of the Hugging Face model cards. Image and file links in the cards are re
 where the files are, so on GitHub a link to a file that is only on Hugging Face (the GGUF files, the `code/` folder
 of `mhndayesh/mosv`) does not work.
 
-The first two are the cards of the current models, trained, tested and published 2026-12-02. Both are in the
+The first three are the cards of the current-method releases: `MoSV-Qwen3-4B` and `MoSV-Gemma-4-12B` (2026-12-02, seven
+topics each) and `MoSV-Qwen3-4B-Writing` (2026-12-06, seven creative-writing topics on 44,718 pairs). All are in the
 [MoSV collection](https://huggingface.co/collections/mhndayesh/mosv-mixture-of-steering-vectors-models-6b0741f6d2a1ae60f85f3dbb).
 MoSV-Gemma-4-12B (new: Google's QAT Q4_0 file, seven topics) is not MoSV-Gemma-4-12B-v6.0.1 (older: Q4_K_M, three
 topics). MoSV-Qwen3-4B (new: `MoSV-Qwen3-4B-Q8_0.gguf`, seven topics) is not the v4 file `MoSV-Qwen3-4B-F16.gguf`

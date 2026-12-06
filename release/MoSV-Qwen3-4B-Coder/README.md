@@ -23,7 +23,8 @@ Part of **MoSV (Mixture of Steering Vectors)**: the base model stays frozen; sma
 Code and full pipeline: [GitHub](https://github.com/mhndayesh/MoSV-Mixture-of-Steering-Vectors) ·
 other models: [MoSV collection](https://huggingface.co/collections/mhndayesh/mosv-mixture-of-steering-vectors-models-6b0741f6d2a1ae60f85f3dbb).
 Newer: [MoSV-Qwen3-4B](https://huggingface.co/mhndayesh/MoSV-Qwen3-4B) (seven topics) ·
-[MoSV-Gemma-4-12B](https://huggingface.co/mhndayesh/MoSV-Gemma-4-12B) (the same seven topics on Gemma 4 12B).
+[MoSV-Qwen3-4B-Writing](https://huggingface.co/mhndayesh/MoSV-Qwen3-4B-Writing) (seven creative-writing topics) ·
+[MoSV-Gemma-4-12B](https://huggingface.co/mhndayesh/MoSV-Gemma-4-12B) (seven topics on Gemma 4 12B).
 
 It teaches **how to answer**, not new facts. It is not trained to write code better.
 

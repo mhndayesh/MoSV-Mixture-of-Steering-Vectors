@@ -16,8 +16,9 @@ that is no longer on `main`.
 
 ## Versions
 
-The two newest models are MoSV-Qwen3-4B and MoSV-Gemma-4-12B, seven topics each: trained and tested 2026-12-02 with
-the current method and released the same day. MoSV-Gemma-4-12B (new: Google's QAT Q4_0 file, seven topics) is not
+The current-method releases are `MoSV-Qwen3-4B` and `MoSV-Gemma-4-12B` (seven general/engineering topics each, trained
+and released 2026-12-02) and `MoSV-Qwen3-4B-Writing` (seven creative-writing topics on 44,718 pairs, released
+2026-12-06). MoSV-Gemma-4-12B (new: Google's QAT Q4_0 file, seven topics) is not
 MoSV-Gemma-4-12B-v6.0.1 (older: Q4_K_M, three topics).
 
 | Version | Base model | What it was | Status | Doc |

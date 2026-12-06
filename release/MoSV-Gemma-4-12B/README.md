@@ -23,6 +23,7 @@ Part of **MoSV (Mixture of Steering Vectors)**: the base model stays frozen; sma
 36) are picked per token by a router, or "none", in which case the model answers as plain Gemma.
 Code and full pipeline: [GitHub](https://github.com/mhndayesh/MoSV-Mixture-of-Steering-Vectors) ·
 this model on Hugging Face: [mhndayesh/MoSV-Gemma-4-12B](https://huggingface.co/mhndayesh/MoSV-Gemma-4-12B) ·
+creative-writing Qwen3 model: [MoSV-Qwen3-4B-Writing](https://huggingface.co/mhndayesh/MoSV-Qwen3-4B-Writing) ·
 other models: [MoSV collection](https://huggingface.co/collections/mhndayesh/mosv-mixture-of-steering-vectors-models-6b0741f6d2a1ae60f85f3dbb).
 
 Not the older [MoSV-Gemma-4-12B-v6.0.1](https://huggingface.co/mhndayesh/MoSV-Gemma-4-12B-v6.0.1) (Q4_K_M, three

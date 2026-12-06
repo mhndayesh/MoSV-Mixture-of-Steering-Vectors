@@ -146,8 +146,9 @@ v6.0, RL on Gemma 4 12B, gave no gain, and v6.0.1 replaced it with the supervise
 
 ## Results so far
 
-Two groups of numbers. The **two current models** were made with the current method and published 2026-12-02. The
-**three earlier models**, also published, were made with earlier versions of the method.
+Three groups of numbers: the **two 7-topic benchmark models** published 2026-12-02, **`MoSV-Qwen3-4B-Writing`** (7
+creative-writing topics trained on 44,718 pairs, published 2026-12-06), and the **three earlier models** made with
+earlier versions of the method.
 
 ### The two current models
 

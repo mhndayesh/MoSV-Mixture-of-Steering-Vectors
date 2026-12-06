@@ -4,6 +4,7 @@ base_model: Qwen/Qwen3-4B-Instruct-2507
 tags:
   - gguf
   - llama.cpp
+  - lm-studio
   - steering-vectors
   - mixture-of-experts
   - mosv

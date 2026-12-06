@@ -23,6 +23,7 @@ Part of **MoSV (Mixture of Steering Vectors)**: the base model stays frozen; sma
 27) are picked per token by a router, or "none", in which case the model answers as plain Qwen.
 Code and full pipeline: [GitHub](https://github.com/mhndayesh/MoSV-Mixture-of-Steering-Vectors) ·
 this model on Hugging Face: [mhndayesh/MoSV-Qwen3-4B](https://huggingface.co/mhndayesh/MoSV-Qwen3-4B) ·
+creative-writing model: [MoSV-Qwen3-4B-Writing](https://huggingface.co/mhndayesh/MoSV-Qwen3-4B-Writing) ·
 other models: [MoSV collection](https://huggingface.co/collections/mhndayesh/mosv-mixture-of-steering-vectors-models-6b0741f6d2a1ae60f85f3dbb).
 
 Not the file `MoSV-Qwen3-4B-F16.gguf` in the older repo [mhndayesh/mosv](https://huggingface.co/mhndayesh/mosv):
