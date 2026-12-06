@@ -16,6 +16,12 @@ code does. All eleven are listed under [Figures](#figures). Earlier write-ups ar
 Gemma 4 12B, and the gate is now part of `mosv.make_answers --check` (sections 2.2, 2.3 and 5, F-12). No number of
 the two tests changed.*
 
+*Updated 2026-12-06: scaling Qwen3-4B 53× to 44,718 creative-writing pairs (`MoSV-Qwen3-4B-Writing`,
+[`results/writing_qwen3_4b.json`](../results/writing_qwen3_4b.json), `TICKETS.md` T-007) exposed two large-run bugs now
+fixed in the codebase: cubic Frobenius norm growth in Qwen3's unnormalised `hy_v3` experts (`Steer.clamp_norms_` +
+`--weight-decay 0.01`, sections 2.1, 2.5 and 5, F-13), and prompt-only `none` rows skewing answer-token class weights
+(`mosv/router.py`, sections 2.4 and 5, F-14). No number of the two 2026-12-02 models changed.*
+
 ## Abstract
 
 MoSV teaches a language model new habits without changing its weights. A **habit** is a way of answering that shows
@@ -123,10 +129,17 @@ on for these two files. The two model families differ in where the expert sits:
 Sources: `mosv/experts_qwen3.py`, `mosv/experts_gemma4.py`, `mosv/model.py`.
 
 - **Gemma's shared strength.** One `w2` per layer means Gemma's experts must train in one run (`TICKETS.md`, T-004).
+- **Why routers need labels.** A router cannot be trained from the answer cross-entropy loss alone: top-1 `argmax` has
+  zero gradient, and unlabelled soft routing drifts onto one or two experts (`TICKETS.md`, T-004).
 - **Gemma's unit-length router input.** Each number the router sees is about 1/sqrt(3,840) = 0.016
   (`docs/LOCKED_FIXES.md`, F-2). This broke the first router fits (section 5).
-- **Qwen3 in the GGUF.** The original MLP becomes `hy_v3`'s always-on shared expert; the picked topic expert is
-  added with weight 1 (`mosv/gguf_qwen3.py`).
+- **Qwen3 in the GGUF, and norm bounds on long runs (F-13).** The original MLP becomes `hy_v3`'s always-on shared
+  expert; the picked topic expert is added with weight 1 (`mosv/gguf_qwen3.py`). Because `hy_v3` has no expert RMSNorm
+  or `w2`, multi-thousand-step training can push `gate_k`, `up_k` and `down_k` outward together until their product
+  overpowers the shared MLP (section 5, F-13). Since 2026-12-06 `Steer.clamp_norms_` projects each expert's Frobenius
+  norms inside fixed dimension-scaled caps (`0.025 * sqrt(ff * width)` for `gate`/`up`, `0.16 * sqrt(width)` for
+  `down`) after each optimizer step, keeping the `hy_v3` GGUF layout unchanged. The 159-step `all7d` run below stayed
+  well inside those bounds on its own.
 
 ### 2.2 Step 0: topics, rules, checks, guards, and the gate
 
@@ -212,15 +225,18 @@ One command fits the router, then trains the experts. `FOLDER` holds the router 
 2. **Hidden states.** Each text is formatted as at test time and run through the frozen model up to the last expert
    layer. The router's input is kept at sampled token positions: 16 for a text without an answer, 128 for one with
    an answer.
-3. **Through disk, in pieces written in random batch order.** The states go to disk in pieces of 2.5 GB, so memory
-   stays flat. The batches are written in random order: written sorted by length, each piece held one kind of text
-   and the fit forgot whole classes (section 5, F-1).
+3. **Through disk (or RAM), in pieces written in random batch order.** By default the states go to disk in pieces of
+   2.5 GB, so memory stays flat (`--router-in-ram` keeps them in system RAM via `MemStore` when RAM allows;
+   `--router-per-class N` caps oversized classes while keeping answered rows first). The batches are written in random
+   order: written sorted by length, each piece held one kind of text and the fit forgot whole classes (section 5, F-1).
 4. **Inputs scaled to size 1.** The fit scales each layer's inputs to a root mean square of 1 and folds the scale
    into the saved matrix: the same linear map, so the file format does not change (section 5, F-2).
 5. **One linear matrix per layer**, starting at zero: Adam, learning rate 3e-3, a penalty of 1e-4 on the squared
    weights, steps of 8,192 tokens, at least 12 passes.
-6. **Class weights.** In the cross-entropy loss each class weighs (all tokens) / (classes x tokens of that class):
-   every class counts the same and none is cut to size.
+6. **Class weights.** Since 2026-12-06 (F-14), inverse-frequency class weights `(region tokens) / (classes x class
+   tokens in region)` are computed **separately for prompt tokens (`answer == 0`) and answer tokens (`answer == 1`)**,
+   so prompt-only `none` rows cannot under-weight `none` in the answer region. (The two 2026-12-02 routers below
+   pooled prompt and answer tokens into one global weight per class.)
 7. **Held-out accuracy.** Per layer and class: of the sampled tokens of held-out texts with that label, the share the
    router sends to that class, for prompt tokens and answer tokens separately. Every token of a text carries the
    text's label. A text whose prompt is held out is not fitted.
@@ -246,6 +262,8 @@ The same command then trains all experts in one run, on one card (`mosv/train.py
 - **Target:** the kept answer and the end-of-turn token. **Loss:** cross-entropy on those answer tokens only.
 - **The router picks** and does not change. An expert learns only from tokens routed to it.
 - **Settings:** AdamW, learning rate 1e-3 (3e-3 for Gemma's `w2`), 16 answers per step, 3 passes over the answers.
+  (The two 2026-12-02 runs used weight decay 0; since 2026-12-06 the default is `--weight-decay 0.01`, plus
+  `Steer.clamp_norms_` on Qwen3, F-13.)
 - **Held out:** about one answer in ten, chosen by a hash of its id.
 
 Progress needs no judge. Three losses per answer token are measured on the held-out answers: **base** (the plain
@@ -864,6 +882,8 @@ this table are from that file.
 | F-10 | Topics were trained without checking what their rules cost | Gemma, test before the tune: guard passed 231 times against 252 for the base | The gate. Built after these models were trained and run on both afterwards (section 2.2). It did not choose their topics, and with a topic's prompts mixed it does not flag Gemma's email loss (F-12) |
 | F-11 | The gate rounded its two means before it compared them, so a habit gain of exactly 0.10 was computed as 0.0999 and failed | The gate failed Gemma's professional email (habits 0.5875 to 0.6875), and the docs said the gate fails four of Gemma's topics | The gate decides on the exact means; a test holds a gain of exactly the limit |
 | F-12 | The model copies what the rules cost, and nothing stopped that: the gate only reported, and it averaged over different kinds of prompts | Gemma's guard, 241 against 252 of 286. Email: 42 plain, 34 told, 34 trained of 43, while the gate read 78 % to 78 % on its mixed prompts | `mosv.make_answers --check` runs the gate and writes no training answers for a topic that fails; prompts carry a `"group"` and groups are gated apart; `mosv.compare --check` prints `GUARD FELL`. Locked in the pipeline 2026-12-02; the published models were trained before it |
+| F-13 | On a 2,795-step Qwen3-4B run (44,718 creative pairs), `hy_v3`'s unnormalised SwiGLU matrices grew cubically (`\|\|gate\|\| * \|\|up\|\| * \|\|down\|\|` at layer 18 rose from ~950 in `all7d` to ~20,255) | Overpowered the layer's MLP, suppressed `<\|im_end\|>`, and caused 2 of 27 uncapped diagnostic prompts to loop (`results/writing_qwen3_4b.json`) | Scale-invariant per-expert Frobenius max-norm projection (`Steer.clamp_norms_` in `mosv/experts_qwen3.py`, wired after `opt.step()` with `--weight-decay 0.01`): 27 of 27 natural stops, 0 loops, zero `llama.cpp` changes |
+| F-14 | Pooling 44,132 prompt-only `none` rows with answer-heavy topic rows into a single inverse-frequency class weight under-weighted `none` on answer tokens | Held-out `none` answer accuracy fell to 44.2 % at layer 9 | `mosv/router.py` computes inverse-frequency weights separately for prompt tokens and answer tokens (`97.5–99.6 %` `none` answer accuracy on `MoSV-Qwen3-4B-Writing`); added `MemStore` (`--router-in-ram`), `--router-per-class`, and `fit_sequential_in_ram` |
 
 **The sorted pieces (F-1).** Writing hidden states to disk in pieces keeps memory flat. But the texts were read
 sorted by length to make the forward pass fast, so each piece held one kind of text. The fit read piece after piece,
@@ -898,6 +918,16 @@ training answers. Prompts can carry a group, and one group that loses the guard 
 `mosv.compare --check` flags a topic whose guard fell. With the email prompts grouped, Gemma's email fails the gate
 and Qwen3-4B's still passes. This does not change the two published models, and it does not write better rules: the
 rules of the failing topics still have to be rewritten and gated again (`TICKETS.md`, T-006).
+
+**Scaling Qwen3 to 44,718 pairs: cubic norm growth and region-skewed routing (F-13, F-14).** Found on 2026-12-06 while
+training `MoSV-Qwen3-4B-Writing` (`results/writing_qwen3_4b.json`). At 159 steps (`all7d`, 833 pairs), Qwen3's
+unnormalised `silu(x @ gate) * (x @ up) @ down` stayed modest (`||gate|| * ||up|| * ||down||` ~950 at layer 18). At
+2,795 steps (44,718 pairs), all three matrices grew together to ~20,255, drowning the layer's frozen MLP and causing
+2 of 27 uncapped prompts to loop. Bounding each expert's Frobenius norms (`Steer.clamp_norms_`) restored 27 / 27
+natural stops while keeping the `hy_v3` GGUF format untouched. On the same data, 44k+ prompt-only `none` rows pooled
+with long story answers had dropped layer-9 `none` answer accuracy to 44.2 %; weighting prompt tokens and answer tokens
+separately inside `router.fit_pieces` (plus answered `none` controls and unifying overlapping `general_story + story ->
+story`) raised `none` answer accuracy to 97.5–99.6 % and three-layer agreement-and-right to 87.9 %.
 
 ## 6. Limits
 

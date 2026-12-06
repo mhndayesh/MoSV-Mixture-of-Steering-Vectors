@@ -21,7 +21,7 @@ llama.cpp, an open-source program that runs models on your own machine.
 **What was tested to run the models:** `llama-server`, the server program of llama.cpp, from one local Windows Vulkan
 build of a llama.cpp fork. The files use llama.cpp's `hy_v3` (Qwen3) and `gemma4` (Gemma 4) architectures, so other
 llama.cpp builds that have them should load the files: not tested. LM Studio (a desktop app that runs GGUF files) was
-tested with the older v4 file only.
+tested on Windows with Qwen3 `hy_v3` files (v4 and `MoSV-Qwen3-4B-Writing`).
 
 ## What is in this repo
 
@@ -80,7 +80,7 @@ pictures are drawn by [`paper/make_figures.py`](paper/make_figures.py) from what
 | Part | What it is | What it does |
 |---|---|---|
 | **Base model** | a model the code supports: today Qwen3-4B and Gemma 4 12B | stays frozen: none of its weights are trained |
-| **Expert**, one per topic | a small gated network at each of three layers (Qwen: 9, 18, 27; Gemma: 12, 24, 36). In Qwen: 3 matrices of 128 x 2,560 per layer, 2.9 million numbers per topic, about 6 MB | computes a **steering vector** from the current token and adds it to the output of that layer's MLP (Gemma rescales both before adding). It teaches *how to answer*, not new facts |
+| **Expert**, one per topic | a small gated network at each of three layers (Qwen: 9, 18, 27; Gemma: 12, 24, 36). In Qwen: 3 matrices of 128 x 2,560 per layer, 2.9 million numbers per topic, about 6 MB | computes a **steering vector** from the current token and adds it to the output of that layer's MLP (Gemma rescales both before adding; Qwen bounds each expert's matrix norms during training so long runs cannot overpower the layer's MLP, [F-13](docs/LOCKED_FIXES.md)). It teaches *how to answer*, not new facts |
 | **Router** | one linear layer at each of the three layers | at each layer, picks exactly one expert for each token. "none" adds zero, so tokens sent there pass through as in the plain model |
 
 **Every token is routed again at each of the three layers,** so the expert can change between layers of one pass. The
@@ -112,8 +112,8 @@ model passed 0.09 of the debugging checks and this model 0.59 ([Earlier models](
 | 1. Write the habits | each topic gets a short list of rules, such as "say how to confirm each cause", and yes/no checks for them | `topics.toml` |
 | 2. Check the rules (the gate) | on some training questions the base model answers twice, plain and told the rules, and Claude Haiku judges both. A topic passes when the habits rise by at least 0.10, the guard falls by at most 0.05, and no group of prompts loses the guard | `mosv.gate` to try rules; it also runs inside `mosv.make_answers --check` |
 | 3. Make the answers | the **same base model** answers real questions while it is told the rules. With `--check` the gate runs first, and a topic whose rules fail gets no training answers. Answers that did not finish are dropped; with `--check`, also answers that do not show the habits | `mosv.make_answers` |
-| 4. Train the router | a linear layer per expert layer learns from labeled texts, the run's own training answers among them, which topic their tokens belong to | `mosv.train`, its step 1 |
-| 5. Train the experts | **supervised**: the model sees the question **without** the rules and learns to give the answer it gave **with** them. All experts in one run | `mosv.train`, its step 2 |
+| 4. Train the router | a linear layer per expert layer learns from labeled texts, the run's own training answers among them, which topic their tokens belong to. Prompt and answer tokens are class-balanced separately ([F-14](docs/LOCKED_FIXES.md)); states stream from disk or stay in RAM (`--router-in-ram`) | `mosv.train`, its step 1 |
+| 5. Train the experts | **supervised**: the model sees the question **without** the rules and learns to give the answer it gave **with** them. All experts in one run, with weight decay (`--weight-decay 0.01`) and per-expert Frobenius norm bounds on Qwen3 ([F-13](docs/LOCKED_FIXES.md)) | `mosv.train`, its step 2 |
 | 6. Tune the router | the routers of the second and third expert layer are fitted again, one at a time, while the trained experts act. A layer keeps its earlier router when that one routes held-out texts as well or better | `mosv.train --tune-router`, its step 3 |
 | 7. Build | the base GGUF plus the router and the experts become one GGUF | `mosv.build` |
 | 8. Compare | held-out questions, plain prompts, base model and your model side by side | `mosv.compare` |
@@ -269,6 +269,31 @@ Both charts are made by [`paper/make_figures.py`](paper/make_figures.py) from th
 9. **English only, one setup, research only.** Trained and run on the hardware and software named at the top of this
    page. What went wrong on the way and what fixed it: [docs/LOCKED_FIXES.md](docs/LOCKED_FIXES.md).
 
+### MoSV-Qwen3-4B-Writing (7 creative-writing topics, 44.7k pairs, 2026-12-06)
+
+The two 2026-12-02 models above trained on ~1,000 self-distilled answers (159 and 216 optimizer steps).
+**[MoSV-Qwen3-4B-Writing](https://huggingface.co/mhndayesh/MoSV-Qwen3-4B-Writing)**
+([card](release/MoSV-Qwen3-4B-Writing/README.md), [numbers](results/writing_qwen3_4b.json), `TICKETS.md` T-007) scaled
+joint Qwen3-4B training 53× to **44,718** newline-intact creative-writing pairs (**5,040** held out, **2,795** steps,
+`val_ce` `2.7756 → 1.6820`). That scale test exposed two bugs that were invisible at 100–200 steps and are now fixed in
+`mosv/`:
+
+1. **Prompt-only `none` rows skewed answer routing ([F-14](docs/LOCKED_FIXES.md)).** With 44k+ prompt-only `none` rows and
+   long creative answers, one pooled class weight sent held-out `none` *answer* tokens to `none` only 44.2 % of the time
+   at layer 9. Weighting prompt tokens (`answer == 0`) and answer tokens (`answer == 1`) separately inside
+   `mosv/router.py` — plus adding answered `none` controls and merging overlapping `general_story + story -> story` (8
+   classes: `none`, `character`, `children`, `poetry`, `scifi`, `screenplay`, `story`, `worldbuilding`) — raised `none`
+   answer accuracy to **97.5 / 99.6 / 99.5 %** across layers 9 / 18 / 27, with **87.9 %** three-layer agreement-and-right
+   and **0** weak spots.
+2. **Unbounded Qwen3 experts grew cubically on multi-thousand-step runs ([F-13](docs/LOCKED_FIXES.md)).** Unlike Gemma 4
+   (which RMS-normalises each expert's output before `w2`), Qwen3's `hy_v3` layout adds `silu(x @ gate) * (x @ up) @ down`
+   raw. Over 2,795 steps the per-expert product `||gate|| * ||up|| * ||down||` at layer 18 grew from ~950 (in `all7d`) to
+   ~20,255 (21× larger), overpowering the layer's MLP, suppressing `<|im_end|>`, and causing 2 of 27 uncapped diagnostic
+   prompts to loop. Scale-invariant per-expert Frobenius max-norm projection (`Steer.clamp_norms_` in
+   `mosv/experts_qwen3.py`, wired after `opt.step()` in `mosv/train.py`) eliminated every loop with zero `llama.cpp`
+   changes: **27 / 27 natural stops, 0 loops, 0 chat preambles** on `llama-server` Vulkan (matching plain Qwen3-4B's
+   27 / 27 stops).
+
 ### Earlier models
 
 Three earlier models are published. **All three were trained with earlier versions of the method**, so read them as what those
@@ -335,14 +360,14 @@ v5 (Bonsai-4B, one engineering expert) is described in [docs/history/V5_BONSAI.m
 |---|---|
 | `mosv/gate.py` | before training: the base model answers plain and told the rules, and each topic passes or fails |
 | `mosv/make_answers.py` | the base model writes the training answers, told each topic's rules |
-| `mosv/train.py` | fits the router, then trains all experts in one run; `--tune-router` refits the later routers afterwards |
+| `mosv/train.py` | fits the router, then trains all experts in one run (`--weight-decay`, norm bounds); `--tune-router` refits the later routers afterwards |
 | `mosv/build.py` | writes the GGUF, the base model plus the router and the experts |
 | `mosv/compare.py` | base model and your model side by side, with optional yes/no checks |
 | `mosv/summary.py` | one result file per trained model, from the run's log and the compare reports: numbers only |
-| `mosv/router.py` | fits, checks and tunes the router; keeps the hidden states on disk so memory stays flat |
+| `mosv/router.py` | fits, checks and tunes the router (prompt/answer region weights, disk shards or `--router-in-ram`, `--router-per-class`, sequential in-RAM fit) |
 | `mosv/packed.py` | trains Gemma 4 on its own 4-bit GGUF, weights kept packed |
 | `mosv/two_cards.py` | `--cards 2`: a model too big for one card, whole layers on each of two cards |
-| `mosv/experts_qwen3.py`, `experts_gemma4.py` | the experts in PyTorch, laid out as llama.cpp runs them |
+| `mosv/experts_qwen3.py`, `experts_gemma4.py` | the experts in PyTorch, laid out as llama.cpp runs them (`Steer.clamp_norms_` bounds Qwen3 norms) |
 | `mosv/gguf_qwen3.py`, `gguf_gemma4.py` | the GGUF writers (`hy_v3` and `gemma4`) |
 | `mosv/topics.py`, `behaviors.py`, `branches.py`, `checks.py` | your topics (`topics.toml`); the rules and checks of the released models; the Claude Haiku judge |
 | `mosv/config.py`, `model.py`, `files.py` | this machine's settings (`mosv.toml`); the supported models; where files go |

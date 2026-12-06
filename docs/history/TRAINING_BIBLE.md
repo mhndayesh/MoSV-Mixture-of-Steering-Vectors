@@ -206,7 +206,7 @@ The current method (v6.0.1, `v6_0_1/`).
 |---|---|---|
 | Gate | Plain, told and strong-model answers on 60 dev prompts per topic; yes/no checks, twice | Gain 15+ points, guard loses at most 10, checker repeats 85%+ |
 | Build | Plain and told answers on training prompts; checks; keep rule | 20+ kept answers per topic |
-| Router | Fitted once on recorded answers; untrained topics and everyday prompts labeled "none" | Held-out accuracy reported per layer |
+| Router | Fitted once on recorded answers; untrained topics and everyday prompts labeled "none" *(current pipeline: fitted with the run's own answers, then `--tune-router`; see `../ROUTER_PIPELINE.md#the-order-to-use-now`)* | Held-out accuracy reported per layer |
 | Train | Supervised: next-token loss on kept answers from the plain prompt | Held-out loss falls at every check |
 | Verify | Both engines agree on the experts' effect | Near the 0.81 seen on strong experts |
 | Evaluate | Plain prompts, trained GGUF vs base, behavior checks; pick the checkpoint on dev | Behavior up, guard not down, untrained topics unchanged |
@@ -217,7 +217,7 @@ Training settings:
 | Setting | Value |
 |---|---|
 | Batch | 16 answers per step |
-| Optimizer | AdamW; experts lr 1e-3, strength `w2` lr 3e-3; no weight decay |
+| Optimizer | AdamW; experts lr 1e-3, strength `w2` lr 3e-3; no weight decay *(current pipeline: `--weight-decay 0.01` and Qwen3 Frobenius norm bounds `Steer.clamp_norms_`, see `../LOCKED_FIXES.md` F-13)* |
 | Epochs | 3; a check and a checkpoint every 25 steps |
 | Gradient clip | 1.0 |
 | Memory | 4,096 tokens per pass; 11.9 GB peak on Gemma 4 12B in 4-bit |

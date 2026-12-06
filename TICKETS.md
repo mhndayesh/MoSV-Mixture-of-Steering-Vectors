@@ -52,26 +52,20 @@ label loss on the hidden states) and an expert batch (answers, cross-entropy). E
 and becomes the repo's default if it matches or beats it. Needs: mixed batches (78k router texts vs ~1k answers), a
 test that it equals the two-step result on a small run.
 
-## T-004 Docs: record the training order and the between-layers point (open, 2026-12-02)
+## T-004 Docs: record the training order and the between-layers point (done, 2026-12-06)
 
 Done on 2026-12-02 for `README.md`, `docs/QUICKSTART.md`, `docs/ROUTER_PIPELINE.md` and `docs/README.md`: the gate
 before the answers, the router fitted with the run's own answers, the experts, the router tune (`--tune-router`) with
 what it measured on Qwen3-4B, and the point that every token is routed again at each expert layer.
 
-Still open, not touched by that pass:
+Completed on 2026-12-06:
 
-| File | Needs |
-|---|---|
-| `docs/history/REFERENCE.md` line 292, `TRAINING_BIBLE.md` line 209 ("Fitted once") | a pointer to the current order |
-| `docs/history/V6_GEMMA.md` line 303 ("not refitted afterwards") | true for v6.0.1: leave, add a pointer to the current order |
-
-Facts of the first version of this ticket that are still written in no doc:
-
-- A router cannot be trained from the answer loss: the pick is a hard top-1 (no learning signal) and without labels it
-  drifts to one or two experts.
-- Gemma has one output strength (`w2`) per layer, shared by all experts (llama.cpp `gemma4` stores one). So Gemma's
-  experts train in one run; separate runs would each learn their own strength. Qwen has none.
-- Experts can be trained without a router by routing each answer by its label (not built; option kept for T-003).
+- Added pointers to the current training order in `docs/history/REFERENCE.md` (section 6.4), `docs/history/TRAINING_BIBLE.md`
+  (section 6) and `docs/history/V6_GEMMA.md` (section 8), keeping the v6.0.1 statements intact as historical facts.
+- Recorded the three architectural constraints in `docs/ROUTER_PIPELINE.md` (under *Memory*) and `paper/mosv.md`
+  (section 2.1): why a router cannot be trained from answer cross-entropy alone (hard top-1 has zero gradient and soft
+  unlabelled routing collapses), why Gemma's shared `w2` requires joint training while Qwen3 bounds each expert's
+  Frobenius norms via `Steer.clamp_norms_` (`F-13`), and the label-routing option kept for `T-003`.
 
 ## T-005 Results and claims come from the current models only (open, 2026-12-02)
 

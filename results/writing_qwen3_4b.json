@@ -1,0 +1,210 @@
+{
+ "model": "MoSV-Qwen3-4B-Writing",
+ "file": "MoSV-Qwen3-4B-Writing-Q8_0.gguf",
+ "bytes": 4327836448,
+ "sha256": "71d62c7694ab9be37e3b053732413062fcca7f16b95d181c179c5e057038a18d",
+ "base": "Qwen3-4B-Instruct-2507 Q8_0",
+ "date": "2026-12-06",
+ "layers": [
+  9,
+  18,
+  27
+ ],
+ "classes": [
+  "none",
+  "character",
+  "children",
+  "poetry",
+  "scifi",
+  "screenplay",
+  "story",
+  "worldbuilding"
+ ],
+ "training_answers": {
+  "character": 4882,
+  "children": 4985,
+  "general_story": 29725,
+  "poetry": 471,
+  "scifi": 1252,
+  "screenplay": 1439,
+  "story": 3117,
+  "worldbuilding": 3887,
+  "total": 49758
+ },
+ "experts": {
+  "run": "story-full-20261206",
+  "trained_pairs": 44718,
+  "held_out_pairs": 5040,
+  "steps": 2795,
+  "best_step": 2795,
+  "seconds_per_step_median": 6.78,
+  "peak_gb": 10.42,
+  "weight_decay": 0.01,
+  "norm_bounds": {
+   "gate_up_frobenius_max": 14.3108,
+   "down_frobenius_max": 8.0994
+  },
+  "held_out_loss_base": 2.7756,
+  "held_out_loss_unbounded_step_2795": 1.682,
+  "held_out_loss_base_by_topic": {
+   "character": 2.7038,
+   "children": 3.0374,
+   "general_story": 2.7783,
+   "poetry": 3.5562,
+   "scifi": 2.6526,
+   "screenplay": 2.8088,
+   "story": 2.5338,
+   "worldbuilding": 3.2116
+  },
+  "held_out_loss_by_topic_step_2795": {
+   "character": 1.4243,
+   "children": 1.4414,
+   "general_story": 1.5428,
+   "poetry": 2.9918,
+   "scifi": 1.8944,
+   "screenplay": 2.268,
+   "story": 1.8238,
+   "worldbuilding": 2.7184
+  },
+  "story_slot_merge": {
+   "merged": [
+    "general_story",
+    "story"
+   ],
+   "into": "story",
+   "story_slot_winner": "story",
+   "candidate_held_out_ce": {
+    "general_story": 1.889,
+    "story": 1.771
+   }
+  }
+ },
+ "router": {
+  "method": "sequential_in_ram_with_active_experts",
+  "texts": {
+   "fit": 13345,
+   "held_out": 1603
+  },
+  "answered_none_controls": {
+   "fit": 1300,
+   "held_out": 151
+  },
+  "sampled_tokens": 1560093,
+  "epochs": 12,
+  "seconds": 3144.9,
+  "layers_agree": 0.8902,
+  "layers_agree_and_right": 0.8788,
+  "weak_spots": 0,
+  "held_out_accuracy": {
+   "9": {
+    "prompt": {
+     "none": 0.8292,
+     "character": 0.9637,
+     "children": 0.7612,
+     "poetry": 0.935,
+     "scifi": 0.8497,
+     "screenplay": 0.863,
+     "story": 0.7041,
+     "worldbuilding": 0.9475
+    },
+    "answer": {
+     "none": 0.9753,
+     "character": 0.9817,
+     "children": 0.9569,
+     "poetry": 0.9973,
+     "scifi": 0.7893,
+     "screenplay": 0.9449,
+     "story": 0.8414,
+     "worldbuilding": 0.9838
+    }
+   },
+   "18": {
+    "prompt": {
+     "none": 0.8536,
+     "character": 0.9996,
+     "children": 0.9834,
+     "poetry": 0.9359,
+     "scifi": 0.8786,
+     "screenplay": 0.9004,
+     "story": 0.8577,
+     "worldbuilding": 0.9819
+    },
+    "answer": {
+     "none": 0.9962,
+     "character": 0.9974,
+     "children": 0.9988,
+     "poetry": 0.9998,
+     "scifi": 0.8744,
+     "screenplay": 0.9917,
+     "story": 0.9107,
+     "worldbuilding": 0.9952
+    }
+   },
+   "27": {
+    "prompt": {
+     "none": 0.8551,
+     "character": 0.921,
+     "children": 0.9831,
+     "poetry": 0.9576,
+     "scifi": 0.9412,
+     "screenplay": 0.9365,
+     "story": 0.8256,
+     "worldbuilding": 0.9781
+    },
+    "answer": {
+     "none": 0.9945,
+     "character": 0.996,
+     "children": 0.9991,
+     "poetry": 0.9998,
+     "scifi": 0.8894,
+     "screenplay": 0.9962,
+     "story": 0.8841,
+     "worldbuilding": 0.9912
+    }
+   }
+  }
+ },
+ "diagnostic_27": {
+  "prompts": 27,
+  "creative_prompts": 24,
+  "everyday_controls": 3,
+  "what": "27 authored prompts checked for zero exact normalized overlap against 156,031 source records (3 per original route including 3 everyday controls), answered in llama-server Vulkan with Qwen's recommended sampling (temperature 0.7, top_k 20, top_p 0.8, min_p 0, seed 42, thinking off) and no answer cap",
+  "not_a_locked_test": "used across training rounds as an engineering diagnostic to diagnose and verify the F-13 loop fix and F-14 router fix",
+  "arms": {
+   "plain_qwen3_4b": {
+    "natural_stops": 27,
+    "loops": 0,
+    "mean_tokens_non_loop": 463.9
+   },
+   "round1_isolated_unbounded": {
+    "natural_stops": 22,
+    "loops": 5,
+    "mean_tokens_non_loop": 271.1
+   },
+   "joint_8class_unbounded": {
+    "natural_stops": 25,
+    "loops": 2,
+    "mean_tokens_non_loop": 258.9
+   },
+   "mosv_qwen3_4b_writing_bounded": {
+    "natural_stops": 27,
+    "loops": 0,
+    "chat_preambles": 0,
+    "mean_tokens_non_loop": 429.2
+   }
+  }
+ },
+ "sources": [
+  "checkpoints/qwen4b/story-full-20261206/log.jsonl",
+  "checkpoints/qwen4b/story-full-20261206/new_router_8class_report.json",
+  "checkpoints/qwen4b/story-full-20261206/fresh-test-27-8class-bounded/report.json",
+  "checkpoints/qwen4b/story-full-20261206/fresh-test-27-8class-new-router/report.json",
+  "checkpoints/qwen4b/story-experts-assembled-20261205/fresh-test-plain-qwen/report.json",
+  "checkpoints/qwen4b/story-experts-assembled-20261205/fresh-test-no-answer-cap/report.json"
+ ],
+ "notes": [
+  "Trained on 44,718 newline-intact creative pairs from cleaned public corpora and 119 rubric-verified teacher answers (not self-distilled via mosv.make_answers); 5,040 pairs held out.",
+  "After joint training (2,795 steps), general_story and story were unified into the story slot (story weights kept: 1.7710 combined story CE vs 1.8890 for general_story) and Frobenius norm bounds (Steer.clamp_norms_, F-13) were applied before building the shipped GGUF (tested locally as story-full-20261206-8class-bounded.gguf, identical bytes and sha256).",
+  "The 27-prompt set is an uncapped engineering diagnostic used across rounds, not a locked Claude Haiku benchmark."
+ ]
+}

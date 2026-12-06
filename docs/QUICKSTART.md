@@ -41,7 +41,7 @@ Then:
 ```powershell
 python -c "import torch; print(torch.__version__, torch.cuda.is_available())"    # must end with True
 pip install -r requirements.txt
-python -m pytest                    # no GPU, no API call; 67 tests on the tested machine
+python -m pytest                    # no GPU, no API call; 74 tests on the tested machine
 ```
 
 The tests put your `MOSV_MODEL`, `mosv.toml` and `topics.toml` aside (`tests/conftest.py`), so they also pass after the
@@ -214,12 +214,17 @@ python -m mosv.train --run my_first --data data/answers.jsonl --none examples/ev
 It first fits the router, then trains the experts (the trainer calls them step 1 and step 2).
 
 - **The router** is fitted on the run's own training answers, each labeled with its topic, and on the everyday prompts
-  of `--none`: it learns to send those to no expert. The fit scales each layer's inputs to size 1 and folds the scale
-  into the saved router, so llama.cpp needs nothing new.
+  of `--none`: it learns to send those to no expert. Prompt tokens and answer tokens get separate class weights so
+  prompt-only `--none` rows do not starve `none` on answer tokens ([LOCKED_FIXES.md](LOCKED_FIXES.md) F-14). The fit
+  scales each layer's inputs to size 1 and folds the scale into the saved router, so llama.cpp needs nothing new.
+  `--router-in-ram` keeps the sampled hidden states in system RAM (`MemStore`) instead of writing temporary disk shards;
+  `--router-per-class N` caps large classes while keeping rows with answers first.
 - **After the router fit** the trainer prints `router: WEAK layer L prompt|answer CLASS: N%` for every class that is
   routed right less than half the time at a layer. No such line is the good case. If one shows, stop the run and fix
   the data first: at that layer most tokens of that class go to the wrong place.
-- **The experts** then train with that router picking. It does not change in this step.
+- **The experts** then train with that router picking. It does not change in this step. `--weight-decay` (default 0.01)
+  and per-expert Frobenius norm bounds on Qwen3 (`Steer.clamp_norms_`, [LOCKED_FIXES.md](LOCKED_FIXES.md) F-13) keep
+  multi-thousand-step runs from growing cubically and suppressing the stop token.
 - `--torch-hip 1` trains on the second card (default: `0`).
 - `--memory-share` (default 0.90) is the share of the card's memory the run may take. Past it the run stops instead of
   spilling into system RAM. Give less on the card that drives the display, where other programs hold memory too:
@@ -327,7 +332,8 @@ llama-server -m data/my_model.gguf -ngl 99 -fa on --jinja --temp 0.7 --top-k 20 
 ```
 
 The GGUF uses llama.cpp's `hy_v3` architecture (Qwen3) or `gemma4` (Gemma 4). LM Studio, a desktop app that runs GGUF
-files, was tested with an older MoSV file only (v4, same `hy_v3` architecture): not tested with files from this guide.
+files, was tested on Windows with Qwen3 `hy_v3` files (v4 and the 2026-12-06 8-class Story model; requires a runtime
+build that includes `hy_v3`).
 
 ## Example run
 
@@ -385,9 +391,13 @@ $env:MOSV_MODEL = "gemma12b"                # bash: export MOSV_MODEL=gemma12b
   - Give `--router-data` in the same command as `--data`. The router then also reads the run's own answers
     ([why](ROUTER_PIPELINE.md#the-order-to-use-now)).
   - Check on a sample before a fit of hours: `--router-sample N` fits the router on a random N of its texts (and
-    checks on N/4 held-out ones). Read the `router: WEAK` lines it prints.
+    checks on N/4 held-out ones). `--router-per-class N` caps each class at N texts while keeping answered rows first,
+    and `--router-in-ram` keeps the sampled hidden states in RAM instead of writing `router_cache/` shards to disk. Read
+    the `router: WEAK` lines it prints.
 - **Answers you already have** (any source): skip steps 7 and 8 and give `--data` a file of
-  `{"topic", "prompt", "answer"}` lines. The experts learn what the answers contain, so filter them first.
+  `{"topic", "prompt", "answer"}` lines. The experts learn what the answers contain, so filter them first (strip chat
+  preambles and preserve paragraph/line breaks), and include answered `none` controls when `--data` is large
+  ([LOCKED_FIXES.md](LOCKED_FIXES.md) F-13, F-14).
 - **Another model:** add a `[models.NAME]` section to `mosv.toml` (families `qwen3` and `gemma4`; `packed = true` trains
   on a Gemma 4 GGUF in Q4_0, Q4_K, Q6_K or Q8_0). Only Qwen3-4B and Gemma 4 12B in Q4_0 were trained.
 - **A model too big for one card:** `--cards 2` puts whole layers on each of two cards. It makes the model fit; it is

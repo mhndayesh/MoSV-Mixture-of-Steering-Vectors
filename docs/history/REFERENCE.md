@@ -289,7 +289,7 @@ and the reward repeats. If not, use section 6.4.
 | Batch | 16 answers per step | The small test used 8 |
 | Optimizer | AdamW, experts lr 1e-3, expert strength lr 3e-3 | Strength starts at 0, so the model starts unchanged |
 | Epochs | 3 | A check and a checkpoint every 25 steps |
-| Router | Fitted once before training, on recorded plain and kept answers | Untrained topics and everyday prompts are labeled "none" |
+| Router | Fitted once before training, on recorded plain and kept answers | Untrained topics and everyday prompts are labeled "none". *(Current pipeline: fitted with the run's own answers and tuned after the experts; see `../QUICKSTART.md` steps 9–10 and `../ROUTER_PIPELINE.md#the-order-to-use-now`.)* |
 | Memory | 11.9 GB peak at 4,096 tokens per pass | 4-bit learner with checkpointing |
 
 Measured so far: the checker repeats 95 to 98%; the gate passes debugging, teaching, explanation and story; in a

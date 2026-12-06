@@ -300,7 +300,7 @@ Reused, not copied: the server start and streaming request (`reports/answer_v5.p
 - The prompts were not replaced. The behaviors were chosen to fit them (honesty for bug reports without code,
   placeholders for emails without facts). Better prompt sources remain an option.
 - Haiku is the checker, the reference writer and the old scorer. A second judge model would be a stronger check.
-- The router is fitted before training and not refitted afterwards.
+- The router is fitted before training and not refitted afterwards *(true for v6.0.1; the current pipeline adds `--tune-router` after expert training — see `../ROUTER_PIPELINE.md#the-router-tune-step-8`)*.
 - There is no test yet that everyday prompts (the "none" class) answer exactly as before after training.
 - The 4-bit learner and the shipped Q4_K_M model differ on 10% of top tokens, so a trained effect transfers at
   about 0.81, not 1.0.

@@ -195,7 +195,9 @@ python -m router_data.wildchat --limit 20000
 1. **Choose few groups that do not overlap.** If a person would often say "both", merge them. Six system-design
    branches were tried first: the router got 61-63 % of their held-out tokens right
    ([history](history/SYSTEM_DESIGN_BRANCHES.md)). The two groups here get 83-87 % (`performance`) and 87-89 %
-   (`security`) of held-out prompt tokens right ([Result](#result)).
+   (`security`) of held-out prompt tokens right ([Result](#result)). The same thing happened on creative writing in
+   `T-007`: splitting `general_story` and `story` caused layer 9 to cross-route them; merging them into `story`
+   (`router.collapse_state`, 8 classes) raised three-layer agreement-and-right to 87.9 % with 0 weak spots.
 2. **One data set, one topic? Use it as it is** (debugging, everyday prompts). **Mixed data set? Sort it** with one
    Haiku call per question. A site name is only a hint: part of the DBA questions are about security, and the other way round.
 3. **Write the group definitions as decisions, not keywords**, and say where the border cases go (databases above).
@@ -205,9 +207,16 @@ python -m router_data.wildchat --limit 20000
    the same length limits and under 15 % code; their tags and votes are `fetch`'s choice.
 6. **Never let dev or test prompts in** (`collect.locked()`), drop repeats, and hold out one prompt in ten. A prompt and
    all its answers stay on one side, or the held-out number reads too high.
-7. **Do not cut the big groups.** The training counts every class the same.
-8. **Add answers, not only prompts.** The router also picks for every answer token. The run's own training answers
-   count too, when the router is fitted in the experts' command ([the order to use now](#the-order-to-use-now)).
+7. **Balance prompt and answer regions separately, or cap oversized classes.** `router.fit_pieces` now computes
+   inverse-frequency class weights **separately inside prompt tokens (`answer == 0`) and answer tokens (`answer == 1`)**
+   ([LOCKED_FIXES.md](LOCKED_FIXES.md) F-14). Pooling them together broke `none` answer routing (44.2 % at layer 9) when
+   44k+ `none` rows were prompt-only and creative rows had long answers; splitting the weights restored 94.0–99.6 %
+   `none` answer accuracy. When one class has tens of thousands of redundant texts, `--router-per-class N`
+   (`router.stratify_rows`) caps each class at N texts while keeping rows with answers first.
+8. **Add answers, not only prompts — including for `none`.** The router picks for every answer token too. The run's own
+   training answers count when the router is fitted in the experts' command ([the order to use now](#the-order-to-use-now)),
+   and pairing a few hundred everyday `none` prompts with ordinary answers keeps answer-token routing sharp on `none`
+   (97.5–99.6 % across layers 9 / 18 / 27 in `T-007`).
 9. **More of a weak group:** add tags to `fetch.TAGS` or a reader to `sources.SOURCES`, then run steps 0-4 again.
    `fetch` downloads only the new tags.
 
@@ -226,8 +235,28 @@ each of the three expert layers. The biggest run so far is the all-topics data o
 | Disk | about 47 GB for the three layers. The run refuses to start with less than 1.2 times that free (about 56 GB). Deleted at the end |
 | RAM | by design two pieces of 2.5 GB at once. The whole process used more: about 5-6 GB was seen while collecting (5.0-6.2 GB, watched on 2026-12-02, not logged) |
 
-So the hidden states go to disk in pieces of 2.5 GB, under `checkpoints/<model>/<run>/router_cache`, and are read back
-piece by piece while the card trains (`mosv/router.py`, `Store`).
+So by default the hidden states go to disk in pieces of 2.5 GB, under `checkpoints/<model>/<run>/router_cache`, and are
+read back piece by piece while the card trains (`mosv/router.py`, `Store`).
+
+**In-RAM fitting (`--router-in-ram`) and sequential expert-aware fitting.** When system RAM holds the sampled tokens
+comfortably (for example, 13,345 fit + 1,603 held-out texts in `T-007` took under 8 GB RAM), `--router-in-ram` uses
+`router.MemStore` instead of `Store`, writing zero disk shards. `router.fit_sequential_in_ram` fits all three expert
+layers sequentially in RAM (`L0 -> L1 -> L2`) with the trained experts already loaded, so each later router is fitted
+directly on the hidden states produced by the earlier experts and earlier newly fitted routers. Tokenization worker
+threads can be tuned via `MOSV_ROUTER_TOKEN_WORKERS` (default up to 4) and GPU-to-CPU double-buffered transfers via
+`MOSV_ROUTER_GPU_PREFETCH`.
+
+**Three architectural constraints to keep in mind (`T-004`, `F-13`):**
+
+- **Why routers need token labels.** A router cannot be trained from the answer cross-entropy loss alone: top-1 `argmax`
+  has zero gradient, and unlabelled soft routing collapses onto one or two experts.
+- **Why experts train together.** Gemma 4 has one shared output scale `w2` per layer (`llama.cpp`'s `gemma4` layout
+  stores one vector), so its experts must train in a single joint run. Qwen3 (`hy_v3`) has no `w2` and no expert RMSNorm;
+  instead `Steer.clamp_norms_` bounds each expert's `gate`, `up` and `down` Frobenius norms after every optimizer step
+  so long runs cannot overpower the layer's MLP ([LOCKED_FIXES.md](LOCKED_FIXES.md) F-13).
+- **Routing by label during training (not built, kept for `T-003`).** Experts could also be trained without a pre-fitted
+  router by routing each answer's tokens by its known topic label during training, then fitting the routers alongside or
+  after.
 
 **Check on a sample first.** Before a full fit, run the same command with `--router-sample 7000`: minutes instead of
 hours, and the `router: WEAK ...` lines it prints show a broken fit at once. Both router bugs found so far are in

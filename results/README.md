@@ -75,6 +75,12 @@ Both files have the same top-level keys:
 Read them with the limits in `README.md` ("Read this with care") and on the two cards. The totals `guard_passed_*`
 are each topic's guard share times its prompts, rounded, then added.
 
+## MoSV-Qwen3-4B-Writing (released 2026-12-06, 44.7k creative-writing scale run)
+
+| File | Model | What it holds | Cited by |
+|---|---|---|---|
+| `writing_qwen3_4b.json` | [MoSV-Qwen3-4B-Writing](https://huggingface.co/mhndayesh/MoSV-Qwen3-4B-Writing) (`Qwen3-4B`; `character`, `children`, `poetry`, `scifi`, `screenplay`, `story`, `worldbuilding` + `none`) | Shipped GGUF size and `sha256`; 44,718-pair joint expert training loss and norm bounds (`F-13`); sequential in-RAM 8-class router accuracy and layer agreement (`F-14`); 27-prompt uncapped diagnostic stop and loop counts across plain Qwen, Round 1, unbounded and bounded MoSV | `README.md` ("MoSV-Qwen3-4B-Writing"); `release/MoSV-Qwen3-4B-Writing/README.md`; `paper/mosv.md` section 5 (`F-13`, `F-14`); `docs/LOCKED_FIXES.md` `F-13` and `F-14`; `TICKETS.md` `T-007` |
+
 ## MoSV-Qwen3-4B-Coder (released 2026-12-02, an earlier version of the method)
 
 | File | Model | What it holds | Cited by |
