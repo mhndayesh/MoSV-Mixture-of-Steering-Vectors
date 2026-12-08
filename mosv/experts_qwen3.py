@@ -31,10 +31,15 @@ def cap_norm_(t: torch.Tensor, limit: float) -> None:
 
 class Steer:
     def __init__(self, classes: list[str], width: int, device: str, ff: int = FF, seed: int = 0,
-                 layers: tuple[int, ...] = LAYERS, gate_cap: float | None = None, down_cap: float | None = None):
+                 layers: tuple[int, ...] = LAYERS, gate_cap: float | None = None, down_cap: float | None = None,
+                 dial: float = 1.0, top_k: int = 1, jitter: float = 0.0):
         g = torch.Generator().manual_seed(seed)
         n = len(classes) - 1  # trainable experts; expert 0 = none
         self.classes, self.ff, self.width, self.layers = list(classes), ff, width, tuple(layers)
+        self.dial = float(dial)
+        self.top_k = max(1, min(len(classes), int(top_k)))
+        self.jitter = float(jitter)
+        self.training_jitter = False
         self.gate_cap = float(GATE_SCALE * math.sqrt(ff * width) if gate_cap is None else gate_cap)
         self.down_cap = float(DOWN_SCALE * math.sqrt(width) if down_cap is None else down_cap)
         self.gate = {l: torch.zeros(len(classes), width, device=device) for l in self.layers}
@@ -63,21 +68,36 @@ class Steer:
 
     def _hook(self, layer: int):
         def add_expert(_module, inputs, output):
+            if self.dial == 0.0 or len(self.classes) <= 1:
+                return output
             x = inputs[0]
-            pick = (x.float() @ self.gate[layer].T).argmax(-1)
-            self.routed[layer] += torch.bincount(pick.flatten(), minlength=len(self.classes))
-            extra = torch.zeros_like(output)
+            x_flat = x.reshape(-1, self.width)
+            logits = x_flat.float() @ self.gate[layer].T
+            if self.training_jitter and self.jitter > 0.0:
+                scale = logits.detach().std(dim=-1, keepdim=True).clamp_min(1e-3)
+                logits = logits + torch.randn_like(logits) * (self.jitter * scale)
+            if self.top_k <= 1:
+                pick = logits.argmax(-1)
+                self.routed[layer] += torch.bincount(pick, minlength=len(self.classes))
+                w = torch.nn.functional.one_hot(pick, len(self.classes))[:, 1:].to(x_flat.dtype)
+            else:
+                probs = torch.softmax(logits, dim=-1)
+                top_v, top_i = probs.topk(self.top_k, dim=-1)
+                self.routed[layer] += torch.bincount(top_i[:, 0], minlength=len(self.classes))
+                top_w = top_v / top_v.sum(dim=-1, keepdim=True).clamp_min(6.103515625e-5)
+                full_w = torch.zeros_like(probs).scatter_(1, top_i, top_w)
+                w = full_w[:, 1:].to(x_flat.dtype)
+            n = len(self.classes) - 1
             e = self.experts[layer]
-            for k in range(1, len(self.classes)):
-                mask = pick == k
-                if not bool(mask.any()):
-                    continue
-                h = x[mask]
-                # the learner's own number format (fp16 or bf16)
-                part = lambda name: e[name][k - 1].T.to(h.dtype)  # noqa: E731
-                hidden = torch.nn.functional.silu(h @ part("gate")) * (h @ part("up"))
-                extra = extra.index_put((mask,), hidden @ part("down"))
-            return output + extra
+            # Static-shape batched SwiGLU across experts: 2 GEMMs, zero GPU->CPU syncs, zero dynamic boolean indexing.
+            gu_w = torch.cat(
+                [e["gate"].reshape(n * self.ff, self.width), e["up"].reshape(n * self.ff, self.width)], dim=0
+            ).T.to(x_flat.dtype)
+            g_all, u_all = (x_flat @ gu_w).chunk(2, dim=-1)
+            hidden = (torch.nn.functional.silu(g_all.view(-1, n, self.ff)) * u_all.view(-1, n, self.ff)) * w.unsqueeze(-1)
+            down_w = e["down"].transpose(1, 2).reshape(n * self.ff, self.width).to(x_flat.dtype)
+            extra = (hidden.reshape(-1, n * self.ff) @ down_w).view_as(output)
+            return output + (extra * self.dial if self.dial != 1.0 else extra)
         return add_expert
 
     def routed_share(self) -> dict:
@@ -91,21 +111,24 @@ class Steer:
         return out
 
     def to_moe(self) -> dict:
-        """The dict gguf_qwen3.build writes into the GGUF (expert 0 = zeros)."""
+        """The dict gguf_qwen3.build writes into the GGUF (expert 0 = zeros; `dial` scales `down`)."""
         layers = {}
         for layer in self.layers:
             e = {k: v.detach().float().cpu() for k, v in self.experts[layer].items()}
             zero = lambda t: torch.cat([torch.zeros_like(t[:1]), t]).half().numpy()  # noqa: E731
             layers[layer] = {"gate_inp": self.gate[layer].float().cpu().numpy().astype(np.float32),
-                             "gate_exps": zero(e["gate"]), "up_exps": zero(e["up"]), "down_exps": zero(e["down"])}
-        return {"classes": self.classes, "ff": self.ff, "layers": layers}
+                             "gate_exps": zero(e["gate"]), "up_exps": zero(e["up"]),
+                             "down_exps": zero(e["down"] * self.dial)}
+        return {"classes": self.classes, "ff": self.ff, "top_k": self.top_k, "layers": layers}
 
     def state(self) -> dict:
-        return {"classes": self.classes, "ff": self.ff, "layers": list(self.layers),
+        return {"classes": self.classes, "ff": self.ff, "top_k": self.top_k, "layers": list(self.layers),
                 "gate": {l: g.cpu() for l, g in self.gate.items()},
                 "experts": {l: {k: v.detach().cpu() for k, v in e.items()} for l, e in self.experts.items()}}
 
     def load(self, state: dict) -> None:
+        if "top_k" in state:
+            self.top_k = max(1, min(len(self.classes), int(state["top_k"])))
         with torch.no_grad():
             for layer in self.layers:
                 self.gate[layer].copy_(state["gate"][layer])

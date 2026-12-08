@@ -18,6 +18,7 @@ import json
 import math
 import os
 import random
+import re
 import shutil
 import threading
 from concurrent.futures import ThreadPoolExecutor
@@ -27,6 +28,8 @@ from pathlib import Path
 import numpy as np
 
 from mosv.core import prompt_ids, text_core
+
+QUOTE_SPAN_RE = re.compile(r'(?:“[^”\n]{2,400}”|"[^"\n]{2,400}")')
 
 POSITIONS = {False: 16, True: 128}  # token positions sampled from a text without / with an answer
 SHARD_BYTES = 2_500_000_000  # the hidden states go to disk in pieces of this size; with one piece being written or read
@@ -74,14 +77,37 @@ def tokens(tok, row: dict) -> tuple[list[int], list[int]]:
 
 
 def tokenize_rows(tok, rows: list[dict], classes) -> list[tuple]:
-    """Tokenize in input order with a bounded queue when workers are enabled."""
+    """Tokenize in input order with a bounded queue when workers are enabled.
+
+    Rows may optionally set `dialogue_spans=True` (labels answer tokens inside quotation marks as `'dialogue'`)
+    and `answer_only=True` (samples only answer tokens when the prompt does not specify POV).
+    """
     workers = int(os.environ.get("MOSV_ROUTER_TOKEN_WORKERS", "1"))
     if workers < 1:
         raise ValueError("MOSV_ROUTER_TOKEN_WORKERS must be positive")
     indices = {label: index for index, label in enumerate(classes)}
+    dial_idx = indices.get("dialogue")
 
     def encode(row):
-        return indices[row["label"]], *tokens(tok, row)
+        base_idx = indices[row["label"]]
+        p_ids = prompt_ids(tok, [row["prompt"]])[0]
+        ans = row.get("answer") or ""
+        if row.get("dialogue_spans") and dial_idx is not None and ans:
+            enc = tok(ans, add_special_tokens=False, return_offsets_mapping=True)
+            a_ids = list(enc["input_ids"])
+            offs = enc["offset_mapping"]
+            dmask = np.zeros(len(ans), dtype=bool)
+            for m in QUOTE_SPAN_RE.finditer(ans):
+                dmask[m.start():m.end()] = True
+            ans_lbls = [
+                (dial_idx if ((a + b) // 2 < len(dmask) and dmask[(a + b) // 2]) else base_idx)
+                for (a, b) in offs
+            ]
+            return base_idx, p_ids, a_ids, ans_lbls, bool(row.get("answer_only", False))
+        a_ids = tok.encode(ans, add_special_tokens=False)
+        if row.get("answer_only"):
+            return base_idx, p_ids, a_ids, None, True
+        return base_idx, p_ids, a_ids
 
     if workers == 1:
         return [encode(row) for row in rows]
@@ -316,26 +342,49 @@ def collect(torch, model, steer, items: list[tuple], rng: random.Random, store: 
     core, grabbed, last = text_core(model), {}, max(store.layers)
     hooks = [*router_hooks(core, steer, grabbed),
              *([core.layers[last + 1].register_forward_pre_hook(stop)] if last + 1 < len(core.layers) else [])]
-    texts = sorted(((label, len(head), (head + answer)[:MAX_TOKENS]) for label, head, answer in items), key=lambda t: len(t[2]))
+    def _unpack_item(it):
+        if len(it) == 3:
+            label, head, answer = it
+            return label, len(head), (head + answer)[:MAX_TOKENS], None, False
+        label, head, answer, ans_lbls, ans_only = it
+        full = (head + answer)[:MAX_TOKENS]
+        if ans_lbls is not None:
+            ans_lbls = ans_lbls[:max(0, len(full) - len(head))]
+        return label, len(head), full, ans_lbls, ans_only
+
+    texts = sorted((_unpack_item(it) for it in items), key=lambda t: len(t[2]))
     try:
         for batch in mixed_batches(texts, rng):
-            width = max(len(full) for _, _, full in batch)
+            width = max(len(full) for _, _, full, _, _ in batch)
             ids = torch.zeros(len(batch), width, dtype=torch.long)
             mask = torch.zeros(len(batch), width, dtype=torch.long)
-            for j, (_, _, full) in enumerate(batch):
+            for j, (_, _, full, _, _) in enumerate(batch):
                 ids[j, :len(full)], mask[j, :len(full)] = torch.tensor(full), 1
             with torch.inference_mode():
                 try:
                     core(input_ids=ids.to("cuda:0"), attention_mask=mask.to("cuda:0"), use_cache=False)
                 except Done:
                     pass
-            picks = [sorted(rng.sample(range(len(full)), min(POSITIONS[len(full) > head], len(full)))) for _, head, full in batch]
+            picks = []
+            for _, head, full, ans_lbls, ans_only in batch:
+                if ans_only and len(full) > head:
+                    cand = list(range(head, len(full)))
+                elif ans_lbls is not None and head >= 8:
+                    cand = list(range(3, max(4, head - 5))) + list(range(head, len(full)))
+                else:
+                    cand = list(range(len(full)))
+                picks.append(sorted(rng.sample(cand, min(POSITIONS[len(full) > head], len(cand)))))
             rows = torch.tensor([j for j, pos in enumerate(picks) for _ in pos], device="cuda:0")
             cols = torch.tensor([p for pos in picks for p in pos], device="cuda:0")
             # grabbed[l] is on its layer's card (--cards 2 puts some layers on the second one); already scaled as llama.cpp scales it
+            tok_labels = [
+                (ans_lbls[p - head] if (ans_lbls is not None and p >= head and (p - head) < len(ans_lbls)) else label)
+                for (label, head, _, ans_lbls, _), pos in zip(batch, picks)
+                for p in pos
+            ]
             store.add({l: grabbed[l][same_card(rows, grabbed[l]), same_card(cols, grabbed[l])].half().cpu().numpy() for l in store.layers},
-                      [label for (label, _, _), pos in zip(batch, picks) for _ in pos],
-                      [p >= head for (_, head, _), pos in zip(batch, picks) for p in pos])
+                      tok_labels,
+                      [p >= head for (_, head, _, _, _), pos in zip(batch, picks) for p in pos])
     finally:
         for h in hooks:
             h.remove()
@@ -364,7 +413,7 @@ def batches(texts: list[tuple]):
 
 
 def fit(torch, model, tok, steer, rows: list[dict], held: list[dict], seed: int, cache: Path, layers=None,
-        keep_better: bool = False, in_ram: bool = False) -> dict:
+        keep_better: bool = False, in_ram: bool = False, unit_norm: bool = False) -> dict:
     """Fit steer.gate from labeled texts ({"label", "prompt", "answer" (may be missing)}); returns its accuracy on
     `held`, per layer. Prompt tokens and answer tokens get separate inverse-frequency class weights in the loss (F-14).
     The hidden states pass through `cache` on disk (Store) or `MemStore` when `in_ram=True`, so memory stays bounded.
@@ -374,7 +423,8 @@ def fit(torch, model, tok, steer, rows: list[dict], held: list[dict], seed: int,
     that one routes the held-out texts better (mean over classes), so a tune can not make a layer worse."""
     rng = random.Random(seed)
     torch.manual_seed(seed)
-    if missing := set(steer.classes) - {r["label"] for r in rows}:
+    present_labels = {r["label"] for r in rows} | ({"dialogue"} if any(r.get("dialogue_spans") for r in rows) else set())
+    if missing := set(steer.classes) - present_labels:
         raise SystemExit(f"router: no texts for {sorted(missing)}")
     layers = tuple(layers or steer.layers)
     if in_ram:
@@ -386,7 +436,8 @@ def fit(torch, model, tok, steer, rows: list[dict], held: list[dict], seed: int,
         train, check = Store(cache / "train", layers), Store(cache / "held", layers)
     collect(torch, model, steer, tokenize_rows(tok, rows, steer.classes), rng, train)
     collect(torch, model, steer, tokenize_rows(tok, held, steer.classes), rng, check)
-    return {"texts": {"fit": len(rows), "held_out": len(held)}, **fit_pieces(torch, steer, train, check, rng, keep_better)}
+    return {"texts": {"fit": len(rows), "held_out": len(held)},
+            **fit_pieces(torch, steer, train, check, rng, keep_better, unit_norm=unit_norm)}
 
 
 def fit_sequential_in_ram(torch, model, tok, steer, rows: list[dict], held: list[dict], seed: int = 0) -> dict:
@@ -432,9 +483,11 @@ def fit_sequential_in_ram(torch, model, tok, steer, rows: list[dict], held: list
     }
 
 
-def fit_pieces(torch, steer, train: Store | MemStore, check: Store | MemStore, rng: random.Random, keep_better: bool = False) -> dict:
+def fit_pieces(torch, steer, train: Store | MemStore, check: Store | MemStore, rng: random.Random,
+               keep_better: bool = False, unit_norm: bool = False) -> dict:
     """The fit itself, from the pieces on disk or in RAM: no model needed. A fit whose process died after the texts were read
     can be finished from its cache with Store.reopen."""
+    use_unit = unit_norm or os.environ.get("MOSV_ROUTER_UNIT_NORM") == "1"
     n, layers = len(steer.classes), train.layers
     # Balance classes separately for prompt tokens and answer tokens so prompt-only classes (e.g. none)
     # and answer-heavy classes do not bias each other across the chat-template boundary.
@@ -445,16 +498,22 @@ def fit_pieces(torch, steer, train: Store | MemStore, check: Store | MemStore, r
     for r in (0, 1):
         present = counts_region[r] > 0
         if present.any():
-            weights_region[r, present] = counts_region[r].sum() / (present.sum() * counts_region[r, present])
+            raw_w = counts_region[r].sum() / (present.sum() * counts_region[r, present])
+            # Square-root damping under unit_norm prevents lower-count spans from biasing argmax priors on borderline tokens
+            weights_region[r, present] = np.sqrt(raw_w) if use_unit else raw_w
     w_table = torch.from_numpy(weights_region).cuda()
-    # The fit works on inputs scaled to size 1, and the scale is folded into the saved matrix afterwards (the same
-    # linear map, so llama.cpp needs nothing new). Gemma hands its router vectors of length 1, numbers of about
-    # 1/sqrt(width): unscaled, the same settings left its routers underfit (first layer, 7,000 texts: 43 % of the
-    # fitted tokens right, 77 % with the scale).
-    scale = {l: train.unit_scale(l) for l in layers}
+    scale = {l: (1.0 if use_unit else train.unit_scale(l)) for l in layers}
     w = {l: torch.zeros(n, steer.width, device="cuda", requires_grad=True) for l in layers}
-    opt = {l: torch.optim.Adam([w[l]], lr=LR) for l in layers}
-    epochs = max(EPOCHS, math.ceil(MIN_STEPS / math.ceil(len(train.labels) / STEP_TOKENS)))
+    if use_unit:
+        epochs = max(20, EPOCHS)
+        steps_per_ep = max(1, math.ceil(len(train.labels) / STEP_TOKENS))
+        opt = {l: torch.optim.AdamW([w[l]], lr=8e-3, weight_decay=1e-2) for l in layers}
+        sched = {l: torch.optim.lr_scheduler.CosineAnnealingLR(opt[l], T_max=epochs * steps_per_ep, eta_min=2e-4)
+                 for l in layers}
+    else:
+        epochs = max(EPOCHS, math.ceil(MIN_STEPS / math.ceil(len(train.labels) / STEP_TOKENS)))
+        opt = {l: torch.optim.Adam([w[l]], lr=LR) for l in layers}
+        sched = None
     with LayerTransfer(torch, enabled=os.environ.get("MOSV_ROUTER_GPU_PREFETCH") == "1") as transfer:
         for _ in range(epochs):
             for xs, y, answer in train.pieces(rng.sample(range(train.count), train.count)):
@@ -463,14 +522,20 @@ def fit_pieces(torch, steer, train: Store | MemStore, check: Store | MemStore, r
                 order = torch.randperm(len(y), device="cuda")
                 for l, x in transfer.layers(xs, layers):
                     for part in order.split(STEP_TOKENS):
-                        per_tok = torch.nn.functional.cross_entropy(
-                            x[part].float() * scale[l] @ w[l].T, y[part], reduction="none"
+                        xb = (
+                            torch.nn.functional.normalize(x[part].float(), p=2, dim=-1) * 16.0
+                            if use_unit else x[part].float() * scale[l]
                         )
+                        per_tok = torch.nn.functional.cross_entropy(xb @ w[l].T, y[part], reduction="none")
                         tw = w_table[ans[part], y[part]]
-                        loss = (per_tok * tw).sum() / tw.sum().clamp_min(1e-6) + L2 * (w[l] ** 2).sum()
+                        loss = (per_tok * tw).sum() / tw.sum().clamp_min(1e-6)
+                        if not use_unit:
+                            loss = loss + L2 * (w[l] ** 2).sum()
                         opt[l].zero_grad()
                         loss.backward()
                         opt[l].step()
+                        if sched is not None:
+                            sched[l].step()
                     del x
     gate = {l: w[l].detach() * scale[l] for l in layers}  # what llama.cpp multiplies the raw input with
     earlier = {l: steer.gate[l].detach().float().cpu().cuda() for l in layers}

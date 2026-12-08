@@ -27,6 +27,10 @@ def recommended_sampling(hf: Path) -> dict:
 
     Written out because llama.cpp turns some samplers on by itself (min_p 0.05) when a request leaves them out."""
     g = json.loads((hf / "generation_config.json").read_text(encoding="utf-8"))
+    if not g.get("do_sample") or "temperature" not in g:
+        # Base (non-instruct) checkpoints ship greedy configs with no sampler values. Falling back to temperature 1.0,
+        # top_k 0, top_p 1.0 samples the raw distribution and produces word salad (2026-12-08: every Qwen3-4B-Base run).
+        g = {"temperature": 0.7, "top_k": 20, "top_p": 0.8}
     return {"temperature": float(g.get("temperature", 1.0)), "top_k": int(g.get("top_k", 0)),
             "top_p": float(g.get("top_p", 1.0)), "min_p": 0.0, "typical_p": 1.0, "repeat_penalty": 1.0,
             "presence_penalty": 0.0, "frequency_penalty": 0.0, "top_n_sigma": -1, "xtc_probability": 0.0,
