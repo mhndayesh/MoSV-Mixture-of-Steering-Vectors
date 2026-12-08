@@ -75,6 +75,12 @@ Both files have the same top-level keys:
 Read them with the limits in `README.md` ("Read this with care") and on the two cards. The totals `guard_passed_*`
 are each topic's guard share times its prompts, rounded, then added.
 
+## MoSV-Qwen3-4B-Creative-v4-4Cat-Top2 (2026-12-09, 4-category token-span Soft Top-2 on-policy GRPO)
+
+| File | Model | What it holds | Cited by |
+|---|---|---|---|
+| `creative_v4_4cat_top2_qwen3_4b.json` | `MoSV-Qwen3-4B-Creative-v4-4Cat-Top2` (`Qwen3-4B-Instruct-2507`; `none`, `dialogue`, `first_person`, `third_person_narrative`) | Shipped GGUF size and `sha256`; 1:1 domain-symmetric 4-category token-span router accuracy on unseen held-out texts and live chat-templated EQ-Bench v3 (`F-15`); Soft Top-2 (`SOFTMAX`, `expert_used_count=2`) + Phase A jitter + 2-GPU zero-spill GRPO metrics (`F-16`); 3-seed × 3-pass (`576` total paired evals) EQ-Bench Creative Writing v3 scores (`39.05` vs `36.52` Base, `+2.54`, 95% CI `[+0.69, +4.33]`, `23W / 9L`, `96/96` clean stops) | `docs/V4_CREATIVE_PIPELINE.md`; `docs/V2_RL_STRATEGY.md`; `docs/V2_NOTES.md`; `docs/LOCKED_FIXES.md` `F-15` and `F-16`; `docs/README.md`; `TICKETS.md` `T-008` |
+
 ## MoSV-Qwen3-4B-Writing (released 2026-12-06, 44.7k creative-writing scale run)
 
 | File | Model | What it holds | Cited by |

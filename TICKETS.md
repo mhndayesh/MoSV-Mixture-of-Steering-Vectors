@@ -215,3 +215,15 @@ Resolution (commits `6366c7a`, `03b4011`, `fb57abe`):
 - [x] Build reviewed LM Studio answers + answered `none` controls and restore 100 % newline-intact formatting across raw sources.
 - [x] Unify `general_story + story -> story` (8 classes), filter Q&A forum chatter from `worldbuilding`, and fit L9 -> L18 -> L27 sequentially in RAM with experts active (`0` weak spots).
 - [x] Bound Qwen3 expert Frobenius norms (`Steer.clamp_norms_`, `F-13`) and verify plain Qwen3-4B vs untuned vs 8-class bounded MoSV in `llama.cpp` Vulkan on the 27 uncapped diagnostic prompts (`27/27` stops, `0` loops, `0` preambles).
+
+## T-008 Creative v4 4-category token-span router, Soft Top-2 confidence blending, and 2-GPU zero-spill GRPO (done, 2026-12-09)
+
+- **Status:** CLOSED
+- **Opened:** 2026-12-08
+- **Area:** `mosv/router.py`, `mosv/router_creative.py`, `mosv/experts_qwen3.py`, `mosv/gguf_qwen3.py`, `mosv/grpo.py`, `mosv/reward_writing.py`, `mosv/eqbench_eval.py`
+- **Problem:** (1) Prior creative RL runs silently projected the Nov 30 coding router onto `story` (`99.4 %+` `none`) or used noisy 5-way story-level genre classes (`39–57 %` accuracy) or imbalanced Gutenberg-heavy 3rd-person pools (`52.6 %` L18 EQ-Bench 3rd-person accuracy). (2) Hard Top-1 (`argmax`) routing snapped 100 % to a single expert on 50/50 ambiguous tokens and flipped across `Q8_0` vs `bf16` boundaries. (3) Running PyTorch ROCm + 2-GPU 35B judge in one process leaked `rocBLAS` workspace and spilled into Windows shared RAM.
+- **Resolution** (commits `21cce2f`, `4503e11`):
+  - Built 1:1 domain-symmetric (`600` human + `512` modern Qwen3-4B stories per POV) 4-category token-span router (`none`, `dialogue`, `first_person`, `third_person_narrative`) with unit-hypersphere normalization (`80.2–98.4 %` unseen L18/L27 accuracy; `99.80–99.99 %` live EQ-Bench creative gate, `F-15`).
+  - Upgraded Qwen3 MoSV to calibrated **Soft Top-2 (`SOFTMAX`, `expert_used_count = 2`)** confidence blending + Phase A router logit jitter (`0.08`), sync-free batched static-shape SwiGLU hooks, fused `-F.cross_entropy` target logprobs, unmasked causal SDPA, `0.04s` byte-exact in-place GGUF patching (`gguf_qwen3.patch_inplace`), 6-slot `24/76` 2-GPU `Qwen3.6-35B-A3B` local judging, and isolated `--_gpu-worker` ROCm subprocess updates (`0.00 GiB` shared-RAM spill across all 12 waves, `F-16`).
+  - Verified on 3-seed × 3-pass EQ-Bench Creative Writing v3 (`576` total paired evaluations, `results/creative_v4_4cat_top2_qwen3_4b.json`): **`39.05` vs `36.52` Base (`+2.54`, 95 % CI `[+0.69, +4.33]`, statistically significant, `23W / 9L = 71.9 %`, `96/96` clean stops)** — winning on all 3 seeds (`+5.38`, `+0.72`, `+1.50`) and nearly doubling the 2-class Top-1 gain (`+1.37`). Shipped to `C:\llm\models\qwen3-4b-steer\qwen4b\MoSV-Qwen3-4B-Creative-v4-4Cat-Top2-Q8_0.gguf` (`sha256: aadd222d27090eaae54eef084886b35fbe9cc31dbec01142824ae47250739e8c`). `94` unit tests pass.
+- **Docs to update:** `docs/V4_CREATIVE_PIPELINE.md`, `docs/V2_RL_STRATEGY.md`, `docs/V2_NOTES.md`, `docs/LOCKED_FIXES.md` (`F-15`, `F-16`), `docs/README.md`, `results/README.md`, `results/creative_v4_4cat_top2_qwen3_4b.json`.
