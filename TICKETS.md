@@ -242,7 +242,7 @@ Resolution (commits `6366c7a`, `03b4011`, `fb57abe`):
 - **Status:** CLOSED
 - **Opened:** 2026-12-10
 - **Area:** `mosv/sft_experts.py`, `mosv/experts_qwen3.py`, `mosv/router_story_2cat.py`, `mosv/eval_novel_v5.py`, `tests/test_sft_experts.py`, `docs/SFT_EXPERTS_2REPLICA.md`, `docs/LOCKED_FIXES.md` (`F-17`, `F-18`)
-- **Resolution:**
+- **Resolution** (commits `6a5c584`, `7fd71e4`):
   - Built pure-VRAM `26,624`-token 2-Replica SFT trainer (`mosv/sft_experts.py`) with immediate 128-token chunked CE backward (`74 MiB` peak), C++ `F.rms_norm` + `enable_gqa=True` SDPA + `_TiledFrozenMLP`, disk-backed `DiskTokenDataset` + 2-batch `BatchPrefetcher` (`1.96 + 1.97 GiB` worker RAM), proactive `empty_cache()` + `13.6 / 13.2 GiB` WDDM allocator caps (`F-17`), LPT cost balancing, and `SharedMemory` symmetric `AdamW` (`replica_max_diff = 0.0e+00`).
   - Trained Round-1 `ff=512` (`11.80M`-param) unified Story Expert across all `6,172` intact examples (`386/386` steps, held-out `eval_loss`: `3.1015 -> 2.6867`, `ppl 22.23 -> 14.68`), fitted sequential in-RAM 2-class (`none` vs `story`) router (`98.9–99.6 %` unseen accuracy, `100 %` `none` on hard-negative Jira/code/non-fiction), and exported `MoSV-Story-Writer-SFT-v2-Q8_0.gguf`.
   - Locked `Vulkan + q8_0` KV + standard Qwen3 non-thinking story sampling (`F-18`) in `mosv/eval_novel_v5.py`, beating Base `5W / 3L` (`+2.48` vs `+0.72` Net Reference Reward) with `-96 %` AI-prose habits (`0.07` vs `1.66`), Voice `4.38` vs `2.94` (`+1.44`), and Continuity `3.75` vs `2.62` (`+1.13`) (`results/samples/sft_v2_vs_base_comparison.json`). `108` unit tests pass.
