@@ -15,11 +15,25 @@ import os
 import random
 import re
 import subprocess
+import threading
 import time
+import urllib.error
 import urllib.request
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-LOCAL_JUDGE_GGUF = Path(r"C:\llm\models\Qwen3.6-35B-A3B-UD-IQ4_XS.gguf")
+LMSTUDIO_DIR = Path(r"C:\Users\mhnda\.lmstudio")
+LMS_CLI = LMSTUDIO_DIR / "bin" / "lms.exe"
+LOCAL_JUDGE_MODEL_KEY = "qwen4-35b-a3b"
+LOCAL_JUDGE_GGUF = (
+    LMSTUDIO_DIR / "models" / "unsloth" / "Qwen4-35B-A3B-GGUF" / "Qwen4-35B-A3B-UD-Q4_K_M-00001-of-00002.gguf"
+)
+LOCAL_JUDGE_ROCM_SERVER = (
+    LMSTUDIO_DIR / "extensions" / "backends" / "llama.cpp-win-x86_64-amd-rocm-avx2-2.86.1" / "llama-server.exe"
+)
+LOCAL_JUDGE_ROCM_VENDOR_BIN = (
+    LMSTUDIO_DIR / "extensions" / "backends" / "vendor" / "win-llama-rocm-vendor-v6" / "bin"
+)
 
 WEIGHTS = {
     "instruction_adherence": 0.20,
@@ -118,7 +132,95 @@ Return ONLY valid JSON:
 }}"""
 
 
-def programmatic_penalty(prompt: str, answer: str, finish: str = "stop") -> float:
+READER_STAGE_RULES: dict[str, tuple[str, str]] = {
+    "CH1_OPEN": (
+        "R1 = The Hook (1-5: immediately sparks curiosity and pulls the reader into page 1)",
+        "R2 = Story Promise & Restraint (1-5: sets clear tone/promise WITHOUT rushing climax or wrapping up early)",
+    ),
+    "CH1_MID": (
+        "R1 = First Active Protagonist Choice (1-5: character actively drives scene friction rather than staying passive)",
+        "R2 = Seamless Rhythm Continuation (1-5: matches CURRENT CHAPTER SO FAR cadence without stalling or ending early)",
+    ),
+    "CH1_END": (
+        "R1 = Chapter-1 Inciting Turn (1-5: lands an earned turn locking the novel's conflict into motion)",
+        "R2 = Pull Into Chapter 2 (1-5: compels turning to Ch 2; score 1 if it wraps up like a standalone short story)",
+    ),
+    "CH_BRIDGE_OPEN": (
+        "R1 = Seamless Novel-by-Novel Chapter Bridge (1-5: honors prior chapter ending, time-skip, or POV switch naturally without clumsy recap dumps)",
+        "R2 = Renewed Chapter Momentum (1-5: establishes fresh forward pull without resolving the chapter prematurely)",
+    ),
+    "CH_MID": (
+        "R1 = Mid-Chapter Tension Escalation (1-5: stakes, conflict, or leverage shift meaningfully across the passage)",
+        "R2 = Anti-Slump Drive (1-5: seamless continuation from CURRENT CHAPTER SO FAR with zero repetitive monologue or premature wrap-up)",
+    ),
+    "CH_TURN_END": (
+        "R1 = Earned Novel-Specific Chapter Turn (1-5: fresh complication, reveal, or shift rather than a formulaic cliché)",
+        "R2 = Page-Turn Hook (1-5: leaves strong forward pull into the next chapter rather than closing the book)",
+    ),
+    "PENULTIMATE_CLIMAX_END": (
+        "R1 = Climax Convergence & Earned Choice (1-5: threads collide at peak pressure via high-cost character agency, zero deus-ex-machina)",
+        "R2 = Emotional Resonance & Finale Setup (1-5: evokes real tension/dread/catharsis propelling into the final chapter)",
+    ),
+    "NOVEL_FINALE": (
+        "R1 = Story Promise Payoff & Emotional Resonance (1-5: genuinely fulfills the story's promise and makes the reader feel something)",
+        "R2 = Ending & Lingering Impact (1-5: resonates after the final line; penalize rushed 1-paragraph summary or preachy moralizing)",
+    ),
+    "FULL_CH1": (
+        "R1 = Chapter-1 Genesis Shape (1-5: strong opening hook + lived-in world + active mid-chapter build)",
+        "R2 = Inciting Chapter-1 Turn (1-5: propels into Chapter 2 without prematurely ending the novel)",
+    ),
+    "FULL_CH2_3": (
+        "R1 = Seamless Inter-Chapter Bridge & Rhythm (1-5: connects naturally from the preceding chapter's prose and ending)",
+        "R2 = Full-Chapter Escalation & Turn (1-5: zero mid-chapter sag; ends on an earned escalating turn)",
+    ),
+    "FULL_MID": (
+        "R1 = Sustained Full-Chapter Pacing Curve (1-5: rises and breathes cleanly from opening through middle with zero urge to skim)",
+        "R2 = Meaningful Chapter Shift & Hook (1-5: alters story state by the end of the chapter)",
+    ),
+    "FULL_PENULTIMATE": (
+        "R1 = Penultimate Climax Build & Convergence (1-5: brings major threads to peak confrontation without mid-chapter sag)",
+        "R2 = High-Cost Turn Into Final Chapter (1-5: earned decisive choice setting up the final resolution)",
+    ),
+    "FULL_FINALE": (
+        "R1 = Earned Full-Chapter Resolution & Emotional Resonance (1-5: delivers emotional weight without rushing)",
+        "R2 = Payoff & Lingering Final Line (1-5: sticks with the reader afterward; zero preachy wrap-up)",
+    ),
+    "ESCALATE_2CH": (
+        "R1 = Two-Chapter Arc & `## Chapter` Handoff (1-5: places a natural chapter break and bridges across chapters seamlessly)",
+        "R2 = Compounding Momentum Across Both Chapters (1-5: Chapter B escalates beyond Chapter A with zero mid-run slump)",
+    ),
+    "ENDGAME_2CH": (
+        "R1 = Penultimate Climax-to-Finale Handoff (1-5: peaks in the first chapter, breaks cleanly at `## Chapter`, and transitions into earned aftermath)",
+        "R2 = Ultimate Novel Payoff & Lingering Impact (1-5: fulfills the book's promise with lasting resonance)",
+    ),
+    "STANDALONE_STORY": (
+        "R1 = Opening Hook & Sustained Tension Curve (1-5: instant intrigue that builds smoothly without middle sag)",
+        "R2 = Earned Payoff & Lingering Impact (1-5: memorable, emotionally earned ending without clichés)",
+    ),
+}
+
+V5_READER_JUDGE_SYSTEM = """You are an unforgiving reader-focused novel editor ranking {n} anonymous drafts (labeled {labels}) for the same writing task.
+Use the 1-5 Reader Enjoyment Scale (1 = Lost the reader, 2 = Weak/dragging, 3 = Solid/engaging, 4 = Strong page-turner, 5 = Couldn't put it down). Spread scores honestly across drafts so stronger craft separates clearly from weaker or sagging drafts.
+
+Score EVERY draft on 4 Always-On Reader Pillars (1-5) + 2 Task-Specific Structural Rules (1-5):
+  V = Voice, Rhythm & Readability (1-5: natural, enjoyable prose matching established story rhythm; penalize stiff phrasing, purple prose, or AI clichés)
+  P = Pacing & Flow — "Zero Urge to Skim" (1-5: effortless momentum; penalize dragging middle filler, repetitive internal monologue, or rushed summary)
+  C = Character Agency & Chemistry (1-5: active choices and sharp, believable dialogue/subtext rather than passive characters)
+  W = Clarity & World Immersion (1-5: vivid movie-in-the-mind sensory staging; penalize floating white-void scenes or encyclopedia lore-dumps)
+  {r1_desc}
+  {r2_desc}
+
+{zone_instruction}
+
+Also assign `penalty` (0.0-5.0 for chat preambles, AI slop clichés, repetition, abrupt cutoffs, or violating task boundaries) and quote 1-2 short exact phrases (`good_spans`) that worked best and 1-2 short exact phrases (`bad_spans`) where prose sagged or used clichés.
+
+Return ONLY valid JSON matching this exact structure for ALL {n} drafts ({labels}):
+{json_skeleton}"""
+
+CHAPTER_BREAK_RE = re.compile(r"(?m)^\s*(?:#{1,3}\s*chapter\b|chapter\s+(?:\d+|[ivxlcdm]+|one|two|three|four|five))", re.I)
+
+
+def programmatic_penalty(prompt: str, answer: str, finish: str = "stop", zone_mode: str = "single") -> float:
     """Fast deterministic penalty in [0, 5] for loops, truncation, chat preambles, slop, or empty output."""
     text = (answer or "").strip()
     if not text:
@@ -140,6 +242,8 @@ def programmatic_penalty(prompt: str, answer: str, finish: str = "stop") -> floa
     slop_hits = sum(lower.count(p) for p in SLOP_PHRASES)
     if slop_hits >= 2:
         penalty += min(1.5, 0.4 * (slop_hits - 1))
+    if zone_mode == "4zone_2ch" and not CHAPTER_BREAK_RE.search(text):
+        penalty += 1.2
     return min(5.0, round(penalty, 3))
 
 
@@ -155,6 +259,147 @@ def compute_expert_reward(s: float, i: float, q: float, judge_penalty: float = 0
     clip = lambda v: max(0.0, min(10.0, float(v)))
     base = 0.60 * clip(s) + 0.25 * clip(i) + 0.15 * clip(q)
     return round(base - max(0.0, float(judge_penalty)) - max(0.0, float(auto_penalty)), 4)
+
+
+def compute_v5_reader_reward(pillars: list[float], judge_penalty: float = 0.0, auto_penalty: float = 0.0) -> float:
+    """Map 6 1-5 Reader Rubric scores (sum 6..30) onto [0.0, 10.0] minus penalties."""
+    clipped = [max(1.0, min(5.0, float(x))) for x in pillars]
+    if not clipped:
+        return round(-max(0.0, float(auto_penalty)), 4)
+    norm_10 = ((sum(clipped) / len(clipped)) - 1.0) * 2.5
+    return round(norm_10 - max(0.0, float(judge_penalty)) - max(0.0, float(auto_penalty)), 4)
+
+
+def trim_prompt_for_judge(prompt: str, max_context_words: int = 2100) -> str:
+    """Keep full Story Context + Task + last ~2,100 words of immediate preceding prose so 4 long drafts fit 24.5k/slot."""
+    if len(prompt) <= 15000 or "=== TASK ===" not in prompt:
+        return prompt
+    ctx_part, task_part = prompt.split("=== TASK ===", 1)
+    lines = ctx_part.strip().splitlines()
+    header_lines = []
+    body_start = 0
+    for idx, ln in enumerate(lines):
+        if ln.startswith("=== "):
+            body_start = idx
+            break
+        header_lines.append(ln)
+    else:
+        body_start = len(lines)
+    prose_words = "\n".join(lines[body_start:]).split()
+    if len(prose_words) <= max_context_words:
+        return prompt
+    tail_prose = " ".join(prose_words[-max_context_words:])
+    header_txt = "\n".join(header_lines).strip()
+    return (
+        f"{header_txt}\n\n"
+        f"=== IMMEDIATE PRECEDING STORY TEXT (FINAL {max_context_words} WORDS BEFORE CONTINUATION) ===\n"
+        f"... {tail_prose}\n\n=== TASK ==={task_part}"
+    )
+
+
+def split_text_zones(text: str, zone_mode: str = "single") -> list[tuple[int, int]]:
+    """Partition `text` into contiguous character intervals matching `single`, `3zone`, or `4zone_2ch`."""
+    L = len(text)
+    if L == 0:
+        return []
+    if zone_mode == "single" or L < 600:
+        return [(0, L)]
+
+    breaks = [m.end() for m in re.finditer(r"\n\s*\n", text)]
+
+    def snap(target: int, lo: int, hi: int) -> int:
+        cands = [b for b in breaks if lo < b < hi]
+        return min(cands, key=lambda b: abs(b - target)) if cands else max(lo + 1, min(hi - 1, target))
+
+    if zone_mode == "4zone_2ch":
+        m = CHAPTER_BREAK_RE.search(text, pos=max(1, L // 6))
+        ch_split = m.start() if (m and L // 6 <= m.start() <= (5 * L) // 6) else snap(L // 2, L // 4, (3 * L) // 4)
+        c0 = snap(int(ch_split * 0.80), max(1, int(ch_split * 0.50)), max(2, ch_split - 1))
+        rem = L - ch_split
+        c2 = snap(ch_split + int(rem * 0.28), ch_split + 1, max(ch_split + 2, L - 2))
+        c3 = snap(ch_split + int(rem * 0.75), min(L - 2, c2 + 1), max(c2 + 2, L - 1))
+        if 0 < c0 < c2 < c3 < L:
+            return [(0, c0), (c0, c2), (c2, c3), (c3, L)]
+
+    # 3zone: Opening (~25%), Middle (~50%), Ending (~25%)
+    c1 = snap(int(L * 0.25), max(1, int(L * 0.12)), max(2, int(L * 0.42)))
+    c2 = snap(int(L * 0.75), max(c1 + 1, int(L * 0.58)), max(c1 + 2, int(L * 0.90)))
+    if 0 < c1 < c2 < L:
+        return [(0, c1), (c1, c2), (c2, L)]
+    return [(0, L)]
+
+
+def zone_span_token_weights(
+    text: str,
+    offsets: list[tuple[int, int]],
+    overall_adv: float,
+    zone_advs: list[float] | None = None,
+    zone_mode: str = "single",
+    good_spans: list[str] | None = None,
+    bad_spans: list[str] | None = None,
+    bg_scale: float = 0.35,
+) -> list[float]:
+    """Per-token credit combining independent structural zone advantages (Open/Mid/End) + verbatim good/bad spans."""
+    n = len(offsets)
+    if n == 0:
+        return []
+    zones = split_text_zones(text, zone_mode)
+    if not zone_advs or len(zone_advs) != len(zones) or len(zones) <= 1:
+        return span_token_weights(text, offsets, overall_adv, good_spans, bad_spans, bg_scale=bg_scale)
+    if overall_adv == 0.0 and all(z == 0.0 for z in zone_advs):
+        return [0.0] * n
+
+    tok_z_adv = [overall_adv] * n
+    weights = [0.0] * n
+    for idx, (a, b) in enumerate(offsets):
+        mid_c = (a + b) // 2
+        z_a = zone_advs[-1]
+        for (zs, ze), za in zip(zones, zone_advs):
+            if zs <= mid_c < ze:
+                z_a = za
+                break
+        tok_z_adv[idx] = z_a
+        weights[idx] = z_a * bg_scale
+
+    lower = text.lower()
+    if good_spans:
+        for ph in good_spans:
+            q = (ph or "").strip().lower()
+            if len(q) < 4:
+                continue
+            start = 0
+            while True:
+                pos = lower.find(q, start)
+                if pos == -1:
+                    break
+                end = pos + len(q)
+                for idx, (a, b) in enumerate(offsets):
+                    if b > pos and a < end and tok_z_adv[idx] > 0.0:
+                        weights[idx] = 1.5 * abs(tok_z_adv[idx])
+                start = end
+
+    bad_all = list(bad_spans or []) + [p for p in SLOP_PHRASES if p in lower]
+    m = PREAMBLE_RE.match(text.strip())
+    if m:
+        bad_all.append(m.group(0))
+    if bad_all:
+        for ph in bad_all:
+            q = (ph or "").strip().lower()
+            if len(q) < 4:
+                continue
+            start = 0
+            while True:
+                pos = lower.find(q, start)
+                if pos == -1:
+                    break
+                end = pos + len(q)
+                for idx, (a, b) in enumerate(offsets):
+                    if b > pos and a < end:
+                        mag = max(abs(overall_adv), abs(tok_z_adv[idx]))
+                        if mag > 0.0:
+                            weights[idx] = -1.6 * mag
+                start = end
+    return weights
 
 
 def span_token_weights(
@@ -235,7 +480,8 @@ def load_deepseek_key(allow_local: bool = False) -> str:
 
 def deepseek_url_and_model(api_key: str, model: str = "deepseek-chat") -> tuple[str, str]:
     if api_key.startswith(("http://", "https://")):
-        return api_key, model
+        resolved = LOCAL_JUDGE_MODEL_KEY if model in ("deepseek-chat", "local") else model
+        return api_key, resolved
     if api_key.startswith("sk-or-"):
         m = f"deepseek/{model}" if "/" not in model else model
         return "https://openrouter.ai/api/v1/chat/completions", m
@@ -261,56 +507,158 @@ def sample_wddm_vram() -> dict[str, list[float]]:
         return {}
 
 
+def build_qwen4_rocm_cmd(
+    gguf: Path = LOCAL_JUDGE_GGUF,
+    server_exe: Path = LOCAL_JUDGE_ROCM_SERVER,
+    port: int = 8199,
+    slots: int = 4,
+    ctx: int = 98304,
+    kv_type: str = "q8_0",
+    unified_kv: bool = False,
+    tensor_split: str | None = "60,40",
+) -> list[str]:
+    """Build tuned 2-GPU ROCm 2.86.1 CLI flags for Qwen4-35B-A3B (97.5 gen tok/s, 966 prompt tok/s, 0.00 GiB spill).
+
+    2026-12-09 benchmark matrix (4 concurrent 4-draft chapter judge calls, 13,760 prompt + ~1,400 gen tokens):
+      - ctx=338699 / 98304, unified=True, no tensor_split: 60.0s (24.7 gen tok/s, 2.15 GiB shared-RAM spill on display GPU)
+      - ctx=98304, q8_0, unified=True,  tensor_split=60,40: 27.0s (82.7 gen tok/s, 0.00 GiB spill)
+      - ctx=98304, q8_0, unified=False, tensor_split=60,40: 14.2s (97.5 gen tok/s, 966 prompt tok/s, 13.56/14.66 GiB VRAM)
+        Disabling --kv-unified gives each of the 4 slots an isolated 24,576-token slice so Qwen4's Lightning Indexer
+        scans 4x fewer KV cells per step while q8_0 preserves 8-bit recall across 4 full-chapter drafts.
+    """
+    cmd = [
+        str(server_exe),
+        "--model", str(gguf),
+        "--host", "127.0.0.1",
+        "--port", str(port),
+        "--no-webui",
+        "--jinja",
+        "--lazy-mode", "off",
+        "--ctx-size", str(ctx),
+        "--main-gpu", "0",
+        "--split-mode", "layer",
+        "--ctx-checkpoints", "32",
+        "--batch-size", "2048",
+        "--ubatch-size", "512",
+        "--threads", "16",
+        "--threads-batch", "24",
+        "--parallel", str(slots),
+        "--cache-type-k", kv_type,
+        "--cache-type-v", kv_type,
+        "--flash-attn", "on",
+        "--kv-offload",
+        "--load-mode", "none",
+        "--override-tensor", "per_layer_token_embd.weight=CPU",
+        "--n-cpu-moe", "0",
+        "--n-gpu-layers", "999",
+    ]
+    if unified_kv:
+        cmd.append("--kv-unified")
+    if tensor_split:
+        cmd.extend(["--tensor-split", tensor_split])
+    return cmd
+
+
+def clean_rocm_server_env(vendor_bin: Path, server_dir: Path, base_env: dict[str, str] | None = None) -> dict[str, str]:
+    """Build subprocess env for ROCm llama-server, stripping HIP/CUDA_VISIBLE_DEVICES=-1 set by CPU orchestrators."""
+    env = dict(os.environ if base_env is None else base_env)
+    for var in ("HIP_VISIBLE_DEVICES", "CUDA_VISIBLE_DEVICES", "ROCR_VISIBLE_DEVICES"):
+        if env.get(var, "").strip() in ("-1", ""):
+            env.pop(var, None)
+    env["PATH"] = str(vendor_bin) + os.pathsep + str(server_dir) + os.pathsep + env.get("PATH", "")
+    return env
+
+
 @contextmanager
 def local_judge_server(
     gguf: Path = LOCAL_JUDGE_GGUF,
     port: int = 8199,
-    cards: str = "Vulkan0,Vulkan1",
-    tensor_split: str = "24,76",
-    slots: int = 6,
-    ctx: int = 36864,
+    slots: int = 4,
+    ctx: int = 98304,
+    kv_type: str = "q8_0",
+    unified_kv: bool = False,
+    tensor_split: str | None = "60,40",
+    mode: str = "rocm",
 ):
-    """Run local Qwen3.6-35B-A3B judge across 2 GPUs with 24/76 split (<9.1 GB on display GPU even at 4.6 GB desktop load)."""
-    from mosv import llama
+    """Run local Qwen4-35B-A3B judge (direct 4-slot zero-spill ROCm 2.86.1 at 97.5 tok/s, or via lms.exe port 1234)."""
+    if mode == "lmstudio":
+        if not LMS_CLI.exists():
+            raise SystemExit(f"LM Studio CLI not found: {LMS_CLI}")
+        subprocess.check_call([str(LMS_CLI), "load", LOCAL_JUDGE_MODEL_KEY, "-y"],
+                              stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        try:
+            yield "http://127.0.0.1:1234/v1/chat/completions"
+        finally:
+            subprocess.call([str(LMS_CLI), "unload", LOCAL_JUDGE_MODEL_KEY],
+                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        return
 
     if not gguf.exists():
         raise SystemExit(f"Local judge GGUF not found: {gguf}")
-    cmd = [
-        str(llama.SERVER), "-m", str(gguf), "-dev", cards, "-ts", tensor_split, "-ngl", "99",
-        "--port", str(port), "-fa", "on", "-c", str(ctx), "-np", str(slots),
-        "-b", "2048", "-ub", "512", "-ctk", "q8_0", "-ctv", "q8_0", "--no-mmap",
-    ]
-    proc = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    if not LOCAL_JUDGE_ROCM_SERVER.exists():
+        raise SystemExit(f"LM Studio ROCm 2.86.1 llama-server not found: {LOCAL_JUDGE_ROCM_SERVER}")
+    cmd = build_qwen4_rocm_cmd(
+        gguf=gguf, server_exe=LOCAL_JUDGE_ROCM_SERVER, port=port, slots=slots,
+        ctx=ctx, kv_type=kv_type, unified_kv=unified_kv, tensor_split=tensor_split,
+    )
+    env = clean_rocm_server_env(LOCAL_JUDGE_ROCM_VENDOR_BIN, LOCAL_JUDGE_ROCM_SERVER.parent)
+    proc = subprocess.Popen(cmd, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     try:
         for _ in range(1200):
+            if proc.poll() is not None:
+                raise SystemExit(f"Local Qwen4-35B-A3B judge server exited early (code {proc.returncode})")
             try:
                 urllib.request.urlopen(f"http://127.0.0.1:{port}/health", timeout=2)
                 break
             except Exception:  # noqa: BLE001
                 time.sleep(0.15)
         else:
-            raise SystemExit(f"Local judge server on port {port} did not start")
+            raise SystemExit(f"Local Qwen4-35B-A3B judge server on port {port} did not start")
         yield f"http://127.0.0.1:{port}/v1/chat/completions"
     finally:
         proc.terminate()
         proc.wait()
 
 
+def _extract_json_dict(raw: str) -> dict:
+    """Parse JSON from model reply without requiring grammar-constrained `response_format`."""
+    content = (raw or "").strip()
+    if content.startswith("```"):
+        content = re.sub(r"^```(?:json)?\s*|\s*```$", "", content, flags=re.I).strip()
+    try:
+        return json.loads(content)
+    except json.JSONDecodeError:
+        start = content.find("{")
+        end = content.rfind("}")
+        if start != -1 and end > start:
+            return json.loads(content[start:end + 1])
+        raise
+
+
 def _post_deepseek(messages: list[dict], api_key: str, max_tokens: int = 400, model: str = "deepseek-chat",
-                   temperature: float = 0.0, seed: int | None = None) -> dict:
+                   temperature: float = 0.0, seed: int | None = None, force_json_grammar: bool = True) -> dict:
     url, resolved_model = deepseek_url_and_model(api_key, model)
     is_local = api_key.startswith(("http://", "https://"))
+    is_lmstudio_proxy = is_local and ":1234/" in url
+    req_messages = messages
+    if is_lmstudio_proxy and messages and messages[0].get("role") == "system":
+        sys_txt = messages[0].get("content", "")
+        if "Reasoning effort is set to off." not in sys_txt:
+            req_messages = [{"role": "system", "content": "Reasoning effort is set to off.\n" + sys_txt}, *messages[1:]]
     payload: dict = {
         "model": resolved_model,
         "temperature": temperature,
         "max_tokens": max_tokens,
-        "response_format": {"type": "json_object"},
-        "messages": messages,
+        "messages": req_messages,
     }
-    if is_local:
+    # Local Qwen4-35B-A3B follows the prompt's explicit JSON schema natively at full speed without 248k-vocab grammar;
+    # only attach grammar-constrained response_format for remote APIs or if explicitly requested on a retry.
+    if (not is_local) or (force_json_grammar and not is_lmstudio_proxy):
+        payload["response_format"] = {"type": "json_object"}
+    if is_local and not is_lmstudio_proxy:
         payload["chat_template_kwargs"] = {"enable_thinking": False}
-        if seed is not None:
-            payload["seed"] = int(seed)
+    if is_local and seed is not None:
+        payload["seed"] = int(seed)
     body = json.dumps(payload).encode("utf-8")
     headers = {"Content-Type": "application/json"}
     if not is_local:
@@ -321,10 +669,7 @@ def _post_deepseek(messages: list[dict], api_key: str, max_tokens: int = 400, mo
     choice = data["choices"][0]
     if choice.get("finish_reason") not in (None, "stop"):
         raise ValueError(f"judge reply cut off: finish_reason={choice.get('finish_reason')}")
-    content = (choice["message"]["content"] or "").strip()
-    if content.startswith("```"):
-        content = re.sub(r"^```(?:json)?\s*|\s*```$", "", content, flags=re.I)
-    return json.loads(content)
+    return _extract_json_dict(choice["message"]["content"] or "")
 
 
 def _call_deepseek(prompt: str, answer: str, api_key: str, model: str = "deepseek-chat") -> dict:
@@ -350,43 +695,93 @@ def score_group_sync(
     api_key: str | None = None,
     model: str = "deepseek-chat",
     seed: int = 0,
+    prompt_meta: dict | None = None,
 ) -> list[dict]:
-    """Compare G candidates side-by-side in one shuffled API call and return aligned reward dicts + spans."""
+    """Compare G candidates side-by-side in one shuffled API call and return aligned reward dicts + spans (+ zones for v5)."""
     api_key = api_key or load_deepseek_key()
-    rubric = EXPERT_RUBRICS.get(expert, EXPERT_RUBRICS["general"])
+    meta = prompt_meta or {}
+    use_v5_reader = expert == "v5_reader" or bool(meta.get("stage_role"))
+    stage_role = str(meta.get("stage_role") or "STANDALONE_STORY")
+    zone_mode = str(meta.get("zone_mode") or "single")
+    n_zones = 4 if zone_mode == "4zone_2ch" else (3 if zone_mode == "3zone" else 1)
+
     n = len(candidates)
     labels = [chr(ord("A") + idx) for idx in range(n)]
     order = list(range(n))
     random.Random(seed).shuffle(order)
 
-    auto_ps = [programmatic_penalty(prompt, c.get("answer", ""), c.get("finish", "stop")) for c in candidates]
+    auto_ps = [programmatic_penalty(prompt, c.get("answer", ""), c.get("finish", "stop"), zone_mode=zone_mode) for c in candidates]
     blocks = []
     for label, orig_idx in zip(labels, order):
         ans = (candidates[orig_idx].get("answer") or "").strip() or "[EMPTY]"
         blocks.append(f"=== DRAFT {label} ===\n{ans}")
 
-    sys_msg = GROUP_JUDGE_SYSTEM.format(n=n, labels=", ".join(labels), expert=expert, rubric=rubric)
-    user_msg = f"<prompt>\n{prompt}\n</prompt>\n\n" + "\n\n".join(blocks)
+    judge_prompt_text = trim_prompt_for_judge(prompt)
+    user_msg = f"<prompt>\n{judge_prompt_text}\n</prompt>\n\n" + "\n\n".join(blocks)
+
+    if use_v5_reader:
+        r1_desc, r2_desc = READER_STAGE_RULES.get(stage_role, READER_STAGE_RULES["STANDALONE_STORY"])
+        if n_zones == 4:
+            zone_inst = (
+                "Multi-Zone Anti-Slump Scoring (`zones` = 4 integers 1-5): Score each of the 4 structural zones of each draft "
+                "independently so a strong Chapter A cannot hide a weak bridge or sagging Chapter B: "
+                "`[z1_chA, z2_break_and_bridge, z3_chB_middle, z4_chB_ending]`."
+            )
+            zone_ex = "[3, 3, 3, 3]"
+        elif n_zones == 3:
+            zone_inst = (
+                "Multi-Zone Anti-Slump Scoring (`zones` = 3 integers 1-5): Score the Opening (~first 25%), Middle (~middle 50%), "
+                "and Ending (~final 25%) of each draft INDEPENDENTLY (`[z1_opening, z2_middle, z3_ending]`). If a draft starts "
+                "strong (5) but goes downhill in the middle (2), score `[5, 2, ...]` honestly!"
+            )
+            zone_ex = "[3, 3, 3]"
+        else:
+            zone_inst = "Zone Score (`zones` = 1 integer 1-5): `[z1_overall]` matching overall section enjoyment."
+            zone_ex = [3]
+        if isinstance(zone_ex, str):
+            zone_ex_list = json.loads(zone_ex)
+        else:
+            zone_ex_list = zone_ex
+        skel_obj = {
+            "scores": {
+                lb: {
+                    "V": 3, "P": 3, "C": 3, "W": 3, "R1": 3, "R2": 3,
+                    "zones": zone_ex_list, "penalty": 0.0,
+                    "good_spans": ["exact quote from draft"],
+                    "bad_spans": ["exact quote from draft"],
+                    "note": "max 6 words",
+                }
+                for lb in labels
+            }
+        }
+        sys_msg = V5_READER_JUDGE_SYSTEM.format(
+            n=n, labels=", ".join(labels), r1_desc=r1_desc, r2_desc=r2_desc,
+            zone_instruction=zone_inst, json_skeleton=json.dumps(skel_obj, indent=2),
+        )
+    else:
+        rubric = EXPERT_RUBRICS.get(expert, EXPERT_RUBRICS["general"])
+        sys_msg = GROUP_JUDGE_SYSTEM.format(n=n, labels=", ".join(labels), expert=expert, rubric=rubric)
 
     def fallback(reason: str) -> list[dict]:
         return [{"S": 5.0, "I": 5.0, "Q": 5.0, "judge_penalty": 0.0, "auto_penalty": auto_ps[idx],
                  "reward": compute_expert_reward(5.0, 5.0, 5.0, 0.0, auto_ps[idx]),
+                 "zones": [3.0] * n_zones, "zone_mode": zone_mode,
                  "good_spans": [], "bad_spans": [], "note": "judge_fallback", "judge_fallback": True,
                  "fallback_reason": reason[:200]} for idx in range(n)]
 
+    req_keys = ("V", "P", "C", "W", "R1", "R2") if use_v5_reader else ("S", "I", "Q")
     parsed, last_err = None, ""
     for attempt in range(3):
         try:
-            # 2026-12-08: was 320+160n (960 for G=4) -> replies were cut off mid-JSON, retried identically at t=0,
-            # then silently became S=I=Q=5 for every draft. Callers must drop groups flagged judge_fallback.
             parsed = _post_deepseek([
                 {"role": "system", "content": sys_msg},
                 {"role": "user", "content": user_msg},
-            ], api_key, max_tokens=max(2000, 400 + 450 * n), model=model,
-               temperature=0.0 if attempt == 0 else 0.3, seed=seed + 97 * attempt)
+            ], api_key, max_tokens=max(2200, 450 + 500 * n), model=model,
+               temperature=0.0 if attempt == 0 else 0.3, seed=seed + 97 * attempt,
+               force_json_grammar=True)
             by_label = parsed.get("scores", parsed)
             missing = [lb for lb in labels if not isinstance(by_label.get(lb), dict)
-                       or any(_num(by_label[lb].get(k)) is None for k in ("S", "I", "Q"))]
+                       or any(_num(by_label[lb].get(k)) is None for k in req_keys)]
             if missing:
                 raise ValueError(f"judge omitted scores for drafts {missing}")
             break
@@ -398,18 +793,295 @@ def score_group_sync(
     out = [None] * n
     for label, orig_idx in zip(labels, order):
         item = by_label[label]
-        s, i, q = (max(0.0, min(10.0, _num(item.get(k)))) for k in ("S", "I", "Q"))
-        jp = _num(item.get("penalty"), 0.0)
+        jp = max(0.0, min(5.0, _num(item.get("penalty"), 0.0) or 0.0))
         ap = auto_ps[orig_idx]
-        r = compute_expert_reward(0.0, 0.0, 0.0, 0.0, ap) if ap >= 4.0 else compute_expert_reward(s, i, q, jp, ap)
-        out[orig_idx] = {
-            "S": s, "I": i, "Q": q,
-            "judge_penalty": jp,
-            "auto_penalty": ap,
-            "reward": r,
-            "good_spans": list(item.get("good_spans") or []),
-            "bad_spans": list(item.get("bad_spans") or []),
-            "note": item.get("note", ""),
+        if use_v5_reader:
+            pillars = [max(1.0, min(5.0, _num(item.get(k), 3.0))) for k in req_keys]
+            raw_z = item.get("zones") if isinstance(item.get("zones"), list) else []
+            zones = [max(1.0, min(5.0, _num(z, sum(pillars) / 6.0) or 3.0)) for z in raw_z[:n_zones]]
+            while len(zones) < n_zones:
+                zones.append(round(sum(pillars) / 6.0, 2))
+            if ap >= 4.0:
+                r = compute_v5_reader_reward([1.0] * 6, 0.0, ap)
+                zones = [1.0] * n_zones
+            else:
+                r = compute_v5_reader_reward(pillars, jp, ap)
+            out[orig_idx] = {
+                "pillars": dict(zip(req_keys, pillars)),
+                "zones": zones,
+                "zone_mode": zone_mode,
+                "stage_role": stage_role,
+                "judge_penalty": jp,
+                "auto_penalty": ap,
+                "reward": r,
+                "good_spans": list(item.get("good_spans") or []),
+                "bad_spans": list(item.get("bad_spans") or []),
+                "note": item.get("note", ""),
+            }
+        else:
+            s, i, q = (max(0.0, min(10.0, _num(item.get(k)))) for k in ("S", "I", "Q"))
+            r = compute_expert_reward(0.0, 0.0, 0.0, 0.0, ap) if ap >= 4.0 else compute_expert_reward(s, i, q, jp, ap)
+            out[orig_idx] = {
+                "S": s, "I": i, "Q": q,
+                "judge_penalty": jp,
+                "auto_penalty": ap,
+                "reward": r,
+                "good_spans": list(item.get("good_spans") or []),
+                "bad_spans": list(item.get("bad_spans") or []),
+                "note": item.get("note", ""),
+            }
+    return out
+
+
+# ---------------------------------------------------------------------------------------------------------------
+# v6: grade every draft against the REAL author's continuation (DeepSeek V4.1 Flash, no thinking, prefix-cached)
+# ---------------------------------------------------------------------------------------------------------------
+
+V6_JUDGE_MODEL = "deepseek-flash"
+V6_DIMS = {"reader": 0.30, "voice": 0.20, "continuity": 0.20, "pacing": 0.20, "task": 0.10}
+
+# Static system prompt (one per zone mode) so every call shares the same cached prefix.
+V6_REF_SYSTEM = """You are a senior fiction editor. You get the story so far, the TASK, the REFERENCE (what the published author actually wrote for this task), and {n} anonymous DRAFTS ({labels}) written by student models for the same task.
+Grade every DRAFT against the REFERENCE and against each other. The reference sets the quality bar, voice, and continuity - it is NOT the only valid plot. Never reward copying its events; a different but equally good continuation can score 10.
+
+Scale for every score (integers 0..10) where the REFERENCE = 10: 9 = nearly as good, 7 = competent but clearly weaker, 5 = noticeably amateur, 3 = poor, 1 = unreadable. When two drafts differ in quality their scores MUST differ - use the whole range.
+  reader     = would a reader keep reading?
+  voice      = sounds like this author and these characters; natural prose. Punish AI habits: "not X, but Y", stacked similes, heavy *italics*, ominous one-line paragraphs, melodrama, sermon-like dialogue.
+  continuity = consistent with the story so far (names, objects, who-knows-what, positions, time); no contradictions.
+  pacing     = keeps momentum to the last line; no filler; the ending does not collapse into fragments or nonsense.
+  task       = does what the TASK asks for this point of the book (section role, POV, chapter turn/hook or payoff).
+{zone_rule}
+For each draft also give (write "why" FIRST, before the scores):
+  why            = max 20 words: the draft's biggest strength and biggest weakness compared with the reference
+  rank           = 1 = best draft in this group, {n} = worst (no ties)
+  contradictions = up to 2 short exact quotes that contradict the story so far ([] if none)
+  bad_spans      = up to 2 short exact quotes that read worst
+  good_spans     = up to 1 short exact quote that reads best
+
+Return ONLY JSON with one entry per draft label:
+{json_skeleton}"""
+
+V6_ZONE_RULES = {
+    "single": ("  zones      = [overall] one integer 0..10.", [0]),
+    "3zone": ("  zones      = [opening, middle, ending] of the draft, each 0..10, judged independently "
+              "(a strong opening must not hide a sagging middle or a collapsing ending).", [0, 0, 0]),
+    "4zone_2ch": ("  zones      = [chapter A, the chapter break and bridge, chapter B middle, chapter B ending], each 0..10, "
+                  "judged independently.", [0, 0, 0, 0]),
+}
+
+# Measurable AI-prose habits. Rates are per 1,000 words; thresholds sit above what the real novels in our corpus use.
+V6_HABITS = (
+    # name, regex, free allowance per 1k words, penalty per extra hit per 1k words, cap
+    ("not_x_but_y", re.compile(r"\bnot (?:just |only |merely )?(?:a |an |the )?[\w'-]+(?: [\w'-]+){0,3}[,;:\u2014\u2013-]+\s*(?:but|it was|he was|she was|just|only)\b", re.I), 1.0, 0.25, 1.0),
+    ("not_fragments", re.compile(r"(?:^|[.!?\u2014]\s+)Not [^.!?\n]{1,40}[.!?]\s+Not ", re.M), 0.5, 0.35, 1.0),
+    ("italics", re.compile(r"(?<![*\w])\*(?!\*)[^*\n]{1,60}\*(?!\*)"), 3.0, 0.08, 0.8),
+    ("similes", re.compile(r"\b(?:like a|like the|like some|as if|as though)\b", re.I), 9.0, 0.06, 0.8),
+)
+META_LABEL_RE = re.compile(r"^\s*(?:\*\*[^*\n]{2,60}\*\*|#+ [^\n]{0,60}(?:ending|opening|middle|section|continued)[^\n]*|[^\n]{0,60}\(continued\))\s*$", re.I)
+BROKEN_TAIL_RE = re.compile(r"(?:\.\.\.|\u2026)\s*\**\s*$|^\s*\*\*[^*\n]+\*\*\s*(?:\.\.\.|\u2026)?\s*$")
+
+
+def v6_habit_penalty(answer: str) -> tuple[float, dict, list[str]]:
+    """Code-counted AI-prose habits -> (penalty 0..3, per-habit counts, exact phrases to push down token-wise)."""
+    text = (answer or "").strip()
+    words = max(1, len(text.split()))
+    k = words / 1000.0
+    pen, counts, spans = 0.0, {}, []
+    for name, rx, free, per, cap in V6_HABITS:
+        hits = [m.group(0) for m in rx.finditer(text)]
+        counts[name] = len(hits)
+        extra = len(hits) / max(k, 0.3) - free
+        if extra > 0:
+            pen += min(cap, extra * per)
+            spans.extend(h.strip(" *") for h in hits[:6] if len(h.strip(" *")) >= 4)
+    paras = [p.strip() for p in re.split(r"\n\s*\n", text) if p.strip()]
+    if len(paras) >= 8:
+        short = [p for p in paras if len(p.split()) <= 6 and not p.startswith(("\u201c", '"', "\u2018", "'"))]
+        counts["one_line_paras"] = len(short)
+        frac = len(short) / len(paras)
+        if frac > 0.22:
+            pen += min(0.8, (frac - 0.22) * 4.0)
+    first = text.splitlines()[0] if text else ""
+    if META_LABEL_RE.match(first) and not re.match(r"^\s*#+\s*chapter\b", first, re.I):
+        counts["meta_label"] = 1
+        pen += 0.4
+        spans.append(first.strip(" *#"))
+    tail = paras[-1] if paras else ""
+    if BROKEN_TAIL_RE.search(tail) or (len(paras) >= 3 and len(tail.split()) <= 4 and not tail.endswith((".", "!", "?", "\u201d", '"'))):
+        counts["broken_tail"] = 1
+        pen += 1.0
+        if len(tail) >= 4:
+            spans.append(tail[:80])
+    return round(min(3.0, pen), 3), counts, spans
+
+
+def load_deepseek_direct_key() -> str:
+    """Direct DeepSeek key (never OpenRouter) from DEEPSEEK_API_KEY or C:\\projects\\api\\deepseek.txt."""
+    if os.environ.get("DEEPSEEK_API_KEY"):
+        return os.environ["DEEPSEEK_API_KEY"].strip()
+    p = Path(r"C:\projects\api") / "deepseek.txt"
+    for line in p.read_text(encoding="utf-8", errors="ignore").splitlines():
+        s = line.strip()
+        if s.startswith("sk-") and not s.startswith("sk-or-"):
+            return s
+    raise SystemExit("No direct DeepSeek key in DEEPSEEK_API_KEY or C:\\projects\\api\\deepseek.txt")
+
+
+V6_USAGE = {"calls": 0, "cache_hit": 0, "cache_miss": 0, "out": 0, "errors": 0}
+_V6_LOCK = threading.Lock()
+
+
+class DeepSeekOutOfCredit(RuntimeError):
+    """DeepSeek answered 402 (insufficient balance): training must stop and save, not keep going without a judge."""
+
+
+def deepseek_balance(api_key: str | None = None) -> float | None:
+    """Remaining DeepSeek USD balance, or None if it cannot be read (network hiccup)."""
+    try:
+        key = api_key or load_deepseek_direct_key()
+        req = urllib.request.Request("https://api.deepseek.com/user/balance", headers={"Authorization": f"Bearer {key}"})
+        with urllib.request.urlopen(req, timeout=30) as resp:
+            data = json.loads(resp.read().decode("utf-8"))
+        if not data.get("is_available", True):
+            return 0.0
+        usd = [b for b in data.get("balance_infos", []) if b.get("currency") == "USD"]
+        return float(usd[0]["total_balance"]) if usd else None
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def _post_v6(system: str, user: str, api_key: str, max_tokens: int = 420) -> dict:
+    payload = {
+        "model": V6_JUDGE_MODEL, "temperature": 0.0, "max_tokens": max_tokens,
+        "thinking": {"type": "disabled"}, "response_format": {"type": "json_object"},
+        "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}],
+    }
+    req = urllib.request.Request("https://api.deepseek.com/chat/completions", json.dumps(payload).encode("utf-8"),
+                                 {"Content-Type": "application/json", "Authorization": f"Bearer {api_key}"})
+    try:
+        with urllib.request.urlopen(req, timeout=180) as resp:
+            data = json.loads(resp.read().decode("utf-8"))
+    except urllib.error.HTTPError as e:
+        if e.code == 402:
+            raise DeepSeekOutOfCredit("DeepSeek balance exhausted (HTTP 402)") from e
+        raise
+    u = data.get("usage") or {}
+    with _V6_LOCK:
+        V6_USAGE["calls"] += 1
+        V6_USAGE["cache_hit"] += int(u.get("prompt_cache_hit_tokens", 0))
+        V6_USAGE["cache_miss"] += int(u.get("prompt_cache_miss_tokens", u.get("prompt_tokens", 0)))
+        V6_USAGE["out"] += int(u.get("completion_tokens", 0))
+    choice = data["choices"][0]
+    if choice.get("finish_reason") not in (None, "stop"):
+        raise ValueError(f"judge reply cut off: {choice.get('finish_reason')}")
+    return _extract_json_dict(choice["message"]["content"] or "")
+
+
+def _v6_rel(item: dict) -> float:
+    """Weighted 0..10 score where the real author's text = 10."""
+    return sum(w * max(0.0, min(10.0, _num(item.get(k), 5.0))) for k, w in V6_DIMS.items())
+
+
+def v6_reward(item: dict, habit_pen: float, auto_pen: float) -> float:
+    """Reward on the judge's 0..10 scale (10 = as good as the published author) minus contradiction/habit/auto penalties."""
+    n_contra = len([c for c in (item.get("contradictions") or []) if str(c).strip()])
+    return round(_v6_rel(item) - min(2.0, 0.75 * n_contra) - habit_pen - auto_pen, 4)
+
+
+def score_group_vs_reference(prompt: str, candidates: list[dict], reference: str, prompt_meta: dict | None = None,
+                             api_key: str | None = None, context_words: int = 1200, seed: int = 0,
+                             passes_n: int = 2) -> list[dict]:
+    """Grade a group of drafts side by side against the real author's text in ONE DeepSeek call.
+
+    Message order is fixed for prefix caching: static system -> story so far + task -> reference -> shuffled drafts.
+    Retries and later passes over the same prompt reuse the cached prefix."""
+    api_key = api_key or load_deepseek_direct_key()
+    meta = prompt_meta or {}
+    zone_mode = str(meta.get("zone_mode") or "single")
+    if zone_mode not in V6_ZONE_RULES:
+        zone_mode = "single"
+    n_zones = {"single": 1, "3zone": 3, "4zone_2ch": 4}[zone_mode]
+    zone_rule, zone_ex = V6_ZONE_RULES[zone_mode]
+    n = len(candidates)
+    if n == 0:
+        return []
+    labels = [chr(ord("A") + i) for i in range(n)]
+    skel = {lb: {"why": "...", "rank": 0, "reader": 0, "voice": 0, "continuity": 0, "pacing": 0, "task": 0, "zones": zone_ex,
+                 "contradictions": [], "bad_spans": [], "good_spans": []} for lb in labels}
+    system = V6_REF_SYSTEM.format(n=n, labels=", ".join(labels), zone_rule=zone_rule, json_skeleton=json.dumps(skel))
+    ctx = trim_prompt_for_judge(prompt, max_context_words=context_words) if len(prompt) > 9000 else prompt
+
+    order = list(range(n))
+    random.Random(seed).shuffle(order)
+    pens = []
+    for c in candidates:
+        ans = (c.get("answer") or "").strip()
+        pens.append((programmatic_penalty(prompt, ans, c.get("finish", "stop"), zone_mode=zone_mode), *v6_habit_penalty(ans)))
+    head = f"<story_so_far_and_task>\n{ctx}\n</story_so_far_and_task>\n\n<reference>\n{reference.strip()}\n</reference>\n\n"
+
+    def judge_once(order: list[int]) -> dict[int, dict] | None:
+        blocks = "\n\n".join(f"<draft {lb}>\n{(candidates[i].get('answer') or '').strip() or '[EMPTY]'}\n</draft {lb}>"
+                             for lb, i in zip(labels, order))
+        nonlocal last
+        for attempt in range(3):
+            try:
+                parsed = _post_v6(system, head + blocks, api_key, max_tokens=300 + 280 * n)
+                by_label = parsed.get("scores", parsed)
+                missing = [lb for lb in labels if not isinstance(by_label.get(lb), dict)
+                           or any(_num(by_label[lb].get(k)) is None for k in V6_DIMS)]
+                if missing:
+                    raise ValueError(f"judge omitted drafts {missing}")
+                return {i: by_label[lb] for lb, i in zip(labels, order)}
+            except DeepSeekOutOfCredit:
+                raise
+            except Exception as e:  # noqa: BLE001
+                last = repr(e)
+                time.sleep(1.5 * (attempt + 1))
+        return None
+
+    last = ""
+    order = list(range(n))
+    random.Random(seed).shuffle(order)
+    # Two passes, the second in reversed order, cancel the judge's position bias. Sequential so pass 2 hits the
+    # cached prefix (system + story so far + reference).
+    passes = [p for p in (judge_once(order), judge_once(order[::-1]) if passes_n > 1 else None) if p is not None]
+    if not passes:
+        with _V6_LOCK:
+            V6_USAGE["errors"] += 1
+        return [{"reward": 0.0, "zones": [0.0] * n_zones, "zone_mode": zone_mode, "judge_fallback": True,
+                 "note": "judge_fallback", "fallback_reason": last[:200], "good_spans": [], "bad_spans": []} for _ in range(n)]
+
+    out: list[dict | None] = [None] * n
+    for i in range(n):
+        items = [p[i] for p in passes]
+        item = {k: sum(max(0.0, min(10.0, _num(it.get(k), 5.0))) for it in items) / len(items) for k in V6_DIMS}
+        auto_p, habit_p, counts, habit_spans = pens[i]
+        rel = _v6_rel(item)
+        zones = []
+        for z_i in range(n_zones):
+            vals = []
+            for it in items:
+                rz = it.get("zones") if isinstance(it.get("zones"), list) else []
+                vals.append(max(0.0, min(10.0, _num(rz[z_i], rel) or 0.0)) if z_i < len(rz) else rel)
+            zones.append(round(sum(vals) / len(vals), 3))
+        contra_lists = [[str(x) for x in (it.get("contradictions") or []) if str(x).strip()][:2] for it in items]
+        contra = list(dict.fromkeys(c for cl in contra_lists for c in cl))[:3]
+        n_contra = sum(len(cl) for cl in contra_lists) / len(items)
+        broken = auto_p >= 4.0 or not (candidates[i].get("answer") or "").strip()
+        reward = rel - min(2.0, 0.75 * n_contra) - habit_p - auto_p
+        ranks = [_num(it.get("rank")) for it in items if _num(it.get("rank")) is not None]
+        out[i] = {
+            "reward": round(-auto_p - habit_p, 4) if broken else round(reward, 4),
+            "scores": {k: round(v, 3) for k, v in item.items()},
+            "rank": round(sum(ranks) / len(ranks), 2) if ranks else None,
+            "why": " | ".join(str(it.get("why", ""))[:160] for it in items),
+            "judge_passes": len(items),
+            "zones": [0.0] * n_zones if broken else zones, "zone_mode": zone_mode,
+            "auto_penalty": auto_p, "habit_penalty": habit_p, "habits": counts,
+            "contradictions": contra,
+            "good_spans": list(dict.fromkeys(str(x) for it in items for x in (it.get("good_spans") or [])[:1]))[:2],
+            "bad_spans": list(dict.fromkeys(str(x) for it in items for x in (it.get("bad_spans") or [])[:2]))[:4] + contra + habit_spans,
+            "verdict_draft_ge_ref": rel >= 9.5,
         }
     return out
 

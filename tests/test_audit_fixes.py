@@ -12,7 +12,20 @@ from mosv.experts_qwen3 import Steer
 from mosv.full_sft_2gpu import KahanAdafactor, apply_wiseft_cpu
 from mosv.grpo import _encode_scored_groups, _sample_stratified, load_or_project_router, parse_args as grpo_parse_args
 from mosv.llama import is_loop
-from mosv.reward_writing import _num, deepseek_url_and_model, span_token_weights
+from mosv.reward_writing import (
+    LOCAL_JUDGE_GGUF,
+    LOCAL_JUDGE_MODEL_KEY,
+    _num,
+    build_qwen4_rocm_cmd,
+    clean_rocm_server_env,
+    compute_v5_reader_reward,
+    deepseek_url_and_model,
+    programmatic_penalty,
+    split_text_zones,
+    span_token_weights,
+    trim_prompt_for_judge,
+    zone_span_token_weights,
+)
 from mosv.router import tokenize_rows
 from mosv.router_creative import CLASSES as CREATIVE_4CAT, make_creative_row, narration_pov, tag_rl_prompt
 
@@ -133,7 +146,31 @@ def test_short_and_long_loop_detection_and_score_parser():
 def test_local_judge_url_routing_and_wiseft_blend(tmp_path):
     url, model = deepseek_url_and_model("http://127.0.0.1:8199/v1/chat/completions", "local")
     assert url == "http://127.0.0.1:8199/v1/chat/completions"
-    assert model == "local"
+    assert model == LOCAL_JUDGE_MODEL_KEY
+    assert "Qwen4-35B-A3B" in LOCAL_JUDGE_GGUF.name
+    assert "Qwen3.6" not in str(LOCAL_JUDGE_GGUF)
+
+    cmd = build_qwen4_rocm_cmd(port=8199, slots=4)
+    assert "--override-tensor" in cmd
+    assert cmd[cmd.index("--override-tensor") + 1] == "per_layer_token_embd.weight=CPU"
+    assert cmd[cmd.index("--cache-type-k") + 1] == "q8_0"
+    assert cmd[cmd.index("--cache-type-v") + 1] == "q8_0"
+    assert cmd[cmd.index("--n-cpu-moe") + 1] == "0"
+    assert cmd[cmd.index("--n-gpu-layers") + 1] == "999"
+    assert cmd[cmd.index("--ctx-size") + 1] == "98304"
+    assert cmd[cmd.index("--parallel") + 1] == "4"
+    assert cmd[cmd.index("--threads") + 1] == "16"
+    assert cmd[cmd.index("--threads-batch") + 1] == "24"
+    assert cmd[cmd.index("--tensor-split") + 1] == "60,40"
+    assert "--load-mode" in cmd and cmd[cmd.index("--load-mode") + 1] == "none"
+    assert "--flash-attn" in cmd
+    assert "--kv-unified" not in cmd
+    assert "--mmproj" not in cmd
+
+    sub_env = clean_rocm_server_env(
+        tmp_path, tmp_path, {"HIP_VISIBLE_DEVICES": "-1", "CUDA_VISIBLE_DEVICES": "-1", "PATH": "C:/Windows"}
+    )
+    assert "HIP_VISIBLE_DEVICES" not in sub_env and "CUDA_VISIBLE_DEVICES" not in sub_env
 
     p_f = tmp_path / "p.jsonl"
     p_f.write_text('{"prompt": "hi"}\n', encoding="utf-8")
@@ -227,3 +264,61 @@ def test_router_creative_pov_and_token_span_labeling():
 
     assert tag_rl_prompt({"prompt": "Write a screenplay scene with fast banter.", "task_type": "other"}) == "dialogue"
     assert tag_rl_prompt({"prompt": "Write a diary entry from a lighthouse keeper.", "task_type": "other"}) == "first_person"
+
+
+def test_v5_multi_zone_anti_slump_weights_and_prompt_trimmer(tmp_path):
+    assert compute_v5_reader_reward([5, 5, 5, 5, 5, 5]) == 10.0
+    assert compute_v5_reader_reward([1, 1, 1, 1, 1, 1]) == 0.0
+    assert compute_v5_reader_reward([3, 3, 3, 3, 3, 3], judge_penalty=0.5) == 4.5
+
+    # Missing ## Chapter heading in 4zone_2ch gets deterministic penalty
+    p_no_break = programmatic_penalty("Write 2 chapters", "A calm short passage without chapter breaks. " * 25, "stop", "4zone_2ch")
+    p_with_break = programmatic_penalty("Write 2 chapters", "First part.\n\n## Chapter 2\n\nSecond part. " * 25, "stop", "4zone_2ch")
+    assert p_no_break > p_with_break
+
+    # Long prefix trimmer preserves Story Context header + === TASK === while bounding middle prose
+    huge_p = "Story Context: A detective on a flooded coast.\n\n=== PRECEDING CHAPTER ===\n" + ("word " * 5000) + "\n\n=== TASK ===\nWrite Chapter 2."
+    trimmed = trim_prompt_for_judge(huge_p, max_context_words=400)
+    assert "Story Context: A detective on a flooded coast." in trimmed
+    assert "=== TASK ===\nWrite Chapter 2." in trimmed
+    assert len(trimmed.split()) < 600
+
+    # 3-zone anti-slump credit: strong opening (+1.0), sagging middle (-1.0), neutral end (0.0)
+    sec1 = ("The lantern swung over black tidewater as Mara unlatched the iron gate. " * 6).strip()
+    sec2 = ("Meanwhile things continued slowly in the room for quite some time without much happening. " * 12).strip()
+    sec3 = ("At midnight the telegraph key clicked three sharp warnings and fell silent forever. " * 6).strip()
+    draft = f"{sec1}\n\n{sec2}\n\n{sec3}"
+    zones = split_text_zones(draft, "3zone")
+    assert len(zones) == 3 and zones[0][0] == 0 and zones[-1][1] == len(draft)
+
+    tok = _DummyTok()
+    enc = tok(draft, return_offsets_mapping=True)
+    offsets = enc["offset_mapping"]
+    w = zone_span_token_weights(
+        draft, offsets, overall_adv=0.2, zone_advs=[1.0, -1.0, 0.5], zone_mode="3zone",
+        good_spans=["Mara unlatched the iron gate", "things continued slowly"],
+        bad_spans=["without much happening"],
+    )
+    assert w[2] > 0.0  # Opening token reinforced
+    # Middle tokens get negative gradient; even a quoted "good_span" inside a losing (-1.0) middle zone is NOT boosted positive!
+    mid_indices = [i for i, (a, b) in enumerate(offsets) if zones[1][0] <= (a + b) // 2 < zones[1][1]]
+    assert all(w[i] < 0.0 for i in mid_indices)
+
+    # _encode_scored_groups keeps overall-reward ties when per-zone scores oppose ([5, 2, 3] vs [2, 5, 3])
+    prompts = [{"id": "p1", "prompt": "Write full chapter"}]
+    outs = [
+        {"id": "p1", "prompt": "Write full chapter", "answer": draft, "finish": "stop"},
+        {"id": "p1", "prompt": "Write full chapter", "answer": draft, "finish": "stop"},
+    ]
+    grouped_scores = [[
+        {"reward": 6.0, "zones": [5.0, 2.0, 3.0], "zone_mode": "3zone", "good_spans": [], "bad_spans": []},
+        {"reward": 6.0, "zones": [2.0, 5.0, 3.0], "zone_mode": "3zone", "good_spans": [], "bad_spans": []},
+    ]]
+    pairs, tws, _, n_fb = _encode_scored_groups(tok, 999, prompts, outs, grouped_scores, group_size=2, chunk_tokens=8192)
+    assert n_fb == 0 and len(pairs) == 2
+    assert tws[0][0] > 0.0 and tws[1][0] < 0.0  # Draft 0 wins opening, Draft 1 loses opening
+
+    p_f = tmp_path / "s1.jsonl"
+    p_f.write_text('{"prompt": "hi"}\n', encoding="utf-8")
+    args = grpo_parse_args(["--run", "v5", "--prompts", str(p_f), "--ff", "256", "--stage2-prompts", str(p_f), "--kv-type", "q4_0"])
+    assert args.ff == 256 and args.kv_type == "q4_0" and args.stage2_start_step == 13

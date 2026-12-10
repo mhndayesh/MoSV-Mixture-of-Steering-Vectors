@@ -79,15 +79,20 @@ def judge_once(prompt: str, answer: str, criteria, tpl, key: str, pass_idx: int 
 
     url, resolved_model = deepseek_url_and_model(key, "deepseek-chat")
     is_local = key.startswith(("http://", "https://"))
+    is_lmstudio_proxy = is_local and ":1234/" in url
     msg = tpl.format(writing_prompt=prompt, test_model_response=answer, creative_writing_criteria="\n".join(criteria),
                      lower_is_better_criteria="\n".join(sorted(LOWER_IS_BETTER)))
     last = None
     for attempt in range(4):
         temp = (0.0 if (pass_idx == 0 and attempt == 0) else 0.15) if is_local else 0.0
-        payload: dict = {"model": resolved_model, "temperature": temp, "max_tokens": 3000,
-                         "messages": [{"role": "user", "content": msg}]}
-        if is_local:
+        messages = (
+            [{"role": "system", "content": "Reasoning effort is set to off."}, {"role": "user", "content": msg}]
+            if is_lmstudio_proxy else [{"role": "user", "content": msg}]
+        )
+        payload: dict = {"model": resolved_model, "temperature": temp, "max_tokens": 3000, "messages": messages}
+        if is_local and not is_lmstudio_proxy:
             payload["chat_template_kwargs"] = {"enable_thinking": False}
+        if is_local:
             payload["seed"] = 1000 * pass_idx + 37 * attempt
         body = json.dumps(payload).encode("utf-8")
         headers = {"Content-Type": "application/json"}
@@ -108,8 +113,9 @@ def judge_once(prompt: str, answer: str, criteria, tpl, key: str, pass_idx: int 
 
 def judge_rows(rows: list[dict], passes: int, criteria, tpl, key: str) -> list[list[float]]:
     is_local = key.startswith(("http://", "https://"))
+    workers = (1 if ":1234/" in key else 4) if is_local else 16
     jobs = [(i, r, p_idx) for i, r in enumerate(rows) for p_idx in range(passes)]
-    with ThreadPoolExecutor(6 if is_local else 16) as ex:
+    with ThreadPoolExecutor(workers) as ex:
         res = list(ex.map(lambda j: (j[0], judge_once(j[1]["prompt"], j[1]["answer"], criteria, tpl, key, j[2])), jobs))
     out = [[] for _ in rows]
     for i, s in res:
@@ -120,10 +126,16 @@ def judge_rows(rows: list[dict], passes: int, criteria, tpl, key: str) -> list[l
 def generate(gguf: Path, prompts: list[dict], seed_index: int, sampling: str, extra) -> list[dict]:
     from mosv import llama
 
-    shards = [("Vulkan0", 8101, 4, prompts[:10]), ("Vulkan1", 8102, 11, prompts[10:])]
+    use_rocm = llama.ROCM_SERVER.exists()
+    shards = (
+        [("ROCm0", 8101, 11, prompts[:22]), ("ROCm1", 8102, 5, prompts[22:])]
+        if use_rocm else
+        [("Vulkan0", 8101, 4, prompts[:10]), ("Vulkan1", 8102, 11, prompts[10:])]
+    )
+    backend = "rocm" if use_rocm else "vulkan"
 
     def shard(card, port, slots, items):
-        proc = llama.start(gguf, card, port, slot_ctx=MAX_NEW + 512, slots=slots, kv="q8_0", extra=extra)
+        proc = llama.start(gguf, card, port, slot_ctx=MAX_NEW + 512, slots=slots, kv="q8_0", extra=extra, backend=backend)
         try:
             def one(p):
                 got = llama.answer({"id": p["id"], "prompt": p["writing_prompt"]}, port=port, max_new=MAX_NEW,
@@ -183,7 +195,7 @@ def main() -> None:
     ap.add_argument("--answers", type=Path, help="re-score an existing mosv.jsonl instead of generating (1 seed)")
     ap.add_argument("--passes", type=int, default=3)
     ap.add_argument("--seeds", type=int, default=1)
-    ap.add_argument("--judge", default="deepseek", help="deepseek | local (Qwen3.6-35B-A3B 2-GPU) | http://...")
+    ap.add_argument("--judge", default="deepseek", help="deepseek | local (Qwen4-35B-A3B 2-GPU ROCm) | lmstudio | http://...")
     a = ap.parse_args()
     if not a.gguf and not a.answers:
         sys.exit("give --gguf or --answers")
@@ -216,13 +228,14 @@ def main() -> None:
             rows = generate(a.gguf, prompts, s, sampling, TARGET.server_flags)
         model_rows += rows
 
-    # Step 2: Score with zero GPU overlap when --judge local
-    use_local = a.judge == "local"
-    ctx_mgr = local_judge_server(slots=6) if use_local else nullcontext(
-        a.judge if a.judge.startswith(("http://", "https://")) else load_deepseek_key()
+    # Step 2: Score with zero GPU overlap when --judge local or --judge lmstudio
+    use_local = a.judge in ("local", "lmstudio")
+    ctx_mgr = (
+        local_judge_server(slots=4, mode="lmstudio" if a.judge == "lmstudio" else "rocm")
+        if use_local else nullcontext(a.judge if a.judge.startswith(("http://", "https://")) else load_deepseek_key())
     )
-    cache_tag = "qwen36_35b_a3b" if use_local else ("custom_http" if a.judge.startswith(("http://", "https://")) else "")
-    judge_desc = (f"{LOCAL_JUDGE_GGUF.name} (2-GPU zero-spill) max_tokens=3000, all 22 criteria required"
+    cache_tag = "qwen4_35b_a3b" if use_local else ("custom_http" if a.judge.startswith(("http://", "https://")) else "")
+    judge_desc = (f"{LOCAL_JUDGE_GGUF.name} (Qwen4-35B-A3B 2-GPU ROCm LM Studio config) max_tokens=3000, all 22 criteria required"
                   if use_local else "deepseek-chat t=0 max_tokens=3000, all 22 criteria required")
     with ctx_mgr as key:
         vram_snap = sample_wddm_vram() if use_local else {}
