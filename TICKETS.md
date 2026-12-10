@@ -227,3 +227,30 @@ Resolution (commits `6366c7a`, `03b4011`, `fb57abe`):
   - Upgraded Qwen3 MoSV to calibrated **Soft Top-2 (`SOFTMAX`, `expert_used_count = 2`)** confidence blending + Phase A router logit jitter (`0.08`), sync-free batched static-shape SwiGLU hooks, fused `-F.cross_entropy` target logprobs, unmasked causal SDPA, `0.04s` byte-exact in-place GGUF patching (`gguf_qwen3.patch_inplace`), 6-slot `24/76` 2-GPU `Qwen3.6-35B-A3B` local judging, and isolated `--_gpu-worker` ROCm subprocess updates (`0.00 GiB` shared-RAM spill across all 12 waves, `F-16`).
   - Verified on 3-seed × 3-pass EQ-Bench Creative Writing v3 (`576` total paired evaluations, `results/creative_v4_4cat_top2_qwen3_4b.json`): **`39.05` vs `36.52` Base (`+2.54`, 95 % CI `[+0.69, +4.33]`, statistically significant, `23W / 9L = 71.9 %`, `96/96` clean stops)** — winning on all 3 seeds (`+5.38`, `+0.72`, `+1.50`) and nearly doubling the 2-class Top-1 gain (`+1.37`). Shipped to `C:\llm\models\qwen3-4b-steer\qwen4b\MoSV-Qwen3-4B-Creative-v4-4Cat-Top2-Q8_0.gguf` (`sha256: aadd222d27090eaae54eef084886b35fbe9cc31dbec01142824ae47250739e8c`). `94` unit tests pass.
 - **Docs to update:** `docs/V4_CREATIVE_PIPELINE.md`, `docs/V2_RL_STRATEGY.md`, `docs/V2_NOTES.md`, `docs/LOCKED_FIXES.md` (`F-15`, `F-16`), `docs/README.md`, `results/README.md`, `results/creative_v4_4cat_top2_qwen3_4b.json`.
+
+## T-009 Retire Qwen3.6-35B-A3B for Qwen4-35B-A3B (LM Studio ROCm custom flags) and build v5 novel-by-novel chapter curriculum (open, 2026-12-09)
+
+- **Status:** IN PROGRESS
+- **Opened:** 2026-12-09
+- **Area:** `mosv/reward_writing.py`, `mosv/eqbench_eval.py`, `mosv/grpo.py`, `tests/test_audit_fixes.py`
+- **Goal:**
+  1. Retire `Qwen3.6-35B-A3B-UD-IQ4_XS.gguf` everywhere and replace it with `Qwen4-35B-A3B` (`C:\Users\mhnda\.lmstudio\models\unsloth\Qwen4-35B-A3B-GGUF\Qwen4-35B-A3B-UD-Q4_K_M-00001-of-00002.gguf`) running on LM Studio's ROCm `2.86.1` `llama-server.exe` (or via `lms.exe` on `port 1234`) with the user's exact saved custom settings (`--no-webui --jinja --lazy-mode off --ctx-size 338699 --main-gpu 0 --split-mode layer --ctx-checkpoints 32 --batch-size 2048 --ubatch-size 512 --threads 10 --cache-type-k q4_0 --cache-type-v q4_0 --flash-attn on --kv-offload --kv-unified --load-mode none --override-tensor per_layer_token_embd.weight=CPU --n-cpu-moe 0 --n-gpu-layers 999`, no `--mmproj`, no `--tensor-split`, `enable_thinking: false`).
+  2. Implement the `v5` Novel-by-Novel Chapter Curriculum (`Ch 1 Genesis`, `Ch 2–3 Bridges`, `Mid Engine`, `Final 2 Chapters`, 6 task granularities) and Position-Aware 1–5 Reader Rubric + 3-Zone Anti-Slump GRPO once the user approves the updated `v5` plan.
+
+## T-010 Zero-offload 26K-token 2-Replica MoSV unified Story Expert SFT + 2-class router (done, 2026-12-11)
+
+- **Status:** CLOSED
+- **Opened:** 2026-12-10
+- **Area:** `mosv/sft_experts.py`, `mosv/experts_qwen3.py`, `mosv/router_story_2cat.py`, `mosv/eval_novel_v5.py`, `tests/test_sft_experts.py`, `docs/SFT_EXPERTS_2REPLICA.md`, `docs/LOCKED_FIXES.md` (`F-17`, `F-18`)
+- **Resolution:**
+  - Built pure-VRAM `26,624`-token 2-Replica SFT trainer (`mosv/sft_experts.py`) with immediate 128-token chunked CE backward (`74 MiB` peak), C++ `F.rms_norm` + `enable_gqa=True` SDPA + `_TiledFrozenMLP`, disk-backed `DiskTokenDataset` + 2-batch `BatchPrefetcher` (`1.96 + 1.97 GiB` worker RAM), proactive `empty_cache()` + `13.6 / 13.2 GiB` WDDM allocator caps (`F-17`), LPT cost balancing, and `SharedMemory` symmetric `AdamW` (`replica_max_diff = 0.0e+00`).
+  - Trained Round-1 `ff=512` (`11.80M`-param) unified Story Expert across all `6,172` intact examples (`386/386` steps, held-out `eval_loss`: `3.1015 -> 2.6867`, `ppl 22.23 -> 14.68`), fitted sequential in-RAM 2-class (`none` vs `story`) router (`98.9–99.6 %` unseen accuracy, `100 %` `none` on hard-negative Jira/code/non-fiction), and exported `MoSV-Story-Writer-SFT-v2-Q8_0.gguf`.
+  - Locked `Vulkan + q8_0` KV + standard Qwen3 non-thinking story sampling (`F-18`) in `mosv/eval_novel_v5.py`, beating Base `5W / 3L` (`+2.48` vs `+0.72` Net Reference Reward) with `-96 %` AI-prose habits (`0.07` vs `1.66`), Voice `4.38` vs `2.94` (`+1.44`), and Continuity `3.75` vs `2.62` (`+1.13`) (`results/samples/sft_v2_vs_base_comparison.json`). `108` unit tests pass.
+- **Docs to update:** `docs/SFT_EXPERTS_2REPLICA.md`, `docs/LOCKED_FIXES.md` (`F-17`, `F-18`), `docs/README.md`, `CHANGES.md`.
+
+## T-011 Round-2 continual 2-Replica Story Expert SFT on 13,976 curated real-novel examples (open, 2026-12-11)
+
+- **Status:** IN PROGRESS
+- **Opened:** 2026-12-11
+- **Area:** `mosv/curate_novels_round2.py`, `mosv/sft_experts.py` (`--init-weights`), `checkpoints/qwen4b/sft_1exp_ff512_round2`
+- **Goal:** Warm-start from Round-1 `steer_sft_final.pt` (`--init-weights`, fresh `AdamW` at `lr=1.0e-4`) and train 1 epoch across `13,976` intact pure-fiction examples (`12,477` new `Qwen4-35B-A3B`-curated Round-2 examples across `583` unused novels + `79` short-story collections + `1,499` stratified Round-1 replay examples = `33.20M` target tokens, `max_seq = 26,288 <= 26,624`, `48` book-disjoint unseen eval prompts), then refit the sequential 2-class router and export `MoSV-Story-Writer-SFT-v3-Q8_0.gguf`.

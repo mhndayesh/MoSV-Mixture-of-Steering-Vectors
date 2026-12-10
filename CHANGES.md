@@ -4,6 +4,35 @@ Every change lands here as it is made — what, and why. Newest first.
 
 ---
 
+## 2026-12-11 — `T-010` Closed & `T-011` Opened: Round-1 SFT + 2-Class Router Shipped, `251.3 GiB` Cleanup, `F-18` Vulkan `q8_0` Fix & Round-2 Continual SFT (`13,976` Examples)
+
+- **Round-1 SFT (`386/386` steps), 2-Class Sequential Router (`mosv/router_story_2cat.py`) & Base Head-to-Head (`results/samples/sft_v2_vs_base_comparison.json`):**
+  - Completed Round-1 2-Replica pure-VRAM SFT across all `6,172` intact novel examples (`max_tokens=26624`, `replica_max_diff = 0.0e+00`, `1.96 + 1.97 GiB` worker RAM) with monotonic held-out loss improvement (`3.1015 [ppl 22.23] -> 2.6867 [ppl 14.68]`), aided by proactive `torch.cuda.empty_cache()` around `>13k`-token examples and `13.6 / 13.2 GiB` WDDM allocator caps (`563.5s -> 43.8s` on Step 219).
+  - Fitted sequential in-RAM 2-class (`none` vs `story`, `unit_norm=True`) router with the `ff=512` Story Expert ON (`98.90–98.96 %` `none` and `99.48–99.61 %` `story` unseen accuracy, `98.37 %` 3-layer agreement, `100.0 %` `none` on hard-negative Jira/textbook/code/email prompts) and exported `MoSV-Story-Writer-SFT-v2-Q8_0.gguf`.
+  - Identified and locked `F-18`: `ROCm` `llama-server` `kv="q4_0"` + `generation_config.json` thinking-mode sampling (`temp=1.0, repeat_penalty=1.0`) caused long-chapter loops on `hy_v3` GGUFs; enforced `Vulkan` `llama-server` + `kv="q8_0"` + Qwen3 non-thinking sampling (`temp=0.75, top_p=0.85, min_p=0.05, repeat_penalty=1.05, presence_penalty=0.2`) in `mosv/eval_novel_v5.py`, achieving **`5W / 3L` vs Base (`+2.48` vs `+0.72` Net Reference Reward), `-96 %` AI-prose habits (`0.07` vs `1.66` Base), Voice `4.38` vs `2.94` (`+1.44`), and Continuity `3.75` vs `2.62` (`+1.13`)**.
+- **Repository cleanup, continual `--init-weights` SFT support & Round-2 `Qwen4-35B-A3B` dataset (`mosv/sft_experts.py`, `mosv/curate_novels_round2.py`, `tests/test_sft_experts.py`):**
+  - Freed **`251.30 GiB`** of obsolete/archived checkpoints, `_token_cache` directories, superseded `v5_novels` files, and scratch JSONs while preserving the Round-1 winning checkpoint/router/GGUF and Round-1/Round-2 datasets.
+  - Added `--init-weights` (warm-start expert weights at `step=0` with fresh `AdamW` & cosine schedule) and `--keep-last-steps` auto-pruning to `mosv/sft_experts.py`, plus regression tests (`tests/test_sft_experts.py`: `108` total tests passing).
+  - Curated `1,787` new gold chapters (`21.60/25` mean `Qwen4-35B-A3B` score) across `588` unused novels + `79` short-story collections (`100 %` book-disjoint from Round 1), pruned 5 memoirs/travelogues (`71` rows), verified `13,976` Round-2 + stratified replay rows (`33.20M` target tokens, `max_seq = 26,288 <= 26,624`, `0` truncated rows, `48` book-disjoint unseen eval prompts), and launched Round-2 2-Replica SFT (`T-011`).
+
+## 2026-12-10 — `T-010`: Zero-Offload 26K-Token 2-Replica MoSV Experts SFT (`mosv/sft_experts.py`, `F-17`)
+
+- **Pure-VRAM 26K+ single-card kernel stack (`mosv/sft_experts.py`, `mosv/experts_qwen3.py`):**
+  - Added single-expert SFT routing (`Steer(..., force_expert=1)`) for experts-first unified Story Expert training (`classes=["none", "story"]`, `ff=512`, `11.80M` params across Layers `9, 18, 27`).
+  - Eliminated `10.27 GiB` of retained autograd logits via immediate per-chunk backward (`streaming_lm_head_ce_backward`, `chunk_size=128`, `74 MiB` peak buffer, `0.00000000` bit-exact bf16 grad match), replaced Python fp32 `Qwen3RMSNorm` + `4× repeat_kv` with C++ `F.rms_norm` + native `enable_gqa=True` SDPA + `_TiledFrozenMLP` (`tile=2048`), and ran prefix Layers `0..8` under `torch.no_grad()`.
+  - Verified on the dataset's longest `25,151`-token two-chapter example (`2ed08f14a1_2CH_2_3`): **`12.59 GiB` alloc (`12.67 GiB` reserved, `< 13.50 GiB` display-card cap) in `29.08s`** (down from `400.23s` WDDM paging), and `14.05s` (`1,203` tgt tok/s on 1 card) at `17,418` tokens (`11.17 GiB`), with `save_on_cpu()` RAM offload completely removed.
+- **Disk-backed token streaming + `SharedMemory` symmetric 2-Replica trainer (`mosv/sft_experts.py`, `mosv/eval_novel_v5.py`, `docs/SFT_EXPERTS_2REPLICA.md`, `docs/LOCKED_FIXES.md`):**
+  - Built multi-core pre-tokenized disk memmap cache (`DiskTokenDataset`, `148 KB` RAM index) + bounded 2-batch CPU `BatchPrefetcher` (`1.48–1.55 GiB` RAM per worker, down from `63 GiB`).
+  - Built Windows `OwnedJob`-supervised isolated 2-Replica execution (`HIP_VISIBLE_DEVICES=0` at `15.5 GiB` cap, `HIP_VISIBLE_DEVICES=1` at `13.5 GiB` cap) with calibrated LPT compute-cost load balancing (`wait=0.41–1.73s`), `46–50 ms` `multiprocessing.shared_memory` CPU gradient all-reduce, symmetric `AdamW` updates (`0` weight broadcast), and `replica_max_diff == 0.0` parity enforcement (`1,125–1,415` tgt tok/s).
+  - Updated `mosv/eval_novel_v5.py` (`slot_ctx=26624`, dynamic `reference_words`-scaled `max_new`) so long two-chapter evaluations are never cut off prematurely.
+
+## 2026-12-09 — `T-009` (Phase 1): Retire `Qwen3.6-35B-A3B` and Wire `Qwen4-35B-A3B` with Exact LM Studio ROCm Custom Settings
+
+- **Retired `Qwen3.6-35B-A3B-UD-IQ4_XS.gguf` across `mosv/reward_writing.py`, `mosv/eqbench_eval.py`, `mosv/grpo.py`, and `tests/test_audit_fixes.py`:**
+  - Upgraded `LOCAL_JUDGE_GGUF` to `Qwen4-35B-A3B` (`C:\Users\mhnda\.lmstudio\models\unsloth\Qwen4-35B-A3B-GGUF\Qwen4-35B-A3B-UD-Q4_K_M-00001-of-00002.gguf`) running on LM Studio's ROCm `2.86.1` `llama-server.exe` (`--judge local`, `~12.4s` boot, **`97.5 gen tok/s` / `966 prompt tok/s`**, `0.00 GiB` shared-RAM spill) or directly via `lms.exe load qwen4-35b-a3b` on `port 1234` (`--judge lmstudio`).
+  - Benchmarked 9 multi-slot configurations and locked the `4.2x` faster zero-spill defaults in `build_qwen4_rocm_cmd`: `--parallel 4 --ctx-size 98304` (`24,576` tokens/slot), `--cache-type-k q8_0 --cache-type-v q8_0`, `--kv-unified` **OFF** (`1.9x` faster `Qwen4` Lightning Indexer scan), `--tensor-split 60,40` (`60 %` headless `ROCm0` / `40 %` display `ROCm1` -> `13.56 / 14.66 GiB` Dedicated VRAM, eliminating the `2.15 GiB` display-GPU shared-RAM spill), plus `--override-tensor per_layer_token_embd.weight=CPU --n-cpu-moe 0 --n-gpu-layers 999 --flash-attn on --kv-offload --load-mode none` and `enable_thinking: false`.
+  - Keyed `mosv/eqbench_eval.py` Base score caching to `cache_tag = "qwen4_35b_a3b"` so `Qwen4-35B-A3B` evaluations never mix with legacy `Qwen3.6` cache files.
+
 ## 2026-12-09 — `T-008`: 4-Category Token-Span Creative Router, Soft Top-2 Confidence Blending & 2-GPU Zero-Spill GRPO (`21cce2f`, `4503e11`)
 
 - **Polished 1:1 domain-symmetric 4-category token-span router (`mosv/router.py`, `mosv/router_creative.py`):**

@@ -9,6 +9,8 @@ checkpoints/
 *.jsonl
 *.gguf
 *.log
+results/samples/*.pdf
+results/samples/*.html
 
 # Python
 __pycache__/

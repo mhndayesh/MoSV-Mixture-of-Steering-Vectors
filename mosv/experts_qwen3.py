@@ -32,7 +32,7 @@ def cap_norm_(t: torch.Tensor, limit: float) -> None:
 class Steer:
     def __init__(self, classes: list[str], width: int, device: str, ff: int = FF, seed: int = 0,
                  layers: tuple[int, ...] = LAYERS, gate_cap: float | None = None, down_cap: float | None = None,
-                 dial: float = 1.0, top_k: int = 1, jitter: float = 0.0):
+                 dial: float = 1.0, top_k: int = 1, jitter: float = 0.0, force_expert: int | None = None):
         g = torch.Generator().manual_seed(seed)
         n = len(classes) - 1  # trainable experts; expert 0 = none
         self.classes, self.ff, self.width, self.layers = list(classes), ff, width, tuple(layers)
@@ -40,6 +40,7 @@ class Steer:
         self.top_k = max(1, min(len(classes), int(top_k)))
         self.jitter = float(jitter)
         self.training_jitter = False
+        self.force_expert = force_expert
         self.gate_cap = float(GATE_SCALE * math.sqrt(ff * width) if gate_cap is None else gate_cap)
         self.down_cap = float(DOWN_SCALE * math.sqrt(width) if down_cap is None else down_cap)
         self.gate = {l: torch.zeros(len(classes), width, device=device) for l in self.layers}
@@ -72,22 +73,31 @@ class Steer:
                 return output
             x = inputs[0]
             x_flat = x.reshape(-1, self.width)
-            logits = x_flat.float() @ self.gate[layer].T
-            if self.training_jitter and self.jitter > 0.0:
-                scale = logits.detach().std(dim=-1, keepdim=True).clamp_min(1e-3)
-                logits = logits + torch.randn_like(logits) * (self.jitter * scale)
-            if self.top_k <= 1:
-                pick = logits.argmax(-1)
-                self.routed[layer] += torch.bincount(pick, minlength=len(self.classes))
-                w = torch.nn.functional.one_hot(pick, len(self.classes))[:, 1:].to(x_flat.dtype)
-            else:
-                probs = torch.softmax(logits, dim=-1)
-                top_v, top_i = probs.topk(self.top_k, dim=-1)
-                self.routed[layer] += torch.bincount(top_i[:, 0], minlength=len(self.classes))
-                top_w = top_v / top_v.sum(dim=-1, keepdim=True).clamp_min(6.103515625e-5)
-                full_w = torch.zeros_like(probs).scatter_(1, top_i, top_w)
-                w = full_w[:, 1:].to(x_flat.dtype)
             n = len(self.classes) - 1
+            if self.force_expert is not None:
+                # Experts-first SFT mode: route 100% of tokens to the chosen expert (1..n) without a router.
+                w = torch.zeros(x_flat.shape[0], n, device=x_flat.device, dtype=x_flat.dtype)
+                if 1 <= self.force_expert <= n:
+                    w[:, self.force_expert - 1] = 1.0
+                    self.routed[layer][self.force_expert] += x_flat.shape[0]
+                else:
+                    self.routed[layer][0] += x_flat.shape[0]
+            else:
+                logits = x_flat.float() @ self.gate[layer].T
+                if self.training_jitter and self.jitter > 0.0:
+                    scale = logits.detach().std(dim=-1, keepdim=True).clamp_min(1e-3)
+                    logits = logits + torch.randn_like(logits) * (self.jitter * scale)
+                if self.top_k <= 1:
+                    pick = logits.argmax(-1)
+                    self.routed[layer] += torch.bincount(pick, minlength=len(self.classes))
+                    w = torch.nn.functional.one_hot(pick, len(self.classes))[:, 1:].to(x_flat.dtype)
+                else:
+                    probs = torch.softmax(logits, dim=-1)
+                    top_v, top_i = probs.topk(self.top_k, dim=-1)
+                    self.routed[layer] += torch.bincount(top_i[:, 0], minlength=len(self.classes))
+                    top_w = top_v / top_v.sum(dim=-1, keepdim=True).clamp_min(6.103515625e-5)
+                    full_w = torch.zeros_like(probs).scatter_(1, top_i, top_w)
+                    w = full_w[:, 1:].to(x_flat.dtype)
             e = self.experts[layer]
             # Static-shape batched SwiGLU across experts: 2 GEMMs, zero GPU->CPU syncs, zero dynamic boolean indexing.
             gu_w = torch.cat(
