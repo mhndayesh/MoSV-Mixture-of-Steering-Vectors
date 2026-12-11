@@ -4,6 +4,14 @@ Every change lands here as it is made — what, and why. Newest first.
 
 ---
 
+## 2026-12-11 — `T-011` Closed: Round-2 Continual 2-Replica SFT (`874/874` Steps, `33.20M` Tokens), 2-Class Router & `MoSV-Story-Writer-SFT-v3-Q8_0.gguf`
+
+- **Completed Round-2 pure-VRAM 2-Replica SFT (`checkpoints/qwen4b/sft_1exp_ff512_round2`):**
+  - Warm-started from Round-1 `steer_sft_final.pt` (`--init-weights`) across all `13,976` intact pure-fiction examples (`33.20M` target tokens, `max_seq = 26,288 <= 26,624`, `0` truncated rows) in `465.6m` (`30.7s`/step, `0` WDDM stalls, `2.71 + 2.76 GiB` final RAM, `replica_max_diff = 0.0e+00`), lowering 48-book unseen `eval_loss` from `2.6032 (ppl 13.51) -> 2.5947 (ppl 13.39)`.
+- **Fitted Round-2 sequential 2-class router (`mosv/router_story_2cat.py`) & shipped `MoSV-Story-Writer-SFT-v3-Q8_0.gguf`:**
+  - Achieved `98.53 / 98.96 / 99.04 %` (`none`) and `99.01 / 99.62 / 99.50 %` (`story`) unseen held-out answer accuracy (`98.41 %` 3-layer agreement, `0` weak spots), `99.93–100.00 %` `story` on unseen novels, and `100.00 %` `none` across all 3 layers on the 12-item Hard-Negative Jira/code/non-fiction suite.
+  - Locked `os.environ.setdefault("MOSV_MODEL", "qwen4b")` and `dry_multiplier = 0.8` in `mosv/eval_novel_v5.py`, eliminating long-chapter loops (`0 / 8` loops) and verifying in blind 3-way evaluation (`results/samples/sft_v3_vs_v2_vs_base_comparison.json`) that **`SFT-v3` beats both `Base Qwen3-4B` (`5W / 3L`, `+1.45` vs `+1.16` Net Reward) and `Round-1 SFT-v2` (`5W / 3L`, `+1.45` vs `+1.31`)**, cutting AI-prose habits by **`-93 %` (`0.10` vs `1.41` Base, `-55 %` vs Round 1's `0.22`)** while lifting Voice (`3.12 -> 3.62 -> 3.81`), Continuity (`2.81 -> 2.88 -> 3.25`), Reader (`3.38 -> 3.56`), Pacing (`2.56 -> 3.00`), and Task Fit (`2.50 -> 2.88`).
+
 ## 2026-12-11 — `T-010` Closed & `T-011` Opened: Round-1 SFT + 2-Class Router Shipped, `251.3 GiB` Cleanup, `F-18` Vulkan `q8_0` Fix & Round-2 Continual SFT (`13,976` Examples)
 
 - **Round-1 SFT (`386/386` steps), 2-Class Sequential Router (`mosv/router_story_2cat.py`) & Base Head-to-Head (`results/samples/sft_v2_vs_base_comparison.json`):**

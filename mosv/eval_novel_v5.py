@@ -12,11 +12,14 @@ from __future__ import annotations
 import argparse
 from concurrent.futures import ThreadPoolExecutor
 import json
+import os
 from pathlib import Path
 import re
 import statistics
 import time
 import urllib.request
+
+os.environ.setdefault("MOSV_MODEL", "qwen4b")
 
 from mosv import llama
 from mosv.eqbench_eval import bootstrap_ci, read_jsonl, write_jsonl
@@ -46,7 +49,10 @@ QWEN3_NON_THINKING_STORY_SAMPLING = {
     "frequency_penalty": 0.0,
     "top_n_sigma": -1,
     "xtc_probability": 0.0,
-    "dry_multiplier": 0.0,
+    "dry_multiplier": 0.8,
+    "dry_base": 1.75,
+    "dry_allowed_length": 2,
+    "dry_penalty_last_n": 1024,
 }
 
 ADV_CRITERIA = (

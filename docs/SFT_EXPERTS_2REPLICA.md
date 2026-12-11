@@ -52,18 +52,21 @@ After eliminating three major activation memory leaks (Section 2), the **entire 
 | Single-card max target (`2ed08f14a1_2CH_1_2`) | `17,418` tok (`515 + 16,903`) | `11.17 GiB` (`11.26 GiB` res) | `1.40 GiB` | `14.05s` (`1,203` tgt tok/s) |
 | 2-Replica 3-step benchmark (`48` chapters) | `bs=16`, up to `13,522` tok | `10.16–10.50 / 10.01–10.17 GiB` | `1.55 + 1.55 GiB` | `31.5–32.1s`/step (`1,125–1,415` tgt tok/s), `wait=0.41–1.73s`, `sync=46–50ms`, `max_diff=0.0e+00` |
 | Full Round-1 SFT (`6,172` examples, `386/386` steps) | `bs=16`, `max_tokens=26624` (`16.00M` target tok) | `<= 13.6 / 13.2 GiB` WDDM caps + `empty_cache()` | `1.96 + 1.97 GiB` | Monotonic held-out `eval_loss`: **`3.1015 (ppl 22.23) -> 2.6867 (ppl 14.68)`**, `max_diff=0.0e+00` |
+| Single-card Round-2 max (`08b59520f7_2CH_ENDGAME`) | `26,288` tok (`9,120 + 17,168`) | `12.85 GiB` (`12.89 GiB` res, `< 13.2 GiB` display cap) | `1.40 GiB` | `31.38s` (`0` paging) |
+| Full Round-2 Continual SFT (`13,976` examples, `874/874` steps) | `bs=16`, `max_tokens=26624` (`33.20M` target tok, `0` truncated) | `9.6–12.26 / 9.5–11.21 GiB` (`0` stalls across `7.76h`) | `1.53–2.76 GiB` | 48-book unseen `eval_loss`: **`2.6032 (ppl 13.51) -> 2.5947 (ppl 13.39)`**, `max_diff=0.0e+00` |
 
 ---
 
-## 5. Round-1 Verified Results: Expert + 2-Class Router + Head-to-Head vs Base
+## 5. Verified Results: Round 1 (`SFT-v2`) & Round 2 (`SFT-v3`) + 2-Class Router vs Base
 
-1. **High-Precision 2-Class (`none` vs `story`) Sequential Router (`mosv/router_story_2cat.py`):**
-   - Fitted `L9 -> L18 -> L27` sequentially in RAM (`unit_norm=True`) with the trained `ff=512` Story Expert active across `6,380` train / `760` unseen held-out texts (including hard-negative Jira user stories, textbook chapter summaries, math, code, and professional emails).
-   - Unseen held-out answer accuracy: **`98.90–98.96 %` (`none`)** and **`99.48–99.61 %` (`story`)** (`98.37 %` 3-layer agreement, `0` weak spots); Live EQ-Bench v3: **`99.81–99.90 %` `story`**; Live `eval_v6_24`: **`99.93–99.99 %` `story`**; 12-item Hard-Negative non-fiction/Jira/code suite: **`100.00 %` `none`**.
-2. **Head-to-Head Base `Qwen3-4B` vs `MoSV-Story-Writer-SFT-v2-Q8_0.gguf` (`Vulkan + q8_0` KV, `dial=1.0`, `F-18`):**
-   - **Record:** **`5 Wins / 3 Losses`**, Net Reference Reward **`+2.48` vs `+0.72` Base** (`results/samples/sft_v2_vs_base_comparison.json`).
-   - **AI-Prose Habit Penalty:** **`0.07` vs `1.66` Base (`-96 %` AI clichés; Real Book = `0.05`)**.
-   - **Rubric Breakdown (`/5`):** Voice **`4.38` vs `2.94` (`+1.44`)**, Continuity **`3.75` vs `2.62` (`+1.13`)**, Task Fit **`3.94` vs `3.50` (`+0.44`)**, Reader `4.31` vs `4.75`, Pacing `3.69` vs `4.06`.
+1. **High-Precision 2-Class (`none` vs `story`) Sequential Router (`mosv/router_story_2cat.py`, Round-2 `SFT-v3`):**
+   - Fitted `L9 -> L18 -> L27` sequentially in RAM (`unit_norm=True`) with the Round-2 `ff=512` Story Expert (`steer_sft_best.pt`) active across `6,380` train / `760` unseen held-out texts.
+   - Unseen held-out answer accuracy: **`98.53 / 98.96 / 99.04 %` (`none`)** and **`99.01 / 99.62 / 99.50 %` (`story`)** (`98.41 %` 3-layer agreement, `0` weak spots); Live EQ-Bench v3: **`98.93–99.89 %` `story`**; Live `eval_v6_24`: **`99.93–100.00 %` `story`**; 12-item Hard-Negative non-fiction/Jira/code suite: **`100.00 %` `none` across all 3 layers**.
+2. **Blind 3-Way Head-to-Head: `Base Qwen3-4B` vs `Round-1 SFT-v2` vs `Round-2 SFT-v3` (`Vulkan + q8_0` KV + `DRY=0.8`, `dial=1.0`, `results/samples/sft_v3_vs_v2_vs_base_comparison.json`):**
+   - **Win Record:** `Round-2 SFT-v3` beat **`Base Qwen3-4B` `5W / 3L`** AND beat **`Round-1 SFT-v2` `5W / 3L`** (`0 / 8` loops across all models; clean stops improved `6/8 -> 7/8`, with only the 6,000-word full Lovecraft chapter hitting `length` at `7,308` words).
+   - **Net Reference Reward:** `Base` `+1.16` → `Round-1 SFT-v2` `+1.31` → **`Round-2 SFT-v3` `+1.45`**.
+   - **AI-Prose Habit Penalty (`0.05` = Real Book):** `Base` `1.41` → `Round-1 SFT-v2` `0.22` → **`Round-2 SFT-v3` `0.10` (`-93 %` AI clichés vs Base, `-55 %` vs Round 1)**.
+   - **Rubric Progression (`0–10` vs Real Author):** Voice **`3.12 -> 3.62 -> 3.81`**, Continuity **`2.81 -> 2.88 -> 3.25`**, Reader (`SFT-v2 -> v3`) **`3.38 -> 3.56`**, Pacing **`2.56 -> 3.00`**, Task Fit **`2.50 -> 2.88`**.
 
 ---
 

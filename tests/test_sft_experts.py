@@ -170,6 +170,7 @@ def test_eval_novel_v5_enforces_vulkan_q8_kv_and_non_thinking_sampling(tmp_path:
     assert s["temperature"] == 0.75
     assert s["repeat_penalty"] == 1.05
     assert s["min_p"] == 0.05
+    assert s["dry_multiplier"] == 0.8
 
     calls = []
 
