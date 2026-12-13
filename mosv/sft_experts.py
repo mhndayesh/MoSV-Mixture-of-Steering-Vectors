@@ -217,6 +217,13 @@ def forward_qwen3_steered(model, ids_t: torch.Tensor, first_grad_layer: int, tra
             h = o[0] if isinstance(o, tuple) else o
 
     h = h.detach().requires_grad_(True)
+    # Short sequences (T <= 2048) with deep start (first_grad_layer >= 14) fit easily without
+    # gradient checkpointing (~10.0 GiB VRAM), eliminating recompute for a ~27% speedup!
+    if T <= 2048 and first_grad_layer >= 14:
+        for i in range(first_grad_layer, n_layers):
+            o = all_layers[i](h, position_embeddings=pos_emb, position_ids=pos_ids)
+            h = o[0] if isinstance(o, tuple) else o
+        return model.model.norm(h)
     for i in range(first_grad_layer, n_layers):
         lyr = all_layers[i]
 
@@ -746,8 +753,9 @@ def run_worker(args) -> None:
     model.eval()
     install_fast_qwen3_kernels(model, mlp_tile=2048)
 
-    first_layer = min(LAYERS)
-    steer = Steer(classes=["none", "story"], width=int(model.config.hidden_size), device=device, ff=args.ff, layers=LAYERS, seed=args.seed, force_expert=1)
+    steer_layers = tuple(int(x.strip()) for x in args.layers.split(",") if x.strip()) if getattr(args, "layers", "") else LAYERS
+    first_layer = min(steer_layers)
+    steer = Steer(classes=["none", "story"], width=int(model.config.hidden_size), device=device, ff=args.ff, layers=steer_layers, seed=args.seed, force_expert=1)
     steer.attach(model)
     params = steer.parameters()
     n_params = sum(p.numel() for p in params)
@@ -823,7 +831,7 @@ def run_worker(args) -> None:
                 if global_step <= start_step:
                     continue
                 batch_idx = order[b_start : b_start + args.batch_size]
-                bins = partition_batch_lpt(train_ds, batch_idx, args.world_size, rank0_prefer_above=20480)
+                bins = partition_batch_lpt(train_ds, batch_idx, args.world_size, rank0_prefer_above=8192)
                 my_step_batches.append(bins[args.worker_rank])
 
             if not my_step_batches:
@@ -843,7 +851,7 @@ def run_worker(args) -> None:
                     loss_sum = 0.0
                     tok_sum = 0
                     for ids_cpu, lbl_cpu, slen, _ in local_items:
-                        if slen > 13000 or (torch.cuda.memory_reserved(0) > 11.8 * (1024 ** 3)):
+                        if slen > 10000 or (torch.cuda.memory_reserved(0) > (cap_gb - 0.8) * (1024 ** 3)):
                             torch.cuda.empty_cache()
                         ids_t = ids_cpu.to(device, non_blocking=True)
                         lbl_t = lbl_cpu.to(device, non_blocking=True)
@@ -852,7 +860,7 @@ def run_worker(args) -> None:
                         loss_sum += l_val
                         tok_sum += n_tok
                         del ids_t, lbl_t, h
-                        if slen > 13000:
+                        if slen > 10000:
                             torch.cuda.empty_cache()
                     torch.cuda.synchronize()
                     compute_sec = time.perf_counter() - comp_t0
@@ -860,7 +868,8 @@ def run_worker(args) -> None:
                     del local_items
 
                     peak_vram = round(torch.cuda.max_memory_allocated(0) / (1024 ** 3), 2)
-                    torch.cuda.empty_cache()
+                    if torch.cuda.memory_reserved(0) > (cap_gb - 0.8) * (1024 ** 3):
+                        torch.cuda.empty_cache()
                     ram_gb = round(proc.memory_info().rss / (1024 ** 3), 2)
                     next_step = step + 1
 
@@ -973,8 +982,9 @@ def run_supervisor(args) -> None:
     world_size = len(gpu_ids)
     assert world_size in (1, 2), f"Expected 1 or 2 GPUs, got {gpu_ids}"
 
-    # 3 steer layers * 3 matrices (gate, up, down) * 2560 * ff
-    n_params = len(LAYERS) * 3 * 2560 * args.ff
+    steer_layers = tuple(int(x.strip()) for x in args.layers.split(",") if x.strip()) if getattr(args, "layers", "") else LAYERS
+    # len(steer_layers) * 3 matrices (gate, up, down) * 2560 * ff
+    n_params = len(steer_layers) * 3 * 2560 * args.ff
     slot_bytes = (((8 * 8) + (n_params * 4) + 63) // 64) * 64
     shm = shared_memory.SharedMemory(create=True, size=slot_bytes * max(2, world_size))
     with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
@@ -992,7 +1002,8 @@ def run_supervisor(args) -> None:
             env["CUDA_VISIBLE_DEVICES"] = str(phys_gpu)
             env["ROCM_SDK_TARGET_FAMILY"] = "gfx120X-all"
             env["ROCM_BOOTSTRAP_DISABLE_DETECTION"] = "1"
-            env["PYTORCH_HIP_ALLOC_CONF"] = "garbage_collection_threshold:0.8,max_split_size_mb:128"
+            env["TORCH_BLAS_PREFER_HIPBLASLT"] = "1"
+            env["PYTORCH_HIP_ALLOC_CONF"] = "garbage_collection_threshold:0.9,max_split_size_mb:128"
             env["PYTHONUNBUFFERED"] = "1"
 
             cmd = [
@@ -1014,6 +1025,8 @@ def run_supervisor(args) -> None:
                 str(args.base_dir),
                 "--ff",
                 str(args.ff),
+                "--layers",
+                str(args.layers),
                 "--epochs",
                 str(args.epochs),
                 "--batch-size",
@@ -1087,6 +1100,7 @@ def main() -> None:
     ap.add_argument("--base-dir", type=str, default=str(DEFAULT_BASE_DIR))
     ap.add_argument("--gpus", type=str, default="0,1", help="Physical GPU IDs (0=secondary 15.5GiB, 1=display 13.5GiB)")
     ap.add_argument("--ff", type=int, default=512)
+    ap.add_argument("--layers", type=str, default=",".join(map(str, LAYERS)), help="Comma-separated steer layer indices (e.g. 17,21,32)")
     ap.add_argument("--epochs", type=int, default=1)
     ap.add_argument("--batch-size", type=int, default=16)
     ap.add_argument("--lr", type=float, default=1.5e-4)

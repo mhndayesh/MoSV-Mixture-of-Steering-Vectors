@@ -220,8 +220,78 @@ Return ONLY valid JSON matching this exact structure for ALL {n} drafts ({labels
 CHAPTER_BREAK_RE = re.compile(r"(?m)^\s*(?:#{1,3}\s*chapter\b|chapter\s+(?:\d+|[ivxlcdm]+|one|two|three|four|five))", re.I)
 
 
-def programmatic_penalty(prompt: str, answer: str, finish: str = "stop", zone_mode: str = "single") -> float:
-    """Fast deterministic penalty in [0, 5] for loops, truncation, chat preambles, slop, or empty output."""
+LENGTH_FIT_DEAD_ZONE = (0.80, 1.30)  # output/reference word-count ratio considered on-target
+
+
+def length_fit_penalty(answer_words: int, ref_words: int | None) -> float:
+    """Penalty in [0, 2] for drafts that miss the reference span's length budget.
+
+    SFT-v3 wrote 553 words against a 2,992-word mid-section reference (0.18x) and ran full chapters to the
+    length cap; neither was scored anywhere before. Undershoot is penalized harder than overshoot: thin drafts
+    drop required beats entirely, while overshoot at least contains them (and finish=="length" already adds +1.5).
+    """
+    if not ref_words or ref_words <= 0 or answer_words <= 0:
+        return 0.0
+    ratio = answer_words / ref_words
+    lo, hi = LENGTH_FIT_DEAD_ZONE
+    pen = 0.0
+    if ratio < lo:
+        pen += min(2.0, (lo - ratio) * 4.5)
+    elif ratio > hi:
+        pen += min(1.5, (ratio - hi) * 2.0)
+    return round(pen, 3)
+
+
+_PUNCT_NORM_RE = re.compile(r"[^a-z0-9' ]+")
+_DIGIT_RUN_RE = re.compile(r"\d+")
+
+
+def _normalize_paragraph(p: str) -> str:
+    return _PUNCT_NORM_RE.sub(" ", p.lower()).strip()
+
+
+def paragraph_repetition_penalty(text: str, sim_threshold: float = 0.62, min_words: int = 15) -> tuple[float, dict]:
+    """Penalty in [0, 2.5] for plot-level filler loops that word-level 4-grams miss.
+
+    Two failure modes seen in SFT-v3 full chapters: (a) near-duplicate paragraphs restating the same beat with
+    different wording, and (b) template bulletins ("On January 14th he wrote..." x dozens) whose structure repeats
+    even though vocabulary varies. Returns (penalty, counts)."""
+    import difflib
+
+    paras = [p.strip() for p in re.split(r"\n\s*\n", text or "") if len(p.strip().split()) >= min_words]
+    counts: dict[str, object] = {}
+    if len(paras) < 6:
+        return 0.0, counts
+    norms = [_normalize_paragraph(p)[:500] for p in paras]
+
+    # (a) near-duplicate paragraphs vs any earlier paragraph
+    n_dup = 0
+    for i in range(1, len(norms)):
+        if any(difflib.SequenceMatcher(None, norms[i], norms[j]).ratio() >= sim_threshold for j in range(i)):
+            n_dup += 1
+    dup_frac = n_dup / len(paras)
+    counts["near_duplicate_paras"] = n_dup
+    pen = min(1.8, (dup_frac - 0.12) * 6.0) if dup_frac > 0.12 else 0.0
+
+    # (b) template openings: same digit-normalized first-4-word prefix in >=3 paragraphs
+    prefixes: dict[str, int] = {}
+    for nrm in norms:
+        toks = _DIGIT_RUN_RE.sub("#", nrm).split()[:4]
+        if len(toks) == 4:
+            key = " ".join(toks)
+            prefixes[key] = prefixes.get(key, 0) + 1
+    worst_key, worst_n = max(prefixes.items(), key=lambda kv: kv[1], default=("", 0))
+    counts["template_opening_max"] = worst_n
+    if len(paras) >= 8 and worst_n >= 3:
+        pen += min(1.2, 0.4 * (worst_n - 2))
+        counts["template_opening"] = worst_key
+
+    return round(min(2.5, pen), 3), counts
+
+
+def programmatic_penalty(prompt: str, answer: str, finish: str = "stop", zone_mode: str = "single",
+                         ref_words: int | None = None) -> float:
+    """Fast deterministic penalty in [0, 5] for loops, truncation, chat preambles, slop, length-fit misses, or empty output."""
     text = (answer or "").strip()
     if not text:
         return 5.0
@@ -244,6 +314,9 @@ def programmatic_penalty(prompt: str, answer: str, finish: str = "stop", zone_mo
         penalty += min(1.5, 0.4 * (slop_hits - 1))
     if zone_mode == "4zone_2ch" and not CHAPTER_BREAK_RE.search(text):
         penalty += 1.2
+    penalty += length_fit_penalty(len(words), ref_words)
+    rep_pen, _ = paragraph_repetition_penalty(text)
+    penalty += rep_pen
     return min(5.0, round(penalty, 3))
 
 
@@ -710,7 +783,9 @@ def score_group_sync(
     order = list(range(n))
     random.Random(seed).shuffle(order)
 
-    auto_ps = [programmatic_penalty(prompt, c.get("answer", ""), c.get("finish", "stop"), zone_mode=zone_mode) for c in candidates]
+    ref_words = meta.get("reference_words")
+    auto_ps = [programmatic_penalty(prompt, c.get("answer", ""), c.get("finish", "stop"), zone_mode=zone_mode,
+                                    ref_words=int(ref_words) if ref_words else None) for c in candidates]
     blocks = []
     for label, orig_idx in zip(labels, order):
         ans = (candidates[orig_idx].get("answer") or "").strip() or "[EMPTY]"
@@ -1013,10 +1088,12 @@ def score_group_vs_reference(prompt: str, candidates: list[dict], reference: str
 
     order = list(range(n))
     random.Random(seed).shuffle(order)
+    ref_words = len(reference.split()) if reference else None
     pens = []
     for c in candidates:
         ans = (c.get("answer") or "").strip()
-        pens.append((programmatic_penalty(prompt, ans, c.get("finish", "stop"), zone_mode=zone_mode), *v6_habit_penalty(ans)))
+        pens.append((programmatic_penalty(prompt, ans, c.get("finish", "stop"), zone_mode=zone_mode, ref_words=ref_words),
+                     *v6_habit_penalty(ans)))
     head = f"<story_so_far_and_task>\n{ctx}\n</story_so_far_and_task>\n\n<reference>\n{reference.strip()}\n</reference>\n\n"
 
     def judge_once(order: list[int]) -> dict[int, dict] | None:

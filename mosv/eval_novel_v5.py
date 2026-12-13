@@ -190,6 +190,8 @@ def score_rows(rows: list[dict], passes: int, judge_url: str) -> list[dict]:
         zo = statistics.mean(x["zone_open"] for x in passes_list)
         zm = statistics.mean(x["zone_mid"] for x in passes_list)
         ze = statistics.mean(x["zone_end"] for x in passes_list)
+        out_words = len((r.get("answer") or "").split())
+        ref_words = int(r.get("reference_words") or 0)
         out.append({
             **r,
             "score_40": round(t40, 3),
@@ -199,8 +201,25 @@ def score_rows(rows: list[dict], passes: int, judge_url: str) -> list[dict]:
             "zone_end": round(ze, 3),
             "mid_vs_open": round(zm - zo, 3),
             "end_vs_open": round(ze - zo, 3),
+            "out_words": out_words,
+            "ref_ratio": round(out_words / ref_words, 3) if ref_words > 0 else None,
         })
     return out
+
+
+def length_fit_stats(scored_list: list[dict]) -> dict:
+    """Deterministic length-control metrics (no judge): mean output/reference word ratio and the share of
+    drafts inside the [0.80, 1.30] dead zone. SFT-v3 wrote mid-sections at 0.18x and full chapters past 4x."""
+    ratios = [r["ref_ratio"] for r in scored_list if r.get("ref_ratio") is not None]
+    if not ratios:
+        return {"mean_ref_ratio": None, "frac_in_dead_zone": None, "n_with_reference": 0}
+    lo, hi = 0.80, 1.30
+    return {
+        "mean_ref_ratio": round(statistics.mean(ratios), 3),
+        "median_ref_ratio": round(statistics.median(ratios), 3),
+        "frac_in_dead_zone": round(sum(lo <= x <= hi for x in ratios) / len(ratios), 3),
+        "n_with_reference": len(ratios),
+    }
 
 
 def main(argv=None) -> None:
@@ -220,14 +239,16 @@ def main(argv=None) -> None:
     t0 = time.time()
 
     # Step 1: Generate all answers FIRST so writer servers cleanly exit before 4-slot Qwen4-35B-A3B loads
-    base_gen_f = CACHE_DIR / "novel24_base_gen.jsonl"
+    # Cache files are keyed by prompt-set stem so different --prompts never reuse another set's generations.
+    pkey = args.prompts.stem
+    base_gen_f = CACHE_DIR / f"novel24_base_gen_{pkey}.jsonl"
     if not base_gen_f.exists():
         write_jsonl(base_gen_f, generate_long(TARGET.base_gguf, prompts, sampling))
     base_rows = read_jsonl(base_gen_f)
 
     v4_rows = None
     if args.v4_gguf and args.v4_gguf.exists():
-        v4_gen_f = CACHE_DIR / "novel24_v4_gen.jsonl"
+        v4_gen_f = CACHE_DIR / f"novel24_v4_gen_{pkey}.jsonl"
         if not v4_gen_f.exists():
             write_jsonl(v4_gen_f, generate_long(args.v4_gguf, prompts, sampling))
         v4_rows = read_jsonl(v4_gen_f)
@@ -235,8 +256,8 @@ def main(argv=None) -> None:
     model_rows = generate_long(args.gguf, prompts, sampling)
 
     # Step 2: Score on 4-slot zero-spill Qwen4-35B-A3B
-    base_scored_f = CACHE_DIR / f"novel24_base_scored_p{args.passes}_qwen4.jsonl"
-    v4_scored_f = CACHE_DIR / f"novel24_v4_scored_p{args.passes}_qwen4.jsonl"
+    base_scored_f = CACHE_DIR / f"novel24_base_scored_p{args.passes}_qwen4_{pkey}.jsonl"
+    v4_scored_f = CACHE_DIR / f"novel24_v4_scored_p{args.passes}_qwen4_{pkey}.jsonl"
 
     with local_judge_server(slots=4, mode="rocm") as judge_url:
         vram_snap = sample_wddm_vram()
@@ -284,6 +305,8 @@ def main(argv=None) -> None:
         "passes": args.passes,
         "model": agg(model_scored),
         "base": agg(base_scored),
+        "length_fit_model": length_fit_stats(model_scored),
+        "length_fit_base": length_fit_stats(base_scored),
         "delta_40_vs_base": round(statistics.mean(deltas_40), 2),
         "delta_40_ci95": [round(lo40, 2), round(hi40, 2)],
         "significant_vs_base": lo40 > 0 or hi40 < 0,

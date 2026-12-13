@@ -4,6 +4,33 @@ Every change lands here as it is made — what, and why. Newest first.
 
 ---
 
+## 2026-12-13 — Self-Settling Experts (`--layers`), 17× RDNA4 `hipBLASLt` Unlock & Long-Context Speed Squeezes
+
+- **`mosv/sft_experts.py`:**
+  - Added `--layers` CLI flag so `Steer` and `SharedGradReducer` support arbitrary self-settled layer placements (e.g. `6×256` on `[14, 17, 21, 29, 32, 34]` instead of hardcoded `(9, 18, 27)`), automatically running frozen prefix Layers `0 .. min(layers)-1` under `torch.no_grad()`.
+  - Locked `TORCH_BLAS_PREFER_HIPBLASLT=1` in worker env (unlocks RDNA4 `gfx1201` WMMA Matrix Cores: `7.4 → 127.6 TFLOPS` BF16 on GPU 0 and `115.7 TFLOPS` on GPU 1 — `7.6×` faster end-to-end step time, `1,300–2,300 tgt tok/s`).
+  - Added 3 speed squeezes: pin `> 8,192`-token chapters to secondary GPU 0 (`rank0_prefer_above=8192`) to eliminate Display GPU 1 WDDM spikes, skip gradient checkpointing for `T <= 2,048` when `first_grad_layer >= 14`, and adaptive `torch.cuda.empty_cache()` (`reserved > cap_gb - 0.8`).
+- **Research validation (`steering_lab/`):** 72-run long-context scaling matrix (`Qwen3-0.6B`, `K=3..6` × 6 width tiers × 3 placements) proved depth beats width at every iso-parameter budget (`6×256` `PPL 29.19` vs hardcoded `3×512` `29.91`), and all top-10 runs were self-settled.
+
+---
+
+## 2026-12-11 (later) — One-command end-to-end verifier `tools/verify_round3.py`
+
+- **`tools/verify_round3.py` (new):** single portable command that rechecks the whole Round-3 setup from any working directory (all paths derived from the file's own location): reward-penalty behavior on real SFT-v3 failure shapes, v8 dataset integrity (streaming stride-sample — contract keys, budget-line coverage, row count vs build_stats), eval `length_fit_stats` on the real comparison JSON, then the full pytest suite. Exit 0 = green. Verified from `C:\Users\mhnda`: **17/17 checks + 119 tests pass**.
+- Documented limitation found while writing it: char-level `difflib` at sim≥0.62 catches near-identical/template paragraphs (the actual SFT-v3 bulletin mode) but not deep vocabulary paraphrases — those remain covered by word-level n-gram penalties + judge rubric.
+
+---
+
+## 2026-12-11 — Length-aware Round-3 training setup: length-fit + paragraph-repetition penalties, v8 budget-injected dataset, eval length metrics (CPU-only prep, no GPU used)
+
+- **Diagnosed the weak SFT-v3 writing results** (`results/samples/sft_v3_vs_v2_vs_base_comparison.json`): every rubric dimension still <4/10 vs a published author; Base beats v3 on reader/pacing/task (4.94/4.25/4.06 vs 3.56/3.00/2.88); length control broken in both directions — mid-section drafts at **0.18x** the reference span (553 vs 2,992 words) and full chapters looping into near-identical bulletins to the length cap (reward −4.02). Only **3/8 stories (37.5%)** landed inside a sane length dead zone.
+- **`mosv/reward_writing.py`:** added `length_fit_penalty` ([0, 2] on |output/reference word ratio| outside [0.80, 1.30], undershoot penalized harder) and `paragraph_repetition_penalty` ([0, 2.5]: near-duplicate paragraphs via difflib + digit-normalized template-opening loops that word-level 4-grams miss); both wired into `programmatic_penalty(..., ref_words=)` → they now flow automatically into GRPO rewards (`score_group_vs_reference`, used by `mosv/grpo.py`) and the v6 reference comparison path.
+- **`mosv/build_sft_v8_length_aware.py` (new):** Round-3 dataset builder — injects an explicit `Target length: approximately N words (±20%)` line into every training prompt derived from its own reference span (skips <100-word references, idempotent), dedupes by id, and upsamples the weak granularities (`MID_SECTION_ONLY`/`TWO_SECTIONS_PARTIAL`/`FULL_CHAPTER`) ×2. Built `data_review/qwen4b/v8_length_aware/`: **17,075 unique rows → 19,697 split rows** (stage1 6,556 + stage2 13,141), budget median 1,591 words. Rows keep the `prompt`+`reference` contract of `mosv.sft_experts --data`.
+- **`mosv/eval_novel_v5.py`:** per-row `out_words`/`ref_ratio` + `length_fit_stats()` (mean/median ratio, share inside the dead zone) in every future eval summary — deterministic, no judge calls, backward-compatible with cached scores.
+- **Tests:** new `tests/test_length_repetition.py` (12 tests incl. regression checks that the real SFT-v3 bulletin-loop and 553-word drafts are now flagged); full suite **119 passed**.
+
+---
+
 ## 2026-12-11 — `T-011` Closed: Round-2 Continual 2-Replica SFT (`874/874` Steps, `33.20M` Tokens), 2-Class Router & `MoSV-Story-Writer-SFT-v3-Q8_0.gguf`
 
 - **Completed Round-2 pure-VRAM 2-Replica SFT (`checkpoints/qwen4b/sft_1exp_ff512_round2`):**
