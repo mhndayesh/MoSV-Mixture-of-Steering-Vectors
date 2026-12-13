@@ -23,7 +23,6 @@ from __future__ import annotations
 import argparse
 import concurrent.futures
 import ctypes
-from ctypes import wintypes
 import hashlib
 import json
 import math
@@ -303,6 +302,7 @@ def build_or_load_disk_cache(
     max_tokens: int,
     max_examples: int = 0,
     seed: int = 42,
+    tok=None,
 ) -> DiskTokenDataset:
     cache_dir.mkdir(parents=True, exist_ok=True)
     sig_src = json.dumps(
@@ -324,7 +324,7 @@ def build_or_load_disk_cache(
         return DiskTokenDataset(bin_path, idx_arr)
 
     print(f"[cache] building disk token cache {bin_path.name} using multi-core CPU workers...", flush=True)
-    tok = AutoTokenizer.from_pretrained(base_dir)
+    tok = tok if tok is not None else AutoTokenizer.from_pretrained(base_dir)
     raw = []
     for p in paths:
         with p.open("r", encoding="utf-8") as f:
@@ -448,9 +448,15 @@ class BatchPrefetcher:
 # ---------------------------------------------------------------------------
 
 class OwnedJob:
-    """Windows Job Object (`KILL_ON_JOB_CLOSE`) so stopping the supervisor cleans up both GPU workers immediately."""
+    """Windows Job Object (`KILL_ON_JOB_CLOSE`) so stopping the supervisor cleans up both GPU workers immediately.
+    On Linux/macOS it is a no-op: workers are killed explicitly in run_supervisor's `finally`."""
 
     def __init__(self):
+        self.handle = None
+        if sys.platform != "win32":
+            return
+        from ctypes import wintypes
+
         class BASIC(ctypes.Structure):
             _fields_ = [
                 ("PerProcessUserTimeLimit", ctypes.c_int64),
@@ -493,6 +499,10 @@ class OwnedJob:
             raise ctypes.WinError(ctypes.get_last_error())
 
     def assign(self, proc: subprocess.Popen) -> None:
+        if self.handle is None:
+            return
+        from ctypes import wintypes
+
         if not self.api.AssignProcessToJobObject(self.handle, wintypes.HANDLE(int(proc._handle))):
             raise ctypes.WinError(ctypes.get_last_error())
 
@@ -732,8 +742,11 @@ def run_worker(args) -> None:
     device = "cuda:0"
     cap_gb = args.vram_cap_gpu0 if args.worker_rank == 0 else args.vram_cap_gpu1
     tot_gb = torch.cuda.get_device_properties(0).total_memory / (1024 ** 3)
-    frac = min(0.97, max(0.25, cap_gb / tot_gb))
-    torch.cuda.set_per_process_memory_fraction(frac, 0)
+    if sys.platform == "win32":  # WDDM eviction cliff; Linux CUDA has no such cliff, so use the whole card
+        frac = min(0.97, max(0.25, cap_gb / tot_gb))
+        torch.cuda.set_per_process_memory_fraction(frac, 0)
+    else:
+        cap_gb = tot_gb
 
     out_dir = Path(args.out_dir)
     cache_dir = out_dir / "_token_cache"
@@ -983,8 +996,10 @@ def run_supervisor(args) -> None:
     assert world_size in (1, 2), f"Expected 1 or 2 GPUs, got {gpu_ids}"
 
     steer_layers = tuple(int(x.strip()) for x in args.layers.split(",") if x.strip()) if getattr(args, "layers", "") else LAYERS
-    # len(steer_layers) * 3 matrices (gate, up, down) * 2560 * ff
-    n_params = len(steer_layers) * 3 * 2560 * args.ff
+    # len(steer_layers) * 3 matrices (gate, up, down) * hidden_size * ff (hidden_size read from the model, not hardcoded)
+    cfg = json.loads((Path(args.base_dir) / "config.json").read_text(encoding="utf-8"))
+    width = int(cfg.get("hidden_size") or cfg.get("text_config", {}).get("hidden_size") or 2560)
+    n_params = len(steer_layers) * 3 * width * args.ff
     slot_bytes = (((8 * 8) + (n_params * 4) + 63) // 64) * 64
     shm = shared_memory.SharedMemory(create=True, size=slot_bytes * max(2, world_size))
     with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
@@ -1000,10 +1015,13 @@ def run_supervisor(args) -> None:
                 env.pop(k, None)
             env["HIP_VISIBLE_DEVICES"] = str(phys_gpu)
             env["CUDA_VISIBLE_DEVICES"] = str(phys_gpu)
-            env["ROCM_SDK_TARGET_FAMILY"] = "gfx120X-all"
-            env["ROCM_BOOTSTRAP_DISABLE_DETECTION"] = "1"
-            env["TORCH_BLAS_PREFER_HIPBLASLT"] = "1"
-            env["PYTORCH_HIP_ALLOC_CONF"] = "garbage_collection_threshold:0.9,max_split_size_mb:128"
+            if torch.version.hip:  # AMD ROCm only
+                env["ROCM_SDK_TARGET_FAMILY"] = "gfx120X-all"
+                env["ROCM_BOOTSTRAP_DISABLE_DETECTION"] = "1"
+                env["TORCH_BLAS_PREFER_HIPBLASLT"] = "1"
+                env["PYTORCH_HIP_ALLOC_CONF"] = "garbage_collection_threshold:0.9,max_split_size_mb:128"
+            else:
+                env.setdefault("PYTORCH_CUDA_ALLOC_CONF", "expandable_segments:True")
             env["PYTHONUNBUFFERED"] = "1"
 
             cmd = [
@@ -1084,7 +1102,10 @@ def run_supervisor(args) -> None:
             try:
                 p.wait(timeout=5)
             except subprocess.TimeoutExpired:
-                subprocess.run(["taskkill.exe", "/PID", str(p.pid), "/T", "/F"], capture_output=True)
+                if sys.platform == "win32":
+                    subprocess.run(["taskkill.exe", "/PID", str(p.pid), "/T", "/F"], capture_output=True)
+                else:
+                    p.kill()
         try:
             shm.close()
             shm.unlink()
