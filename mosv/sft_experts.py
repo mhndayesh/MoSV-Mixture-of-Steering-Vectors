@@ -248,17 +248,17 @@ def forward_qwen3_steered(
 
     h = h_prefix.detach().requires_grad_(True)
     # Adaptive checkpoint stride for deep-start self-settled experts (first_grad_layer >= 14):
-    # - T <= 2560: no checkpoint (~10.9 GiB, ~8,600 tok/s across 2 GPUs)
-    # - 2560 < T <= 4096: checkpoint every 2nd layer (~10.6-11.1 GiB, +35% faster than full ckpt)
-    # - T > 4096: full checkpoint (safe up to 25k tokens)
-    if first_grad_layer >= 14 and T <= 2560:
+    # - T <= 2048: no checkpoint (~9.9-10.3 GiB, safe on 11.8 GiB display GPU 1 even with KL)
+    # - 2048 < T <= 3584: checkpoint every 2nd layer (~10.0-10.6 GiB)
+    # - T > 3584: full checkpoint (safe up to 25k tokens)
+    if first_grad_layer >= 14 and T <= 2048:
         for i in range(first_grad_layer, n_layers):
             o = all_layers[i](h, position_embeddings=pos_emb, position_ids=pos_ids)
             h = o[0] if isinstance(o, tuple) else o
         h_out = model.model.norm(h)
         return (h_out, h_base) if need_base else h_out
 
-    ckpt_stride = 2 if (first_grad_layer >= 14 and T <= 4096) else 1
+    ckpt_stride = 2 if (first_grad_layer >= 14 and T <= 3584) else 1
     for i in range(first_grad_layer, n_layers):
         lyr = all_layers[i]
         if ckpt_stride == 1 or ((i - first_grad_layer) % ckpt_stride == 0):
@@ -882,7 +882,7 @@ def run_worker(args) -> None:
                 global_step += 1
                 if global_step <= start_step:
                     continue
-                bins = partition_batch_lpt(train_ds, batch_idx, args.world_size, rank0_prefer_above=8192)
+                bins = partition_batch_lpt(train_ds, batch_idx, args.world_size, rank0_prefer_above=12288)
                 my_step_batches.append(bins[args.worker_rank])
 
             if not my_step_batches:
