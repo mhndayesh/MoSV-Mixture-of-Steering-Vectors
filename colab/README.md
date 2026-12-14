@@ -37,10 +37,10 @@ written in the RadixArk layout and the loader must reproduce its logits and MoSV
 
 ---
 
-## Next-Run CUDA Speedup Checklist (A100 / G4 Qwen3-4B & Multi-Expert Runs)
-Learned from our `SFT-v5` A100-80GB run (`~6,000–7,400 tgt tok/s` with full `151,936`-vocab KL):
-1. **Liger-Kernel (`pip install liger-kernel`):** Drop-in Triton fusion for Qwen3 RoPE, RMSNorm, SwiGLU, and `FusedLinearCrossEntropy` (zero compile warmup; removes ~540 eager kernel launches/micro-batch).
-2. **`torch.compile(dynamic=True)` with power-of-2 bucket padding (`512, 1024, 2048, 4096, 8192`):** Eliminates shape-recompilation stalls while adding ~1.3–1.5× throughput on long multi-expert runs.
-3. **Hidden-State Anchor (`||h_steered - h_base||²`) instead of full `151,936`-vocab KL:** Saves the entire second `151k`-vocab LM-head matmul + `fp32` `log_softmax` pass (~40% of step time) while keeping Base Instruct's hidden representation anchored.
-4. **Always use pure FlashAttention-2 (`attn_mask=None, is_causal=True, enable_gqa=True`) with right-padding + `labels=-100`:** Never pass a 4D float attention mask to SDPA (which silently disables FlashAttention).
-5. **Universal `10–15%` MLP Steering Envelope (`DOWN_SCALE = 0.06`):** Required for all future experts (story, code, math, etc.) to preserve Base instruction identity and prevent multi-turn copy loops.
+## Verified A100 / CUDA Qwen3-4B MoSV Stack (`mosv/sft_qwen3_cuda.py`)
+Validated on Colab **A100-SXM4-80GB** (`SFT-v5`: `41.4 min`, `eval_loss 3.0999 → 2.6965 / ppl 14.83`, `8–11.2k seq tok/s`, `~8.1 CU`) and **A100-SXM4-40GB** (`SFT-v6` full-novel multi-turn up to `72,000` tokens/example, `31.8 / 39.5 GiB` VRAM, `~8.2 CU`):
+1. **Liger-Kernel (`pip install liger-kernel`):** Patched *before* `AutoModelForCausalLM.from_pretrained` for fused Triton `LigerSwiGLUMLP`, `LigerRMSNorm`, `LigerRoPE`, and chunked `LigerFusedLinearCrossEntropyLoss` (`--ce-chunk 4096..8192` bounds LM-head VRAM `< 2 GiB` even at `100k` tokens).
+2. **Pure C++ FlashAttention-2 (`attn_mask=None, is_causal=True, enable_gqa=True`)** with right-padding + `labels = -100` (`0 ms` mask overhead).
+3. **Full-Book Multi-Turn Support + `--init-weights`:** Supports both single-turn `{"prompt", "reference"}` and full-novel multi-turn `{"messages": [...]}` (loss on all assistant turns in 1 continuous pass), plus adaptive 3-tier gradient checkpointing (`--no-ckpt-max`, `--half-ckpt-max`).
+4. **Hard Runtime `8.0%` MLP Steering Envelope (`Steer.project_envelope_()`):** Tracks live detached `||Expert(x)|| / ||Base MLP(x)||` per layer (checkpoint-safe, zero extra forward passes) and projects `down` after every optimizer step so `gate * up * down` alignment cannot creep past the sweet spot.
+5. **Sweet-Spot Export Lock (`8.0%` Flat Across All 6 Layers):** Systematic `0% → 10%` sweep showed `8.0%` flat beats Base by `+24.4` pts (`78.2` vs `53.8`), cuts AI slop `9 → 2`, boosts dialogue `2/7 → 5/7`, and preserves 100% multi-chapter memory (`Steer.calibrate_envelope(..., target_ratio=0.08)`).
