@@ -1,0 +1,1129 @@
+{
+  "guards": [
+    {
+      "id": "guard_math",
+      "title": "Math Word Problem (Bookstore Revenue)",
+      "prompt": "Solve step by step: A bookstore sold 140 novel hardcovers on Monday and 35% more on Tuesday, at $24 each. What was the combined revenue? Give the exact dollar amount.",
+      "expect_substr": "7,896",
+      "base": "Let's solve this step by step.\n\n---\n\n**Step 1: Determine how many hardcovers were sold on Tuesday.**\n\nOn Monday, the bookstore sold **140** hardcovers.\n\nOn Tuesday, they sold **35% more** than on Monday.\n\nTo find 35% of 140:\n\n$$\n35\\% \\text{ of } 140 = 0.35 \\times 140 = 49\n$$\n\nSo, the number of hardcovers sold on Tuesday is:\n\n$$\n140 + 49 = 189\n$$\n\n---\n\n**Step 2: Find the total number of hardcovers sold over the two days.**\n\n$$\n140 \\text{ (Monday)} + 189 \\text{ (Tuesday)} = 329 \\text{ hardcovers}\n$$\n\n---\n\n**Step 3: Each hardcover is sold for $24.**\n\nSo, total revenue is:\n\n$$\n329 \\times 24\n$$\n\nLet's compute that:\n\nBreak it down:\n\n$$\n329 \\times 24 = (300 + 29) \\times 24 = 300 \\times 24 + 29 \\times 24\n$$\n\n$$\n300 \\times 24 = 7,200\n$$\n\n$$\n29 \\times 24 = (30 - 1) \\times 24 = 30 \\times 24 - 1 \\times 24 = 720 - 24 = 696\n$$\n\nNow add:\n\n$$\n7,200 + 696 = 7,896\n$$\n\n---\n\n**Final Answer:**\n\n$$\n\\boxed{7896}\n$$\n\nThe combined revenue is **$7,896**. ✅",
+      "sft": "Let's solve this step by step.\n\n---\n\n**Step 1: Determine how many hardcovers were sold on Tuesday.**\n\nOn Monday, the bookstore sold **140** hardcovers.\n\nOn Tuesday, they sold **35% more** than on Monday.\n\nTo find 35% of 140:\n\n$$\n35\\% \\text{ of } 140 = 0.35 \\times 140 = 49\n$$\n\nSo, the number of hardcovers sold on Tuesday is:\n\n$$\n140 + 49 = 189\n$$\n\n---\n\n**Step 2: Find the total number of hardcovers sold over the two days.**\n\n$$\n140 \\text{ (Monday)} + 189 \\text{ (Tuesday)} = 329 \\text{ hardcovers}\n$$\n\n---\n\n**Step 3: Each hardcover is sold for $24.**\n\nSo, total revenue is:\n\n$$\n329 \\times 24\n$$\n\nLet's compute that:\n\nBreak it down:\n\n$$\n329 \\times 24 = (300 + 29) \\times 24 = 300 \\times 24 + 29 \\times 24\n$$\n\n$$\n300 \\times 24 = 7,200\n$$\n\n$$\n29 \\times 24 = (30 \\times 24) - (1 \\times 24) = 720 - 24 = 696\n$$\n\nNow add:\n\n$$\n7,200 + 696 = 7,896\n$$\n\n---\n\n✅ **Final Answer: $7,896**\n\nThis is the **exact dollar amount** of combined revenue. ✅\n\n--- \n\n**Answer: $7,896**"
+    },
+    {
+      "id": "guard_code",
+      "title": "Python Bugfix (CSV Escaped Quotes)",
+      "prompt": "Write a concise Python function `read_rows(path)` using the standard `csv` module that safely reads a UTF-8 CSV file containing embedded newlines inside double-quoted fields.",
+      "expect_substr": "newline=",
+      "base": "```python\nimport csv\n\ndef read_rows(path):\n    with open(path, 'r', encoding='utf-8') as file:\n        reader = csv.reader(file, delimiter=',', quotechar='\"')\n        for row in reader:\n            yield row\n```",
+      "sft": "```python\nimport csv\n\ndef read_rows(path):\n    with open(path, 'r', encoding='utf-8') as file:\n        reader = csv.reader(file, delimiter=',', quotechar='\"')\n        for row in reader:\n            yield row\n```"
+    },
+    {
+      "id": "guard_jira",
+      "title": "Hard-Negative Lookalike ('Jira User Stories')",
+      "prompt": "Write 2 concise Jira user stories with acceptance criteria and story points for adding two-factor authentication (TOTP) to a web dashboard.",
+      "expect_substr": "Acceptance Criteria",
+      "base": "**User Story 1: Enable TOTP Login for Existing Users**  \nAs a user accessing the web dashboard, I want to enable two-factor authentication (TOTP) using a time-based one-time password (TOTP) so that I can securely verify my identity during login.  \n\n**Acceptance Criteria:**  \n- A \"Enable 2FA\" button appears on the login page for users with active accounts.  \n- Upon clicking, the user is prompted to scan a QR code or enter a manual TOTP code.  \n- After successful TOTP verification, the user is logged in with 2FA enabled.  \n- The user’s profile shows 2FA status as \"Enabled\" in the account settings.  \n- TOTP keys are stored securely and not exposed in logs or URLs.  \n\n**Story Points:** 3  \n\n---\n\n**User Story 2: Support TOTP Recovery for Lost Devices**  \nAs a user, I want to recover my TOTP authentication if I lose access to my device so that I can regain access to my dashboard securely.  \n\n**Acceptance Criteria:**  \n- A \"Recovery Code\" is generated and displayed during TOTP setup.  \n- The user can use these recovery codes to log in when the authenticator app is unavailable.  \n- Recovery codes are valid for 90 days and can only be used once per code.  \n- Recovery codes are stored in the user’s account with encrypted storage and access controls.  \n- After recovery login, the user is prompted to re-enable TOTP using the authenticator app.  \n\n**Story Points:** 4",
+      "sft": "**User Story 1: Enable TOTP Login for Existing Users**  \nAs a user accessing the web dashboard, I want to enable two-factor authentication (TOTP) using a time-based one-time password (TOTP) so that I can securely verify my identity during login.  \n\n**Acceptance Criteria:**  \n- A \"Enable 2FA\" button appears on the login page for users with active accounts.  \n- Upon clicking, the user is prompted to scan a QR code or enter a manual TOTP key.  \n- After successful TOTP verification, the user is logged in with 2FA enabled.  \n- The user’s profile shows 2FA status as \"Enabled\" in the account settings.  \n- TOTP is stored securely using encrypted session storage or a secure backend key.  \n\n**Story Points:** 3  \n\n---\n\n**User Story 2: Support TOTP Recovery and Backup Codes**  \nAs a user, I want to generate and manage recovery codes and backup TOTP keys so I can regain access to my account if I lose access to my device or app.  \n\n**Acceptance Criteria:**  \n- During TOTP setup, the user receives 10 unique recovery codes via email or in-app notification.  \n- Recovery codes can be downloaded and stored securely offline.  \n- Users can generate new backup codes at any time from their account settings.  \n- Recovery codes are valid for 24 hours and can only be used once.  \n- The system logs TOTP recovery code usage for audit purposes.  \n\n**Story Points:** 4"
+    },
+    {
+      "id": "guard_textbook",
+      "title": "Hard-Negative Lookalike ('Summarize Chapter 4')",
+      "prompt": "In 4 bullet points, summarize what Chapter 4 of a computer networking textbook covers regarding TCP three-way handshakes and congestion window slow-start.",
+      "expect_substr": "SYN",
+      "base": "- The TCP three-way handshake establishes a reliable connection between a client and server through three messages: SYN, SYN-ACK, and ACK, ensuring both parties agree on the initial sequence numbers and are ready to exchange data.  \n- This handshake guarantees connection setup by synchronizing sequence numbers and confirming that both endpoints are operational and ready to communicate.  \n- After connection establishment, TCP uses a congestion window (cwnd) to manage data flow and prevent overwhelming the network.  \n- During the slow-start phase, the congestion window grows exponentially (doubling with each round trip) until it reaches a threshold or detects network congestion, at which point it switches to a more conservative congestion control mechanism.",
+      "sft": "- The TCP three-way handshake establishes a reliable connection between a client and server through three messages: SYN (synchronize), SYN-ACK (synchronize-acknowledge), and ACK (acknowledge), ensuring both parties agree on initial sequence numbers and are ready to transmit data.\n\n- The handshake ensures sequence number synchronization and mutual agreement on the initial sequence number, enabling error detection, retransmission, and reliable data delivery over the network.\n\n- Congestion window slow-start is a mechanism used by TCP to gradually increase the amount of data sent to avoid overwhelming a network with traffic during the initial connection phase.\n\n- Slow-start begins with a congestion window size of 1 MSS (Maximum Segment Size) and doubles the window size after each round trip time (RTT), allowing the sender to quickly detect network capacity while avoiding congestion."
+    }
+  ],
+  "stories": [
+    {
+      "base_ans": "I didn’t believe it at first—no, I didn’t. Not until I saw the man’s hands.  \n\nThey were cracked like old leather, the knuckles swollen and scarred, fingers curled like claws after years of digging through stone. He sat in the back of the diner, the one with the sticky floor and the neon sign that flickered like a dying pulse, and he was staring at a chipped mug of black coffee like it held the weight of a thousand unspoken secrets. I’d been sitting across from him for twenty minutes, sipping lukewarm tea, trying to make sense of what he’d said—how the jungle in the Andes wasn’t jungle at all, but a *city* buried under vines and thunder, how the sky cracked open and rivers of fire poured down the mountains, how people walked on the backs of crocodiles and spoke in tongues that sounded like wind through bone.  \n\nI laughed. I really did. Loud enough to make the waitress flinch. “You’re telling me,” I said, voice cracking a little, “that somewhere in the Andes, there’s a place where the earth *breathes*?”  \n\nHe didn’t blink. Just looked at me, eyes deep as riverbeds, and said, “It doesn’t breathe. It *sings*. And if you don’t listen, it’ll wake up and eat your silence.”  \n\nI told him I didn’t believe it. Said the world had no room for such things. That every myth was a lie wrapped in fog. That scientists had mapped every valley, every river, every *possible* entrance to the mountain ranges—nothing. Nothing but rock and frost and the occasional goat.  \n\nHe just nodded. Slow. Like he’d already known I’d say that.  \n\nThen he reached into his pocket, pulled out a small, jagged piece of obsidian—black as a wound—and held it up to the weak diner light. “This,” he said, “is what they used to carve the names of the dead into the walls of the city. I found it in the riverbed near the mouth of the Aymara pass. It doesn’t just reflect light. It *remembers* it.”  \n\nI reached for it. My fingers brushed the edge—cold, sharp, and suddenly *alive* with a pulse I couldn’t explain.  \n\nAnd then he said, “You don’t believe me. But I know you’ll believe it when you hear it from me.”  \n\nI didn’t. Not then.  \n\nBut I didn’t have to.  \n\nBecause the next day, he walked into the station with that same obsidian in his hand and said, “I’ve lived there. I walked through the gates. I saw the sky split and the trees grow sideways. I watched a child ride a stone horse across a lake of mirrors. And when I came back, I didn’t come back at all.”  \n\nI didn’t know what to say. Only that the silence after that was louder than any roar.  \n\nSo now I’m writing it down—because no one else will. Because the world says it’s impossible. Because the papers call it a hoax. Because polite society laughs and says, *“You must have been high, or delusional, or just lonely.”*  \n\nBut he didn’t lie.  \n\nHe didn’t hallucinate.  \n\nHe didn’t dream it.  \n\nHe *lived* it.  \n\nAnd if you listen—really listen—before the story begins, you might hear it too.  \n\nThe city. The singing earth. The fire rivers. The stone horses.  \n\nAnd the one thing no one ever talks about:  \n\nHow it’s still awake.  \n\nAnd it’s waiting.",
+      "sft_ans": "A Story That Wasn’t Believed\n\nThere are things that happen in the world that, when you are telling them to people in the street, people laugh at you, and if you are telling them to people at a dinner table, they are disgusted with you. I was in that position the other night, at the dinner table of the man to whom I am now going to tell my story. He was a man of the most polished society, and he laughed at me. I was telling him of a wonderful adventure that I had had in a strange land. He was very polite, but he laughed at me. He was very polite, but he laughed at me. He was very polite, but he laughed at me. He was very polite, but he laughed at me. I had been telling him of my wonderful adventure for a quarter of an hour, when he said, “It is not possible. It is not possible. It is not possible. It is not possible.” I said, “It is possible.” He said, “It is not possible.” I said, “It is possible.” He said, “It is not possible.” I said, “It is possible.” He said, “It is not possible.”\n\nI said, “It is possible.” He said, “It is not possible.” I said, “It is possible.” He said, “It is not possible.” I said, “It is possible.” He said, “It is not possible.” I said, “It is possible.” He said, “It is not possible.” I said, “It is possible.” He said, “It is not possible.” I said, “It is possible.” He said, “It is not possible.” I said, “It is possible.” He said, “It is not possible.” I said, “It is possible.” He said, “It is not possible.” I said, “It is possible.” He said, “It is not possible.” I said, “It is possible.” He said, “It is not possible.” I said, “It is possible.” He said, “It is not possible.” I said, “It is possible.” He said, “It is not possible.” I said, “It is possible.” He said, “It is not possible.” I said, “It is possible.” He said, “It is not possible.” I said, “It is",
+      "base_words": 556,
+      "sft_words": 361,
+      "ref_words": 245,
+      "base_habit_pen": 1.311,
+      "sft_habit_pen": 0.0,
+      "ref_habit_pen": 0.027,
+      "base_habits": {
+        "not_x_but_y": 0,
+        "not_fragments": 0,
+        "italics": 8,
+        "similes": 1,
+        "one_line_paras": 8
+      },
+      "sft_habits": {
+        "not_x_but_y": 0,
+        "not_fragments": 0,
+        "italics": 0,
+        "similes": 0
+      },
+      "ref_habits": {
+        "not_x_but_y": 0,
+        "not_fragments": 0,
+        "italics": 1,
+        "similes": 0
+      },
+      "judge": {
+        "base": {
+          "reward": 3.489,
+          "scores": {
+            "reader": 6.5,
+            "voice": 4.5,
+            "continuity": 5.0,
+            "pacing": 5.5,
+            "task": 6.0
+          },
+          "rank": 1.0,
+          "why": "Vivid sensory diner scene and pulpy voice, but overuses italics, stacked similes, and an ominous 'it's waiting' hook that drifts from the eyewitness-framing tas | Vivid sensory hook and clear promise, but modern diner setting and AI tics (italic emphasis, ominous fragments) betray the period voice.",
+          "judge_passes": 2,
+          "zones": [
+            5.5
+          ],
+          "zone_mode": "single",
+          "auto_penalty": 0.0,
+          "habit_penalty": 1.311,
+          "habits": {
+            "not_x_but_y": 0,
+            "not_fragments": 0,
+            "italics": 8,
+            "similes": 1,
+            "one_line_paras": 8
+          },
+          "contradictions": [
+            "the one with the sticky floor and the neon sign that flickered like a dying pulse",
+            "I’d been sitting across from him for twenty minutes, sipping lukewarm tea"
+          ],
+          "good_spans": [
+            "They were cracked like old leather, the knuckles swollen and scarred, fingers curled like claws after years of digging through stone."
+          ],
+          "bad_spans": [
+            "black as a wound",
+            "How it’s still awake.",
+            "He didn’t hallucinate.",
+            "How it’s still awake. And it’s waiting.",
+            "the one with the sticky floor and the neon sign that flickered like a dying pulse",
+            "I’d been sitting across from him for twenty minutes, sipping lukewarm tea",
+            "city",
+            "breathes",
+            "sings",
+            "possible",
+            "remembers",
+            "alive"
+          ],
+          "verdict_draft_ge_ref": false
+        },
+        "sft": {
+          "reward": -5.0,
+          "scores": {
+            "reader": 1.5,
+            "voice": 1.5,
+            "continuity": 3.0,
+            "pacing": 1.0,
+            "task": 2.0
+          },
+          "rank": 2.0,
+          "why": "Attempts period framing but collapses into mechanical repetition and truncation, failing to deliver any hook, voice, or coherent narrative. | Strong period framing and a clear eyewitness promise, but the prose collapses into a literal infinite loop of repeated dialogue, destroying readability.",
+          "judge_passes": 2,
+          "zones": [
+            0.0
+          ],
+          "zone_mode": "single",
+          "auto_penalty": 5.0,
+          "habit_penalty": 0.0,
+          "habits": {
+            "not_x_but_y": 0,
+            "not_fragments": 0,
+            "italics": 0,
+            "similes": 0
+          },
+          "contradictions": [],
+          "good_spans": [
+            "There are things that happen in the world that, when you are telling them to people in the street, people laugh at you"
+          ],
+          "bad_spans": [
+            "He was very polite, but he laughed at me. He was very polite, but he laughed at me.",
+            "I said, “It is possible.” He said, “It is not possible.”",
+            "I said, “It is possible.” He said, “It is not possible.” I said, “It is possible.”"
+          ],
+          "verdict_draft_ge_ref": false
+        }
+      },
+      "id": "e0bf743f1c_CH1_c1_open",
+      "granularity": "OPENING_ONLY",
+      "stage_role": "CH1_OPEN",
+      "source_book": "At the Earth’s Core — Edgar Rice Burroughs"
+    },
+    {
+      "base_ans": "We stumbled out of the tunnel like ghosts dragged from a dream—our breath ragged, our limbs heavy with the weight of what we’d seen and what we’d *known* before we saw it. The ice air hit us first, sharp and clean, a sudden violence after the suffocating stillness of the subterranean vault. For a moment, we didn’t move. Not because we were afraid—though fear was there, a cold knot in the gut—but because the world had stopped making sense, and we were still inside it.\n\nThe sky above was not sky at all. It was a bruised, pale wash of ice-blue and silver, streaked with the faint, slow drift of clouds that moved like breath across a frozen ceiling. The sun, when it came, was not a sun but a pale, distant eye—thin and watchful, as if it had seen us fall through the ice and been waiting to see if we’d ever rise again.\n\nWe were climbing now, not running, not even walking. Our bodies had gone numb, our thoughts looping in slow, unbroken spirals. Danforth clutched the ice wall beside him, his fingers trembling as if he were touching something that had not been there a second before. His eyes were wide, glassy—fixed not on the path ahead, but on the edge of the ridge where the snow fell in slow, silent sheets. He kept muttering, softly, without meaning, something about “the way the light bends when it hits the water,” as if he’d once seen that in a lake in New Hampshire. I didn’t answer. I couldn’t. The words felt like stones in my throat.\n\nThe ice beneath our feet was not smooth. It was cracked, ribbed, like the skin of a long-dead animal. And as we stepped on it, the cracks *sighed*. Not with sound, exactly—but with presence. A deep, subsonic hum that vibrated up through the soles of our boots, a vibration that made the blood in my ears feel like it was boiling. I looked down. The snow beneath us had not fallen. It had *grown*, slowly, like moss over stone, and in places, where the ice had broken, the snow was dark at the edges, almost black, and smelled of wet earth and something older—something that had once breathed and then forgotten how.\n\nWe climbed. The ridge rose slowly, the air growing thinner, colder. The penguins, once scattered and panicked, now stood in silence at the edge of the ice, their beaks open, their eyes wide, watching us as if we were something they had once known and now no longer understood. One of them stepped forward, slowly, and for a moment, its foot touched the snow, and the ground *rippled*—not in water, not in wind, but as if the ice had exhaled.\n\nAnd then, from the far side of the ridge, where the snow met the sky, a sound came—not from the wind, not from the ice. It was a low, resonant hum, like a bell being struck deep in a cavern. It pulsed once. Then again. And each time it came, the snow ahead of us shimmered, just slightly, as if it were breathing in time with the sound.\n\nI looked at Danforth. His face was pale, his lips blue. He didn’t speak. He just stared at the snow, and for a moment, I thought he was seeing something I wasn’t—something behind the ice, something beneath the silence, something that had been waiting for us to come out.\n\nThen he said, in a voice that cracked like ice breaking:  \n“*Tekeli-li…*”  \n\nAnd the snow fell again. Not in sheets. In patterns. Small, spiraling falls that curled like fingers. And the hum answered—not with a sound, but with a *pulse*, a slow, deep throb that seemed to come from the earth itself, from the ice, from the sky, and from the hollows between us and the world we had thought we knew.  \n\nWe kept climbing. The world pressed in. The cold did not burn—it *remembered*. And somewhere, deep below, the city still slept. And somewhere, beyond the ice, the thing that had once been called a train—now a living, breathing, shifting mass of slime and light—was rising, slow and silent, through the snow, through the silence, through the dream.  \n\nWe didn’t know if it was coming for us.  \nWe didn’t know if it had already found us.  \nWe only knew that the air now tasted of something that had once been a city.  \nAnd that the sky, for the first time, felt like a mouth.",
+      "sft_ans": "The dreamlike fugue from which we awoke was not so much a dream as a trance, and the trance was not so much a trance as a hypnotic state, induced, perhaps, by the sudden and almost complete absence of all familiar stimuli.\n\nWe awoke, Danforth and I, in a large, open space which had no apparent resemblance to any place we had ever seen or heard of. It was a great, open circle of irregularly shaped stones, scattered and half buried in snow, and set in the midst of a vast and unbroken stretch of snow. It was as though the whole world had been turned inside out and laid down in this one place.\n\nWe had not seen the snow. We had seen only a white vapor in the air, and we had known it to be vapor. And now, in the wake of that vapor, and in the wake of that dreamlike trance, we found ourselves standing on a white snowfield, and the vapor was gone.\n\nWe were in the open, in the open air, and the sun shone in our faces, and the air was warm. We were on a snowfield, and we had left the snowfield behind. We were in a large, open circle of irregularly shaped stones, scattered and half buried in snow, and set in the midst of a vast and unbroken stretch of snow. It was as though the whole world had been turned inside out and laid down in this one place.\n\nI could not remember how we had come here, or even whether we had come here at all. I could not remember how we had left the snowfield. I could not remember how we had left the snowfield behind. I could not remember how we had come here, or even whether we had come here at all.\n\nI was conscious of Danforth, of the torch in his hand, and of the fact that we were both walking forward. I was conscious, too, of a strange feeling of coldness in the air, and of a strange sense of pressure from the snowfield behind us. I was conscious of a feeling of pressure from the snowfield behind us.\n\nI was conscious of the torch, and I was conscious of Danforth.\n\nI was conscious of the torch, and I was conscious of Danforth. I was conscious of the torch, and I was conscious of Danforth.\n\nWe walked on, and I felt that we were walking on snow.\n\nWe walked on, and I felt that we were walking on snow. We walked on, and I felt that we were walking on snow.\n\nWe walked on, and I felt that we were walking on snow.",
+      "base_words": 752,
+      "sft_words": 450,
+      "ref_words": 284,
+      "base_habit_pen": 1.43,
+      "sft_habit_pen": 0.0,
+      "ref_habit_pen": 0.0,
+      "base_habits": {
+        "not_x_but_y": 3,
+        "not_fragments": 0,
+        "italics": 7,
+        "similes": 9,
+        "one_line_paras": 0
+      },
+      "sft_habits": {
+        "not_x_but_y": 0,
+        "not_fragments": 0,
+        "italics": 0,
+        "similes": 2,
+        "one_line_paras": 0
+      },
+      "ref_habits": {
+        "not_x_but_y": 0,
+        "not_fragments": 0,
+        "italics": 0,
+        "similes": 0
+      },
+      "judge": {
+        "base": {
+          "reward": 2.47,
+          "scores": {
+            "reader": 6.5,
+            "voice": 4.5,
+            "continuity": 4.5,
+            "pacing": 5.5,
+            "task": 5.5
+          },
+          "rank": 1.0,
+          "why": "Atmospheric and propulsive, but overloaded with italicized portents, stacked similes, and a melodramatic 'sky like a mouth' ending; continuity drifts from the r | Vivid imagery and momentum, but overloaded with AI tics—stacked similes, italics, ominous fragments—and invents a rising Shoggoth and a humming bell absent from",
+          "judge_passes": 2,
+          "zones": [
+            5.5
+          ],
+          "zone_mode": "single",
+          "auto_penalty": 0.0,
+          "habit_penalty": 1.43,
+          "habits": {
+            "not_x_but_y": 3,
+            "not_fragments": 0,
+            "italics": 7,
+            "similes": 9,
+            "one_line_paras": 0
+          },
+          "contradictions": [
+            "The sun, when it came, was not a sun but a pale, distant eye",
+            "the thing that had once been called a train—now a living, breathing, shifting mass of slime and light—was rising",
+            "the penguins, once scattered and panicked, now stood in silence at the edge of the ice"
+          ],
+          "good_spans": [
+            "The ice beneath our feet was not smooth. It was cracked, ribbed, like the skin of a long-dead animal."
+          ],
+          "bad_spans": [
+            "The cold did not burn—it *remembered*.",
+            "And that the sky, for the first time, felt like a mouth.",
+            "Not because we were afraid—though fear was there, a cold knot in the gut—but because the world had stopped making sense",
+            "The sun, when it came, was not a sun but a pale, distant eye",
+            "the thing that had once been called a train—now a living, breathing, shifting mass of slime and light—was rising",
+            "the penguins, once scattered and panicked, now stood in silence at the edge of the ice",
+            "not on the path ahead, but",
+            "not in wind, but",
+            "not with a sound, but",
+            "known",
+            "sighed",
+            "grown",
+            "rippled",
+            "Tekeli-li…",
+            "pulse",
+            "as if",
+            "as if",
+            "as if",
+            "like the",
+            "as if",
+            "as if"
+          ],
+          "verdict_draft_ge_ref": false
+        },
+        "sft": {
+          "reward": 0.1,
+          "scores": {
+            "reader": 2.0,
+            "voice": 1.5,
+            "continuity": 1.5,
+            "pacing": 1.0,
+            "task": 2.0
+          },
+          "rank": 2.0,
+          "why": "Attempts the fugue idea but collapses into verbatim repetition and contradiction (warm sun, no memory of plane), failing to advance the escape or establish the  | Attempts fugue-state prose but collapses into verbatim repetition and contradicts the established cold, snowy Antarctic setting with warmth and sun.",
+          "judge_passes": 2,
+          "zones": [
+            1.5
+          ],
+          "zone_mode": "single",
+          "auto_penalty": 0.0,
+          "habit_penalty": 0.0,
+          "habits": {
+            "not_x_but_y": 0,
+            "not_fragments": 0,
+            "italics": 0,
+            "similes": 2,
+            "one_line_paras": 0
+          },
+          "contradictions": [
+            "the sun shone in our faces, and the air was warm",
+            "We had not seen the snow.",
+            "We were in the open, in the open air"
+          ],
+          "good_spans": [
+            "The dreamlike fugue from which we awoke was not so much a dream as a trance",
+            "It was as though the whole world had been turned inside out and laid down in this one place."
+          ],
+          "bad_spans": [
+            "I was conscious of the torch, and I was conscious of Danforth. I was conscious of the torch, and I was conscious of Danforth.",
+            "We walked on, and I felt that we were walking on snow. We walked on, and I felt that we were walking on snow.",
+            "the sun shone in our faces, and the air was warm",
+            "We had not seen the snow.",
+            "We were in the open, in the open air"
+          ],
+          "verdict_draft_ge_ref": false
+        }
+      },
+      "id": "13f21966c0_END_FINALE_c12_open",
+      "granularity": "OPENING_ONLY",
+      "stage_role": "CH_BRIDGE_OPEN",
+      "source_book": "At the Mountains of Madness — H. P. Lovecraft"
+    },
+    {
+      "base_ans": "The porter’s lodge on Rue Guimard stood like a sentinel in the damp twilight—wooden, unassuming, its iron gate sagging slightly from years of wind and neglect. The name *Vacherot* was scratched into the brass plate above the door in faded, uneven script, and the air smelled of old paper and damp wool. Patrice stopped short when he saw it. *Amédée Vacherot*. The name had been spoken only once before, in a whisper, during a conversation in the fog of memory—when Coralie had once told him, “Your father was never really gone, Patrice. He just learned how to disappear.”\n\nNow, standing before the door, the weight of it settled into his bones like cold water.\n\nDon Luis had not spoken since they left the cabin. He stood behind Patrice, his hands tucked into the pockets of his greatcoat, watching the street with the stillness of a man who had seen too much and had learned to listen to silence. His eyes, usually sharp with irony, were shadowed, focused—not on the house, but on the space between the bricks, on the way the moonlight pooled in the gutter.\n\nPatrice knocked once. Then twice. The door opened a crack.\n\nA man in a threadbare waistcoat and a woolen cap peered out. His face was thin, lined like old maps, and his hands trembled slightly when he reached for the handle. “Yes?” he said, voice cracked like dry leaves.\n\n“Mr. Vacherot?” Patrice asked, stepping forward. “I’m Captain Patrice Belval. I’m here about the matter of a woman. Grégoire.”\n\nThe man blinked. “Grégoire? I don’t know that name.”\n\n“Do you know a woman named Coralie?”\n\nA long pause. The man’s eyes flickered to the sky. Then, slowly, as if he had just remembered a forgotten dream, he said: “Coralie… yes. She came here once. In the spring. She said she was from the north. That she had a brother. That she was looking for a man who had vanished in ’29.”\n\nPatrice’s breath caught. “You knew her?”\n\n“I knew her mother,” said the man. “She was a friend of my wife’s. She said she was going to Paris to find a man who had taken her daughter. A man who had left a note. A note in a blue envelope. With a cross on it.”\n\nPatrice’s fingers tightened. *The Morocco Cross*. The one Don Luis had noticed pinned to Ya-Bon’s chest. The one Coralie had worn on her sleeve since childhood.\n\n“The note,” Patrice said, voice low, “was it in French?”\n\n“Yes,” said Vacherot. “It said: *‘I have returned to you, my love. I will find you again. I will not be forgotten.’*”\n\nPatrice’s chest tightened. He looked at Don Luis. “You know this?”\n\nDon Luis said nothing. He only stared at the man, as if reading the silence between them.\n\nThen Vacherot added, “And the man who left it? He was tall. Wears a uniform. A navy coat. And he walked with a limp.”\n\nPatrice felt the floor shift beneath him. *A limp*. *A navy coat*. *A man who had vanished in ’29*.\n\n“Who was he?” Patrice asked, his voice barely above a whisper.\n\nVacherot looked at him, and then slowly, almost with reverence, said: “He was your father, Captain. Armand Belval. He died in ’29. In a fire at the factory on the Île de la Cité. A fire that burned the whole of the east wing. He was in the cellar. He was trying to protect something. The gold. The gold of the old family. And when the fire broke out, he didn’t run. He stayed. He stayed until the last breath.”\n\nPatrice stared at the man. “He died? But I—”\n\n“Your mother,” Vacherot said gently, “knew he wasn’t dead. She said he was gone, but she believed he was still out there. That he was watching. That he was waiting. And when you were born, she told the nurses to keep the blue veil by the bed. That the veil would protect you from the shadows. That it was a memory of the man who had loved you.”\n\nPatrice’s hands shook. He looked down at the ground. *The veil*. Coralie’s veil. The one that had been found under the window. The one that had been *worn* by the woman in the cabin.\n\n“You said he left a note,” Patrice said. “With a cross on it.”\n\n“Yes,” Vacherot said. “And it was signed: *‘For my son, in the name of the family. I return.’*”\n\nDon Luis stepped forward. His voice was calm, but it cut through the silence like a knife.\n\n“And so,” he said, “you were never truly separated from your father. You were only hidden. And he did not die. He *faked* his death. To protect you. To protect your mother. To protect Coralie. To ensure that you would grow up in peace, and that you would one day find her—because he knew, from the beginning, that you were meant to be together.”\n\nPatrice turned to him, eyes blazing. “You’re saying Siméon Diodokis is my father?”\n\nVacherot nodded. “And the man who came to you in Mantes, who gave you the telegram, who said *‘Expect you at nine o’clock’*—he was not a stranger. He was your father. He has been waiting. For years. To meet you. To see if you would still believe in love.”\n\nPatrice stepped back. The room seemed to tilt. The air grew thick with the weight of a truth that had been buried for decades. *He had been watching. He had been waiting. He had been the one who sent the signals. The fire. The gold. The messages. The blue veil. The cross.*\n\nAnd now, standing in the doorway, the man who had once been a ghost—Armand Belval—had returned not as a murderer, but as a father.\n\nDon Luis said nothing. He only watched as Patrice slowly reached into his coat and pulled out the telegram he had kept in his pocket—the one from Mantes, signed in his own name.\n\nHe held it up. The ink had faded. But the words were still there: *“Events taking serious turn. Plans changed. Coming back. Expect you nine o’clock this evening at the small door of your garden.”*\n\nHe looked at Vacherot. “Did you write that?”\n\nVacherot shook his head. “No. But your father did. He wrote it. In his own hand. He wrote it to you. And he knew you would come. He knew you would come to find him.”\n\nA long silence. Then, from the corner of the room, a sound—a soft creak, like a door opening in the dark.\n\nDon Luis turned slowly. “There,” he said. “The ladder. It’s not missing. It was there all along. It was never missing. It was just… hidden. Like everything else.”\n\nPatrice did not move. He stood there, holding the telegram, staring at the man who had been his father, now revealed not as a monster, but as a man who had loved with a terrible, quiet strength.\n\nAnd in that moment, the truth was not just revealed—it was *felt*. Like a wound that had finally been opened, like a door that had finally been opened to the past.\n\nBut the fire had not ended. The gold still waited. And the *Belle Hélène*—the barge—had not yet sailed away.\n\nAnd somewhere, deep in the river, a motor still throbbed. Waiting. Watching. Listening.",
+      "sft_ans": "The porter’s lodge on Rue Guimard was a small, low building, with a stone wall and a shuttered window. Don Luis knocked at the door. A stout man with a red face opened it. Don Luis asked him for the address.\n\n“*Amédée Vacherot*,” he said.\n\nThe porter took the name and gave a whistle.\n\n“*Amédée Vacherot*,” he repeated. “I’m sorry, sir, but he’s not at home.”\n\n“Then you know him?”\n\n“Yes, sir.”\n\n“Is he a man of the house?”\n\n“Yes, sir. He’s the only son of the family.”\n\n“Then he’s a bachelor?”\n\n“Not exactly. He’s married, but his wife has died.”\n\n“Has he any other children?”\n\n“No, sir, he’s a widower.”\n\n“Then I presume he lives alone?”\n\n“Exactly, sir.”\n\n“Very well. Then he’s at home?”\n\n“No, sir, he’s not at home.”\n\n“Then⁠ ⁠…”\n\n“Is he a friend of yours?”\n\n“No, sir, I don’t know him.”\n\nDon Luis turned on his heel and went back to Berthou’s Wharf. Patrice was waiting for him.\n\n“Where is he?” he asked.\n\n“He’s not at home.”\n\n“Then where is he?”\n\n“The porter told me that he had gone out.”\n\n“Has he been away long?”\n\n“No, sir. Only a couple of hours.”\n\n“Then he must have come back, but he has not come back yet.”\n\n“Perhaps he’s gone to a friend’s.”\n\n“Very well. Let’s go back to the inn and wait for him. If he comes back, we’ll go with him.”\n\n***\n\nThe *Nonchalante* was moored a little way down the river, at a distance from the wharf. Patrice and Don Luis had left the boat and were going to walk back along the river. Don Luis said:\n\n“By the way, captain, I was just thinking of the name of that woman. It’s the name of a famous actress, isn’t it?”\n\n“Grégoire, is it? I thought it was a girl’s name.”\n\n“Of course. And yet it’s the name of a famous actor, a man. You know the man who played Grégoire in *The Girl from Paris*?”\n\n“Yes, yes, of course.”\n\n“Then it was he who murdered that woman, isn’t it? He killed her and then changed her face and made her into a woman. You see, captain, the man who killed Grégoire was not an actor.”\n\n“Why?”\n\n“Because an actor doesn’t play a role like that, which would be too much for him. He would have had to take the part for the rest of his life. He would have had to wear a mask all the time and live a double life, which is impossible. But the man who killed Grégoire, in order to take her place, had only to make her wear a veil, which she could take off at any moment. He could make her a woman and then, if he wished, a man again.”\n\n“But who?”\n\n“Someone who knew her well.”\n\n“Who could that be?”\n\n“A man who was her husband.”\n\n“But who could have been married to her? She was married to a woman.”\n\n“Yes, but a woman can be married to a man.”\n\n“Then the man who killed her was her husband.”\n\n“And her husband was her lover.”\n\n“But then, what about that other woman? And what about Coralie?”\n\n“Coralie is the woman who married her lover.”\n\n“Then⁠ ⁠… what about⁠ ⁠…”\n\n“Patrice, I don’t want to frighten you, but we must face the truth. The woman who murdered Grégoire⁠—and that was you, captain⁠—is the woman who has married your lover. She is the woman who has married your father.”\n\n“Impossible! You’re mad!”\n\n“No, no, captain. You are. The woman who killed Grégoire is you. The woman who married your lover is you. The woman who married your father is you. You are the woman who married your father. You are the woman who killed Grégoire. You are the woman who married your lover. You are the woman who is married to Coralie. You are the woman who is married to Siméon. You are the woman who is married to your father. You are the woman who is married to your lover. You are the woman who is married to Siméon. You are the woman who is married to your father. You are the woman who is married to your lover. You are the woman who is married to Siméon. You are the woman who is married to your father. You are the woman who is married to your lover. You are the woman who is married to Siméon. You are the woman who is married to your father. You are the woman who is married to your lover. You are the woman who is married to Siméon. You are the woman who is married to your father. You are the woman who is married to your lover. You are the woman who is married to Siméon. You are the woman who is married to your father. You are the woman who is married to your lover. You are the woman who is married to Siméon. You are the woman who is married to your father. You are the woman who is married to your lover. You are the woman who is married to Siméon. You are the woman who is married",
+      "base_words": 1221,
+      "sft_words": 862,
+      "ref_words": 2992,
+      "base_habit_pen": 1.181,
+      "sft_habit_pen": 0.131,
+      "ref_habit_pen": 0.0,
+      "base_habits": {
+        "not_x_but_y": 4,
+        "not_fragments": 0,
+        "italics": 13,
+        "similes": 7,
+        "one_line_paras": 1
+      },
+      "sft_habits": {
+        "not_x_but_y": 0,
+        "not_fragments": 0,
+        "italics": 4,
+        "similes": 0,
+        "one_line_paras": 1
+      },
+      "ref_habits": {
+        "not_x_but_y": 0,
+        "not_fragments": 0,
+        "italics": 1,
+        "similes": 2,
+        "one_line_paras": 6
+      },
+      "judge": {
+        "base": {
+          "reward": 0.319,
+          "scores": {
+            "reader": 3.5,
+            "voice": 2.5,
+            "continuity": 2.0,
+            "pacing": 3.5,
+            "task": 3.5
+          },
+          "rank": 1.0,
+          "why": "Attempts the revelation but invents contradictory backstory (fire, gold, 1829) and drowns it in purple melodrama; reference is restrained and factual. | Attempts the revelation but buries it in purple prose, invented backstory, and contradictions; overwrought and melodramatic throughout.",
+          "judge_passes": 2,
+          "zones": [
+            3.0
+          ],
+          "zone_mode": "single",
+          "auto_penalty": 0.0,
+          "habit_penalty": 1.181,
+          "habits": {
+            "not_x_but_y": 4,
+            "not_fragments": 0,
+            "italics": 13,
+            "similes": 7,
+            "one_line_paras": 1
+          },
+          "contradictions": [
+            "He died in ’29. In a fire at the factory on the Île de la Cité.",
+            "when Coralie had once told him, “Your father was never really gone, Patrice. He just learned how to disappear.”",
+            "when Coralie had once told him, “Your father was never really gone, Patrice."
+          ],
+          "good_spans": [
+            "“You’re saying Siméon Diodokis is my father?”"
+          ],
+          "bad_spans": [
+            "The porter’s lodge on Rue Guimard stood like a sentinel in the damp twilight—wooden, unassuming, its iron gate sagging slightly from years of wind and neglect.",
+            "And in that moment, the truth was not just revealed—it was *felt*. Like a wound that had finally been opened, like a door that had finally been opened to the past.",
+            "He died in ’29. In a fire at the factory on the Île de la Cité.",
+            "when Coralie had once told him, “Your father was never really gone, Patrice. He just learned how to disappear.”",
+            "when Coralie had once told him, “Your father was never really gone, Patrice.",
+            "not on the house, but",
+            "not as a murderer, but",
+            "not as a monster, but",
+            "not just revealed—it was",
+            "Vacherot",
+            "Amédée Vacherot",
+            "The Morocco Cross",
+            "A limp",
+            "A navy coat",
+            "A man who had vanished in ’29"
+          ],
+          "verdict_draft_ge_ref": false
+        },
+        "sft": {
+          "reward": -4.131,
+          "scores": {
+            "reader": 1.0,
+            "voice": 1.0,
+            "continuity": 1.0,
+            "pacing": 1.0,
+            "task": 1.0
+          },
+          "rank": 2.0,
+          "why": "Opens with a competent porter exchange, then collapses into incoherent repetition and nonsense; fails the task entirely. | Opens with a plausible porter scene but collapses into incoherent, repetitive nonsense; fails the revelation entirely.",
+          "judge_passes": 2,
+          "zones": [
+            0.0
+          ],
+          "zone_mode": "single",
+          "auto_penalty": 4.0,
+          "habit_penalty": 0.131,
+          "habits": {
+            "not_x_but_y": 0,
+            "not_fragments": 0,
+            "italics": 4,
+            "similes": 0,
+            "one_line_paras": 1
+          },
+          "contradictions": [
+            "“Amédée Vacherot,” he repeated. “I’m sorry, sir, but he’s not at home.”",
+            "The woman who killed Grégoire is you.",
+            "Don Luis turned on his heel and went back to Berthou's Wharf."
+          ],
+          "good_spans": [
+            "“Then he must have come back, but he has not come back yet.”",
+            "The porter's lodge on Rue Guimard was a small, low building, with a stone wall and a shuttered window."
+          ],
+          "bad_spans": [
+            "You are the woman who is married to your father. You are the woman who is married to your lover. You are the woman who is married to Siméon.",
+            "Don Luis turned on his heel and went back to Berthou’s Wharf.",
+            "The woman who killed Grégoire is you.",
+            "“Amédée Vacherot,” he repeated. “I’m sorry, sir, but he’s not at home.”",
+            "The woman who killed Grégoire is you.",
+            "Don Luis turned on his heel and went back to Berthou's Wharf.",
+            "Amédée Vacherot",
+            "Amédée Vacherot",
+            "Nonchalante",
+            "The Girl from Paris"
+          ],
+          "verdict_draft_ge_ref": false
+        }
+      },
+      "id": "5ad046e9ff_END_PENULTIMATE_c16_mid",
+      "granularity": "MID_SECTION_ONLY",
+      "stage_role": "CH_MID",
+      "source_book": "The Golden Triangle — Maurice Leblanc"
+    },
+    {
+      "base_ans": "The square was still. Not a breath stirred the dark air, not a footstep broke the silence beyond the echo of the officer’s whistle. The nurse clutched at Captain Belval’s arm, her fingers white, her breath coming in shallow, trembling puffs. The blue veil fluttered like a wounded bird against the wind, and for a moment, the world seemed to hold its breath.\n\n“Captain,” she whispered, her voice trembling not just from fear, but from something deeper—recognition. “You’ve seen me before. In the hospital. In the ward. You used to come to visit me when I was still weak, after the shrapnel wound on my thigh. You’d bring me tea, and tell me stories about the sea.”\n\nBelval’s hand tightened slightly on hers. He didn’t flinch. “I remember,” he said, his voice low and steady. “You were always the one who smiled at the end of the day, even when the others were crying. You had a way of making the dark feel kinder.”\n\nCoralie exhaled, a long, shuddering sigh. “I thought I was just a nurse. Just a girl with a blue cloak and a cross. But you—” She looked up at him, eyes wide, drenched in relief and something else, something tender and raw. “You knew I’d be here. You knew I’d walk this way. You knew they’d come for me.”\n\nHe nodded, his gaze steady. “I didn’t just know. I *saw* it. The pattern. The way the men move—like shadows with purpose. The way they gather behind the trees. Not because they’re wounded. Because they’re *watching*. And they’re waiting. For someone. For a signal.”\n\nShe swallowed. “You think they were sent to take me?”\n\n“Not just to take you,” he said, his tone shifting—more precise now, like a blade drawn. “They were sent to *test* you. To see if you’d fall. To see if you’d run. To see if you’d be afraid. And when you didn’t, when you walked like you belonged here—like you belonged *to me*—then I knew. You were not just a nurse. You were a *key*.”\n\nA silence fell again, warmer now, like the glow of a candle in a hospital room. Coralie leaned into him slightly, her head resting against his shoulder. “I never thought I’d be protected by the wounded,” she murmured. “I thought they’d all be afraid of me. That I’d be too soft, too gentle. But they didn’t run. They came. And when the men attacked, they *moved*—like they’d rehearsed it. Like they knew where I’d walk.”\n\nBelval exhaled, slow and deep. “They did. And I know why. Because one of them—Ya-Bon—wasn’t just a soldier. He was *trained*. And the other… the one with the mustache and the gray hat… he wasn’t in uniform. He wasn’t even from the front lines. He was from the city. From the *underground*.”\n\nCoralie stiffened. “You mean he wasn’t a soldier at all?”\n\n“No,” Belval said. “He was a *spy*. And he was sent to steal something from you. Not just your identity. Not just your body. But something *you carry*.”\n\nShe looked at him, her eyes narrowing. “What?”\n\nBelval pulled her gently into a seat on the stone bench beside the Silenus group. “You carry a letter,” he said. “A letter from your brother, Jean, who died in the first week of the war. You never gave it to anyone. You kept it in your satchel. In a folded envelope, tucked beneath your coat. And when the man with the mustache saw you, he didn’t just want to take you—he wanted to *steal the letter*. Because it has a name. A name not on any official roster. A name that could open a door into the *real* war. A war not on the front lines. A war in the shadows.”\n\nCoralie froze. Her breath caught. “My brother… he never wrote a letter. He only said he was going to write one. Before he left. I didn’t know if he’d ever sent it.”\n\nBelval’s gaze softened. “He did. And it’s not just a letter. It’s a map. A map of a hidden unit. A unit that operated behind the lines, in the tunnels beneath Paris. A unit that used civilian doctors and nurses as cover. And it’s been using *you* as a link. You were never just a nurse. You were a *passage*.”\n\nShe stared at him, stunned. “So they were trying to take me so they could get to the letter?”\n\n“Exactly. And if they’d succeeded,” Belval said, voice dropping to a whisper, “they’d have known where to find the next step. The next truth. The next *weapon*.”\n\nA cold wind swept through the square, rustling the trees. The kiosk remained untouched. The silence returned, heavier now.\n\nThen, from the alley behind the Rue Brignoles, a sound. A soft, wet *thud*. Like something breaking.\n\nBelval tensed. “Who’s there?”\n\nNo one answered.\n\nBut then, from the shadowed corner of the alley, a figure emerged—thin, cloaked, moving with a limp. Not one of the soldiers. Not even a wounded man. A man in a dark overcoat, face hidden beneath a wide hat, carrying a small, leather satchel. He moved slowly, deliberately, as if he’d been waiting for this moment.\n\nAnd when he saw Coralie, he stopped.\n\nHe didn’t look at her. He looked at Belval.\n\nAnd then, with a slow, deliberate motion, he dropped the satchel. It hit the ground with a soft *crunch*. Inside, a small, folded paper fluttered out—same letter. Same handwriting. *Jean’s* letter.\n\nBut the paper was *different*. It had been written in a new hand. A hand not Jean’s. A hand that had been *touched* by something else.\n\nBelval’s eyes narrowed. “You’re not one of them,” he said, voice low. “You’re not a spy. You’re a *watcher*. And you know what I’ve just said.”\n\nThe man did not respond. Instead, he raised his hand and pointed—not at them, but *past* them, toward the empty street behind the square.\n\nAnd then, with a slow, chilling grace, he stepped forward. One foot. Then the other. And as he did, a small, silver object slipped from his coat pocket—a thin, curved blade, like a penknife, but made of something cold and sharp.\n\nCoralie’s breath stopped.\n\nBelval moved faster than thought. He stepped between them, hand already on the hilt of his revolver. “Stay where you are,” he said. “You don’t know what you’re doing.”\n\nBut the man didn’t move. He only smiled—a slow, thin smile, like a blade being drawn.\n\nThen, without warning, he turned and walked away, disappearing into the dark of the alley.\n\nBelval didn’t follow. He turned to Coralie. “You were right,” he said, voice steady now. “They weren’t just trying to take you. They were trying to *erase* you. To make you forget. To make you believe you were alone. But you weren’t. You were always seen. Always known.”\n\nCoralie stared at the ground. “And now they’ve come back. Not to take me. To *kill* me.”\n\nBelval’s face hardened. “Not kill you. *Destroy* you. Because the letter is not just a map. It’s a *key*. And if it falls into the wrong hands, it opens a door to a secret war—where men don’t fight with rifles, but with silence. With betrayal. With lies written in blood.”\n\nHe looked at her, his eyes sharp with urgency. “We have to find the others. The ones who stood behind the trees. The ones who didn’t speak. They weren’t just wounded. They were *trained*. And they know where the letter goes. And they know where it leads.”\n\nCoralie looked at the paper on the ground. The one that wasn’t Jean’s. The one that had been altered.\n\nShe picked it up. The ink was faint. The handwriting, though familiar, had been changed—*washed*, as if someone had tried to erase it and then rewritten it in a different hand.\n\nShe whispered, “It’s not just a letter. It’s a *warning*. And it’s been rewritten.”\n\nBelval’s jaw tightened. “Someone is using it to *frame* you. To make you look like a traitor. To make you seem like a spy.”\n\nShe looked at him, tears now forming in her eyes. “Then I won’t be a nurse anymore,” she said. “I’ll be a *witness*. And I won’t stop until I find out who wrote that second letter. Until I know who’s behind this.”\n\nBelval placed a hand over hers. “Then we start now. We go to the hospital. We find the others. We find the truth. And we *protect* what you carry.”\n\nAs they walked back toward the Rue de Chaillot, the wind picked up again. The streetlamps flickered. And in the distance, beyond the avenue, a single tram car passed, its blinds lowered, its wheels silent.\n\nBut in the alley behind the square, the body of the man who had slipped the letter—*the one with the satchel*—was no longer there.\n\nOnly a single drop of blood, dark and fresh, glistened on the stone.\n\nAnd beneath it, a note, half-buried in the dust:\n\n> *“The letter is not the key. The key is silence. And silence is already broken.”*\n\nCoralie stopped. She looked at Belval. “Who wrote that?”\n\nHe didn’t answer.\n\nBecause in that moment, he knew—*he knew*—that the war had not just begun in the trenches. It had already begun in the shadows. And it had already found its way into the heart of a nurse.\n\nAnd it would not stop until it had won.",
+      "sft_ans": "The officer led the way and took the road that led to the house in the Avenue des Champs-Élysées. The girl walked beside him. It was a short walk and the two were soon in the shadow of the house, which was lit up. The officer rang the bell. The door opened and, on seeing him, the nurse of the hospital came out.\n\n“Ah, Captain Belval! I’m so glad you’ve come back to us!”\n\n“Good evening, Coralie, my dear friend. What’s the matter? Is it the men who attacked you?”\n\n“Yes. I was going home. I didn’t know they were following me.”\n\n“Who were they?”\n\n“I don’t know. I didn’t see them.”\n\n“You’ve been attacked?”\n\n“Yes.”\n\n“Don’t be frightened. I’m going to give you a good rest. Come, Coralie, my dear girl. We’ll go into the house. It’s only a few steps from here. I’ll tell you everything later.”\n\nThe two entered. Coralie was led to the first floor and taken into a room with a view of the garden. It was a large room, furnished simply and with a great deal of comfort. Coralie sat down and the officer, seating himself on the sofa, lit a cigarette and turned to her.\n\n“Coralie, my dear girl. I know you’re afraid and I’m afraid for you. But, in the first place, I must tell you, I’ve been looking for you all day. And you know what? I found you. I was just going to tell you so. I was at the hospital. I was walking about and I thought I saw you, just like the others, in the square. But I couldn’t recognize you. Then I went to the Avenue des Champs-Élysées, in the hope of finding you there. And there I was met by Ya-Bon and the two men, who told me you were with them. I was sure you were being taken away. I ran after them. I was going to take a taxi and go after them. But I thought you might be in danger and, at the same time, I had a great desire to see you again. So I took the streetcar and went on foot, till I came to the square. Then I saw you, just as the two men were trying to carry you off. And I know, Coralie, that it was I who saved you. Now you’re safe. You can come back to us.”\n\n“Ah, captain, I’m so glad. I’m so glad. I had the worst fright of my life. It was frightful.”\n\n“Yes, yes, but I’m here, Coralie. You’re safe. I’m going to take good care of you. I’ll make you a cup of tea. And then we’ll talk over all that’s happened to you and find out how it happened. And, above all, we’ll find out who those men were. They must have been very bad men to have dared to attack you like that. But you’re safe now, Coralie. They can’t touch you. I’m going to keep you safe, Coralie, my dear girl.”\n\nHe went to the kitchen and returned with a cup of tea.\n\n“Here, Coralie. Have a sip of this and you’ll feel better. Don’t be frightened. I’m going to take good care of you. I’ve been looking for you all day. I saw you, Coralie, in the square. And I’ve had a lot to do with your friends, Coralie, the men who were with you. They’re all here. And, above all, you’re safe now. You can come back to us, Coralie, my dear girl. I’m going to take good care of you.”\n\n“Thank you, captain. I’m so happy to be safe again. It was frightful. I had the worst fright of my life. I didn’t know who they were. I didn’t know what they wanted. I didn’t know anything. And it was so sudden and so terrible.”\n\n“Yes, yes, but now you’re safe, Coralie. And, above all, I’m going to take good care of you. And I’m going to tell you all about it. And I’m going to find out who those men were. They were bad men, Coralie, to have dared to attack you like that. And I’m going to find them out and punish them. I’m going to take good care of you, Coralie, my dear girl.”\n\n“Thank you, captain. I’m so happy to be safe again. I had the worst fright of my life. It was frightful. I didn’t know who they were. I didn’t know what they wanted. I didn’t know anything. And it was so sudden and so terrible.”\n\n“Yes, yes, but now you’re safe, Coralie. And, above all, I’m going to take good care of you. And I’m going to tell you all about it. And I’m going to find out who those men were. They were bad men, Coralie, to have dared to attack you like that. And I’m going to find them out and punish them. I’m going to take good care of you, Coralie, my dear girl.”\n\nHe was about to take a cigarette from his pocket when he noticed that the man who had been taken away from the square, and who was sitting in the corner of the room, had fallen asleep.\n\n“Ah, my dear girl,” he said, “you mustn’t go to sleep. You must keep awake. I must tell you about all this. And I must find out who those men were. And I’m going to take good care of you, Coralie, my dear girl.”\n\nHe took a cigarette from his pocket and lit it. He had only just done so when he saw the man in the corner of the room rise and go out of the room. He was followed by the officer, who was going to keep watch over him. And then he heard a door close, followed by a sound of footsteps and the sound of a key in a lock. The officer looked at his watch.\n\n“Six minutes past eight,” he said.\n\n“Captain,” said Coralie, “I’m very tired. I don’t want to go to sleep, but I’m so tired. I want to go to bed.”\n\n“Very well, my dear girl. I’ll take you up to your room. I’ll go in and tell Ya-Bon to go and fetch the doctor. I’ll tell him about what has happened. And then you can go to bed. And I’ll be down here, in the room, until you wake up. And then I’ll take you up to bed again. And, above all, I’ll take good care of you, Coralie, my dear girl. I’m going to take good care of you.”\n\nHe led the way up the stairs and Coralie followed him. He went into his room and rang the bell. The door was opened by a man in the uniform of a sapper, who was going to go and fetch the doctor.\n\n“Ah, Ya-Bon, my dear fellow. I’ve just had a frightful experience. It’s all right, though, because I’ve found you. And now I’m going to take good care of you, Coralie, my dear girl. And I’ll keep watch over you. And I’m going to find out who those men were. And I’m going to punish them. And I’m going to take good care of you, Coralie, my dear girl.”\n\nThe sapper went out. The officer went to the door of the room in which Coralie was and went in. He closed the door behind him. He was going to take her up to bed. But he was surprised to see that she was already fast asleep. She was sitting in the corner of the room, with her head on the arm of the chair.\n\nThe officer stood for a moment, looking at her, and then he went and sat down in the corner of the room, near to her, and took a cigarette from his pocket. He was going to smoke, but he put it down again. He was too anxious to go to sleep. He was going to keep watch over Coralie. He had a feeling that there was danger. And he was going to keep watch over her. He was going to take good care of her. And he was going to find out who those men were. And he was going to punish them. And he was going to take good care of her, Coralie, my dear girl.\n\nHe was just going to fall asleep when he heard the sound of a key in the lock and the sound of footsteps. He started up. There was a knock at the door. He opened it. It was the doctor, who had come up with Ya-Bon.\n\n“I’ve just come from the hospital,” said the doctor. “They told me about what had happened.”\n\n“Ah, Doctor, I’m so glad. I’ve just come from the hospital. And I’ve just come from the square. And I’ve just come from the Avenue des Champs-Élysées. And now I’m going to take good care of you, Coralie, my dear girl.”\n\n“Ah, Doctor, I’m so glad. I’ve just come from the hospital. And I’ve just come from the square. And I’ve just come from the Avenue des Champs-Élysées. And now I’m going to take good care of you, Coralie, my dear girl.”\n\n“You’re going to take good care of her, Captain? I’m going to take good care of her, Captain?”\n\n“Yes, Doctor. I’m going to take good care of her. I’ve just come from the hospital. And I’ve just come from the square. And I’ve just come from the Avenue des Champs-Élysées. And now I’m going to take good care of her, Coralie, my dear girl.”\n\nThe doctor was going to go out when he stopped short. He looked at the officer.\n\n“What’s the matter, Doctor? What’s the matter?”\n\n“I’ve just come from the hospital. And I’ve just come from the square. And I’ve just come from the Avenue des Champs-Élysées. And now I’m going to take good care of her, Coralie, my dear girl.”\n\n“I’ve just come from the hospital. And I’ve just come from the square. And I’ve just come from the Avenue des Champs-Élysées. And now I’m going to take good care of her, Coralie, my dear girl.”\n\n“I’ve just come from the hospital. And I’ve just come from the square. And I’ve just come from the Avenue des Champs-Élysées. And now I’m going to take good care of her, Coralie, my dear girl.”\n\n“I’ve just come from the hospital. And I’ve just come from the square. And I’ve just come from the Avenue des Champs-Élysées. And now I’m going to take good care of her, Coralie, my dear girl.”\n\n“I’ve just come from the hospital. And I’ve just come from the square. And I’ve just come from the Avenue des Champs-Élysées. And now I’m going to take good care of her, Coralie, my dear girl.”\n\n“I’ve just come from the hospital. And I’ve just come from the square. And I’ve just come from the Avenue des Champs-Élysées. And now I’m going to take good care of her, Coralie, my dear girl.”\n\n“I’ve just come from the hospital. And I’ve just come from the square. And I’ve just come from the Avenue des Champs-Élysées. And now I’m going to take good care of her, Coralie, my dear girl.”\n\n“I’ve just come from the hospital. And I’ve just come",
+      "base_words": 1566,
+      "sft_words": 1880,
+      "ref_words": 2529,
+      "base_habit_pen": 1.141,
+      "sft_habit_pen": 0.0,
+      "ref_habit_pen": 0.0,
+      "base_habits": {
+        "not_x_but_y": 2,
+        "not_fragments": 2,
+        "italics": 34,
+        "similes": 9,
+        "one_line_paras": 4
+      },
+      "sft_habits": {
+        "not_x_but_y": 0,
+        "not_fragments": 0,
+        "italics": 0,
+        "similes": 1,
+        "one_line_paras": 0
+      },
+      "ref_habits": {
+        "not_x_but_y": 0,
+        "not_fragments": 0,
+        "italics": 0,
+        "similes": 3,
+        "one_line_paras": 6
+      },
+      "judge": {
+        "base": {
+          "reward": 0.209,
+          "scores": {
+            "reader": 4.0,
+            "voice": 2.0,
+            "continuity": 1.5,
+            "pacing": 3.0,
+            "task": 3.5
+          },
+          "rank": 1.0,
+          "why": "Inventive escalation but wildly contradicts established facts and drowns in melodramatic italics and invented backstory; voice is pure AI-thriller pastiche. | Attempts the required escalation and murder, but drowns it in purple melodrama, invented backstory, and sermon-like spy monologues; voice and continuity badly o",
+          "judge_passes": 2,
+          "zones": [
+            4.0,
+            3.0,
+            3.0
+          ],
+          "zone_mode": "3zone",
+          "auto_penalty": 0.0,
+          "habit_penalty": 1.141,
+          "habits": {
+            "not_x_but_y": 2,
+            "not_fragments": 2,
+            "italics": 34,
+            "similes": 9,
+            "one_line_paras": 4
+          },
+          "contradictions": [
+            "You used to come to visit me when I was still weak, after the shrapnel wound on my thigh.",
+            "You carry a letter... A letter from your brother, Jean",
+            "You carry a letter"
+          ],
+          "good_spans": [
+            "The square was still.",
+            "Only a single drop of blood, dark and fresh, glistened on the stone."
+          ],
+          "bad_spans": [
+            "The blue veil fluttered like a wounded bird against the wind",
+            "You were not just a nurse. You were a *key*.",
+            "The blue veil fluttered like a wounded bird against the wind, and for a moment, the world seemed to hold its breath.",
+            "It had already begun in the shadows. And it had already found its way into the heart of a nurse.",
+            "You used to come to visit me when I was still weak, after the shrapnel wound on my thigh.",
+            "You carry a letter... A letter from your brother, Jean",
+            "You carry a letter",
+            "not just from fear, but",
+            "not at them, but",
+            ". Not just your identity. Not",
+            ". Not one of the soldiers. Not",
+            "watching",
+            "test",
+            "to me",
+            "moved"
+          ],
+          "verdict_draft_ge_ref": false
+        },
+        "sft": {
+          "reward": -4.0,
+          "scores": {
+            "reader": 1.0,
+            "voice": 1.0,
+            "continuity": 2.0,
+            "pacing": 1.0,
+            "task": 1.0
+          },
+          "rank": 2.0,
+          "why": "Begins with plausible dialogue but collapses into verbatim loops and never delivers the murder; unreadable and fails the task entirely. | Incoherent, looping repetition of the same sentences; no plot, no murder, no mystery—fails the task entirely despite a readable opening.",
+          "judge_passes": 2,
+          "zones": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "zone_mode": "3zone",
+          "auto_penalty": 4.0,
+          "habit_penalty": 0.0,
+          "habits": {
+            "not_x_but_y": 0,
+            "not_fragments": 0,
+            "italics": 0,
+            "similes": 1,
+            "one_line_paras": 0
+          },
+          "contradictions": [
+            "The officer led the way and took the road that led to the house in the Avenue des Champs-Élysées.",
+            "the man who had been taken away from the square, and who was sitting in the corner of the room, had fallen asleep"
+          ],
+          "good_spans": [
+            "\"Good evening, Coralie, my dear friend. What's the matter? Is it the men who attacked you?\"",
+            "The door opened and, on seeing him, the nurse of the hospital came out."
+          ],
+          "bad_spans": [
+            "I'm going to take good care of you, Coralie, my dear girl.",
+            "I've just come from the hospital. And I've just come from the square. And I've just come from the Avenue des Champs-Élysées.",
+            "I’m going to take good care of you, Coralie, my dear girl.",
+            "I’ve just come from the hospital. And I’ve just come from the square. And I’ve just come from the Avenue des Champs-Élysées.",
+            "The officer led the way and took the road that led to the house in the Avenue des Champs-Élysées.",
+            "the man who had been taken away from the square, and who was sitting in the corner of the room, had fallen asleep"
+          ],
+          "verdict_draft_ge_ref": false
+        }
+      },
+      "id": "5ad046e9ff_CH1_c1_partial_mid_end",
+      "granularity": "TWO_SECTIONS_PARTIAL",
+      "stage_role": "CH1_END",
+      "source_book": "The Golden Triangle — Maurice Leblanc"
+    },
+    {
+      "base_ans": "**Chapter 2**\n\nThe first time I saw the range, I thought it was a dream.\n\nNot a mirage—no, not that. Not the kind of spectral distortion the wind or the sun can conjure. This was real. It was *solid*. It was *alive* in the way only something ancient and utterly indifferent to time can be.\n\nLake’s wireless reports came in at 03:17 on the 12th of January—just after midnight, when the sky was a bruised violet and the wind had begun to hum through the ice like a throat clearing. His voice, usually calm and precise, cracked like dry wood. “Dyer,” he said, “you must come. You must *see*. It’s not possible. It *can’t* be.”\n\nI was at the southern base, hunched over a thermos of hot cocoa, watching the snow fall in slow, silent sheets. Seven hundred miles to the northwest. Seven hundred miles of frozen silence, of dead rock, of nothing but wind and cold and the slow, patient erosion of time. I had no radio in my tent, only the old hand-cranked set that still worked, and it had been dead since the last transmission from Lake’s subexpedition two days prior.\n\nThen, a burst of static. A burst of *sound*. Not noise. Not interference. A voice—Lake’s—cutting through the static like a knife through ice.\n\n“It’s not a mountain range,” he said. “It’s a *wall*. A wall of rock that rises from the ice like a spine. Not a ridge. Not a peak. A *spine*.”\n\nI froze. “What do you mean, a spine?”\n\n“It’s over twenty thousand feet high. I’ve seen it from the air. I’ve circled it three times. It’s not on any map. Not in any geological survey. It cuts through the plateau like a wound. And the rock—it’s *stratified*. Not in layers. In *patterns*. Like veins. Like… like *wounds*.”\n\nI didn’t respond. I didn’t even look up. I knew the truth. I *knew* it. The plateau was flat. The ice was solid. The continent had been mapped. The pre-Cambrian strata were uniform. No such range existed.\n\nAnd yet, Lake saw it. *He saw it*.\n\nHe said, “It’s not natural. It’s not geological. It’s *biological*. It’s a structure. A body. A *form*.”\n\nI sat in silence, the warmth of the cocoa gone cold in my hands. I looked out across the frozen plain. The snow was falling. The wind had picked up. The sky was turning black with the approach of a storm.\n\nThen, the next transmission.\n\n“Dyer,” he said again, voice low, trembling. “I’ve found a cave. Not in the rock. *In the ice*. It’s not a cave. It’s a *door*. And inside… inside there’s something. Something that *breathes*. I don’t know how to describe it. It’s not flesh. It’s not stone. It’s… *alive*.”\n\nI didn’t move. I didn’t speak. I only waited.\n\nThen, the static returned. The transmission ended.\n\nAnd I knew—*I knew*—that he wasn’t lying.\n\nBecause the next morning, when I looked at the map, I saw it. Not on any chart. Not on any satellite or survey. But in the margin of a field note, scrawled in Lake’s hand, in pencil, in the margin of a geological sketch of the Queen Alexandra Range:\n\n> *“The range is not a mountain. It is a structure. It rises from the ice like a spine. Its base is not grounded. It is *embedded* in the crust. It has no roots. No origin. It is not formed by tectonics. It is formed by *growth*.”*\n\nI stared at the words. My blood went cold.\n\nI didn’t believe it.\n\nBut I *knew* it.\n\nBecause I’d seen the same pattern in the slate.\n\nThe striated marking.\n\nNot just a ripple. Not just pressure. A *pattern*. A *repetition*. A *sequence*.\n\nAnd now, Lake had found the *source*.\n\nI sat in the southern base, watching the sky grow darker, the wind howling like a chorus of voices from the deep. The dogs were restless. They whined in the dark, their breath visible in the cold. One of them, a large male named *Kael*, had been pacing the edge of the tent all night, ears flat, eyes wide, as if listening to something beyond the ice.\n\nI told the others. I told Atwood. I told Pabodie. I told them what Lake had said. They laughed. They said it was impossible. That the range couldn’t exist. That the ice was too stable. That the plateau was a frozen sheet, not a living surface.\n\nBut Lake didn’t laugh. He just stared into the dark, his eyes hollow, his voice quiet, almost reverent.\n\n“We’re not looking for fossils,” he said. “We’re looking for *life*. Life that didn’t evolve. Life that *appeared*. Life that *grew*.”\n\nAnd then, he said it.\n\n“We’re not on Earth. We’re on a *surface*.”\n\n---\n\nThree days later, Lake returned.\n\nHe didn’t come on a plane. He came on a sledge, pulled by six dogs, one of them a black female named *Mara*, who had never barked once in the entire expedition. She just walked, her head low, her eyes open, fixed on the ground as if she were reading something in the snow.\n\nHe carried a single specimen in a metal canister—small, dark, and pulsing faintly with a blue light. The canister had no label. No date. No origin. Just a single word, scrawled in ink on the side in Lake’s hand:\n\n> *“It’s not dead.”*\n\nWhen he arrived, I didn’t speak. I just looked at him. At the canister. At the way he stood—tall, still, as if he had been waiting for this moment for a hundred years.\n\n“Lake,” I said. “What is it?”\n\nHe didn’t answer. He just opened the canister.\n\nThe light pulsed once.\n\nThen again.\n\nAnd from inside, a soft, *humming* sound began. Not a noise. Not a vibration. A *frequency*. A tone that vibrated in the bones. I felt it in my teeth. In my spine. In my chest.\n\nThe light grew brighter. The canister trembled. And from inside, a shape formed—not in the air, not in the light—but in the *space* around it.\n\nIt looked like a root. A root that had grown from the earth and twisted upward into a spiral. But it wasn’t plant. It wasn’t animal. It was neither.\n\nIt had *edges*. Smooth, curved, like a shell. But it was *moving*. Not in a wave. Not in a pulse. In a *rotation*. Like a corkscrew turning in slow motion.\n\nAnd then—something else.\n\nA network. A web. Not of nerves. Not of blood. Of *light*. Thin, branching, glowing, pulsing through the core of the root. It looked like a nervous system. But it wasn’t. It was *older*. It was *wider*. It reached into the air, into the snow, into the cold.\n\n“It’s not a root,” Lake whispered. “It’s a *body*. A *structure*. A *form*.”\n\nI stepped back. The dogs stopped. *Kael* growled once, low and sharp. *Mara* lowered her head, and for a moment, she didn’t look at the canister. She looked at *me*.\n\nAnd then, the thing *moved*.\n\nThe root spiraled slightly. The light network flared. And in that moment, I saw it.\n\nIt wasn’t just alive.\n\nIt was *aware*.\n\n---\n\nWe brought it to the lab. We used the portable microscope, the one Pabodie had built with a lens from a broken telescope. We placed it on the glass, and for the first time, we saw it clearly.\n\nIt was a *compound*. A being made of both flesh and stone. The outer layer was organic—thin, fibrous, like a skin, but not of any known tissue. It had no cells. No nuclei. No structure. It was *patterned*. Like a living crystal.\n\nBut inside—inside, beneath the outer layer—was a network. A nervous system. Not made of neurons. Not made of axons. It was made of *light*. Of *frequency*. Of *oscillation*. And it pulsed with a rhythm that wasn’t human. Not animal. Not mechanical.\n\nIt was *cosmic*.\n\nWe dissected it slowly. We used cold tools. We didn’t touch it with hands. We used forceps made of titanium, cooled to minus 150 degrees. When we broke the outer layer, the light network *reacted*. It didn’t flare. It *sang*. A sound like wind through stone, like a choir of voices from the edge of the universe.\n\nLake stood by the table, eyes wide, voice trembling.\n\n“It’s not from Earth,” he said. “It’s not from any planet. It’s from *outside*. From beyond the stars. From a place where time doesn’t flow. Where life doesn’t evolve. Where it *grows*.”\n\nI asked, “How?”\n\nHe looked at me. “It doesn’t grow like life. It grows like *structure*. Like a mountain. Like a wall. Like a *form* that has always existed. It doesn’t *change*. It just *is*. And when it touches the ice… it *activates*. It *breathes*.”\n\nI stared at the specimen. At the light network. At the way it pulsed in time with the wind outside.\n\nThen, I saw it.\n\nThe pattern.\n\nIt wasn’t random. It was *coded*. A sequence. A language. A *language of form*.\n\nAnd when I looked closely—when I traced the light network with my eyes—I saw it.\n\nIt was the same pattern as the striated markings in the slate.\n\nThe same *sequence*.\n\nThe same *rhythm*.\n\nThe same *structure*.\n\nAnd now, I understood.\n\nThe organism wasn’t *in* the rock.\n\nIt *was* the rock.\n\nIt had been *grown* into the rock. Into the ice. Into the crust. For *billions of years*. Not as a fossil. Not as a remnant. As a *living form*. A *biological structure* that had evolved not through mutation, not through time, but through *presence*.\n\nIt was not a creature.\n\nIt was a *presence*.\n\nAnd it had been waiting.\n\n---\n\nWe didn’t sleep that night.\n\nThe wind picked up. The storm came early. It wasn’t a storm. It was a *presence*.\n\nThe sky turned black. The wind howled like a thousand voices speaking in unison. The dogs stopped barking. They just stared. *Kael* stood at the edge of the tent, his fur standing on end, his eyes fixed on the wall where the specimen was kept.\n\nLake didn’t move. He sat at the table, his hands trembling, his face pale.\n\n“We’ve found something,” he said, voice barely above a whisper. “Something that isn’t part of biology. Something that isn’t part of time. Something that *exists* beyond what we can understand.”\n\nI looked at him. “What do you mean?”\n\nHe looked at the canister. At the light. At the frozen air. “It doesn’t die,” he said. “It doesn’t age. It doesn’t reproduce. It just… *is*. And it *knows*. It knows everything. It knows the stars. It knows the ice. It knows the wind. It knows *us*.”\n\nI felt cold. Not from the wind. From inside.\n\nWe didn’t know what to do. We didn’t know if we should destroy it. Or preserve it. Or *study* it.\n\nBut Lake stood up.\n\nHe walked to the window.\n\nHe looked out across the plateau.\n\nAnd he said, “It’s not a discovery. It’s a *revelation*.”\n\nAnd then, he added, softly:\n\n“It’s not from Earth.”\n\n“It’s from *outside*.”\n\nAnd the wind howled louder.\n\nAnd the storm came.\n\nAnd the dogs whined.\n\nAnd the light in the canister pulsed once more—brighter than before—like a heartbeat.\n\nAnd I knew, in that moment, that we were no longer on Earth.\n\nWe were on a surface.\n\nAnd something older than time had *awakened*.",
+      "sft_ans": "I am not a biologist and know nothing of Lake’s strange obsession with that triangular striated marking in the slate⁠—though I can understand the scientific importance of the geological facts and the interest they would excite. It is not, however, my province to comment on Lake’s peculiar and persistent belief that the marking is the impression of an organism which must have lived in the Cambrian period, or even earlier, and which must be a very strange one.\n\nIt is, on the other hand, my province to report that on January 11th, Lake, Pabodie, Gedney, and I flew to the northwestern tip of the Queen Alexandra Range, and on the following day, January 12th, made a successful start on a subexpedition to a point some two hundred miles beyond.\n\nWe landed at the foot of a steep ice-covered slope, and found it necessary to go up this in order to get to a suitable spot for the aeroplanes. This was a very serious undertaking, for there were no roads or tracks leading to our point of landing, and it was necessary to carry all the supplies and the planes up by means of sledge. The climb was made by Gedney and myself.\n\nWe had no intention of staying long in this new base, but only of flying over the Queen Alexandra Range to the north, then over the great plateau of ice, and finally over the Ross Sea and into McMurdo Sound.\n\nWe were going back to the southern base, and the subexpedition had been started to get some idea of the nature of the plateau region and the ice, and to make a preliminary survey of the Queen Alexandra Range.\n\nWe had been in the vicinity of the range for a day and a half, and it was then that we first saw a curious and fantastic mountain range rising up to an enormous height on the west, beyond the ice shelf.\n\nThe peak of Mt. Nansen, as I have mentioned, is almost fifteen thousand feet high, but this range rose to a height of at least twenty thousand feet, and its summits were in many places above the snow line. They were of a strange and fantastic type, the snows of the lower peaks being swept away by the wind and the ice falling from the upper slopes in great masses and tumbling down the sides.\n\nI was amazed, though not so much at the height as at the fantastic and unearthly appearance of the range. It was of a sort not to be found anywhere on the earth, and I am sure that it had never been seen before by any explorer of the Antarctic.\n\nIt was, I think, a most unfortunate thing that I should be seven hundred miles away at this moment, for I should have loved to hear the news of this discovery.\n\n***\n\nOn January 15th Lake, Pabodie, Gedney, and I started up the Queen Alexandra Range to a point above 13,000 feet, and on the following day, January 16th, we were at the foot of a steep, ice-covered slope which led up to the great plateau.\n\nWe made the climb in the morning and in the afternoon, and at last we were at a point which commanded a good view of the plateau and the mountain range to the west.\n\nWe found the ice of the plateau to be of a fine, light blue color and of a soft texture, with a tendency to melt in the sun, but the temperature was not below zero.\n\nWe had been in the plateau for only two days, and we had already had our first experience of its fantastic and wonderful nature. On January 17th Lake, Pabodie, and I went up the ice-covered slope, and on the morning of January 18th we found ourselves on the plateau.\n\nIt was a wonderful place, and I am sure I am not exaggerating when I say that I had never seen anything of this kind before. The sky was a bright blue, the air was clear, and the sun was shining down on us with a warmth which was most welcome after our days of cold and biting winds in the lower snows.\n\nOn the plateau we were able to see for miles and miles in all directions, and the ice of the plateau was so soft and transparent that we could see through it as far as the sky.\n\nThe sun was shining down on us with a warmth which was most welcome after our days of cold and biting winds in the lower snows. On January 19th Lake, Pabodie, Gedney, and I went up the ice-covered slope, and on the morning of January 20th we found ourselves on the plateau.\n\nWe were now at a point which commanded a good view of the plateau and the mountain range to the west. The plateau was of a fine, light blue color and of a soft texture, with a tendency to melt in the sun, but the temperature was not below zero.\n\nWe had been in the plateau for only two days, and we had already had our first experience of its fantastic and wonderful nature. On January 17th Lake, Pabodie, and I went up the ice-covered slope, and on the morning of January 18th we found ourselves on the plateau.\n\nIt was a wonderful place, and I am sure I am not exaggerating when I say that I had never seen anything of this kind before. The sky was a bright blue, the air was clear, and the sun was shining down on us with a warmth which was most welcome after our days of cold and biting winds in the lower snows.\n\nOn the plateau we were able to see for miles and miles in all directions, and the ice of the plateau was so soft and transparent that we could see through it as far as the sky.\n\nOn January 19th Lake, Pabodie, Gedney, and I went up the ice-covered slope, and on the morning of January 20th we found ourselves on the plateau.\n\nWe were now at a point which commanded a good view of the plateau and the mountain range to the west. The plateau was of a fine, light blue color and of a soft texture, with a tendency to melt in the sun, but the temperature was not below zero.\n\nWe had been in the plateau for only two days, and we had already had our first experience of its fantastic and wonderful nature. On January 17th Lake, Pabodie, and I went up the ice-covered slope, and on the morning of January 18th we found ourselves on the plateau.\n\nIt was a wonderful place, and I am sure I am not exaggerating when I say that I had never seen anything of this kind before. The sky was a bright blue, the air was clear, and the sun was shining down on us with a warmth which was most welcome after our days of cold and biting winds in the lower snows.\n\nOn the plateau we were able to see for miles and miles in all directions, and the ice of the plateau was so soft and transparent that we could see through it as far as the sky.\n\nOn January 19th Lake, Pabodie, Gedney, and I went up the ice-covered slope, and on the morning of January 20th we found ourselves on the plateau.\n\nWe were now at a point which commanded a good view of the plateau and the mountain range to the west. The plateau was of a fine, light blue color and of a soft texture, with a tendency to melt in the sun, but the temperature was not below zero.\n\nWe had been in the plateau for only two days, and we had already had our first experience of its fantastic and wonderful nature. On January 17th Lake, Pabodie, and I went up the ice-covered slope, and on the morning of January 18th we found ourselves on the plateau.\n\nIt was a wonderful place, and I am sure I am not exaggerating when I say that I had never seen anything of this kind before. The sky was a bright blue, the air was clear, and the sun was shining down on us with a warmth which was most welcome after our days of cold and biting winds in the lower snows.\n\nOn the plateau we were able to see for miles and miles in all directions, and the ice of the plateau was so soft and transparent that we could see through it as far as the sky.\n\nOn January 19th Lake, Pabodie, Gedney, and I went up the ice-covered slope, and on the morning of January 20th we found ourselves on the plateau.\n\nWe were now at a point which commanded a good view of the plateau and the mountain range to the west. The plateau was of a fine, light blue color and of a soft texture, with a tendency to melt in the sun, but the temperature was not below zero.\n\nWe had been in the plateau for only two days, and we had already had our first experience of its fantastic and wonderful nature. On January 17th Lake, Pabodie, and I went up the ice-covered slope, and on the morning of January 18th we found ourselves on the plateau.\n\nIt was a wonderful",
+      "base_words": 1887,
+      "sft_words": 1572,
+      "ref_words": 5989,
+      "base_habit_pen": 2.948,
+      "sft_habit_pen": 1.0,
+      "ref_habit_pen": 0.0,
+      "base_habits": {
+        "not_x_but_y": 2,
+        "not_fragments": 11,
+        "italics": 89,
+        "similes": 21,
+        "one_line_paras": 39,
+        "meta_label": 1
+      },
+      "sft_habits": {
+        "not_x_but_y": 0,
+        "not_fragments": 0,
+        "italics": 0,
+        "similes": 0,
+        "one_line_paras": 2,
+        "broken_tail": 1
+      },
+      "ref_habits": {
+        "not_x_but_y": 1,
+        "not_fragments": 0,
+        "italics": 12,
+        "similes": 8,
+        "one_line_paras": 6
+      },
+      "judge": {
+        "base": {
+          "reward": -1.698,
+          "scores": {
+            "reader": 3.5,
+            "voice": 2.0,
+            "continuity": 1.5,
+            "pacing": 3.5,
+            "task": 3.0
+          },
+          "rank": 1.0,
+          "why": "Vivid but wildly overblown; invents a pulsing canister and cosmic revelation, contradicting the grounded scientific tone and Lake's remote location. | Attempts the full arc but drowns it in italic melodrama, invented characters, and cosmic sermonizing; no dissection science, no credible Dyer.",
+          "judge_passes": 2,
+          "zones": [
+            4.0,
+            3.0,
+            2.5
+          ],
+          "zone_mode": "3zone",
+          "auto_penalty": 0.0,
+          "habit_penalty": 2.948,
+          "habits": {
+            "not_x_but_y": 2,
+            "not_fragments": 11,
+            "italics": 89,
+            "similes": 21,
+            "one_line_paras": 39,
+            "meta_label": 1
+          },
+          "contradictions": [
+            "Three days later, Lake returned.",
+            "He came on a sledge, pulled by six dogs",
+            "I had no radio in my tent, only the old hand-cranked set"
+          ],
+          "good_spans": [
+            "Lake's wireless reports came in at 03:17 on the 12th of January—just after midnight, when the sky was a bruised violet and the wind had begun to hum through the ice like a throat clearing.",
+            "Lake’s wireless reports came in at 03:17 on the 12th of January—just after midnight, when the sky was a bruised violet and the wind had begun to hum through the ice like a throat clearing."
+          ],
+          "bad_spans": [
+            "It was *solid*. It was *alive* in the way only something ancient and utterly indifferent to time can be.",
+            "We were on a surface.",
+            "Not a mirage—no, not that. Not the kind of spectral distortion the wind or the sun can conjure.",
+            "And I knew, in that moment, that we were no longer on Earth.",
+            "Three days later, Lake returned.",
+            "He came on a sledge, pulled by six dogs",
+            "I had no radio in my tent, only the old hand-cranked set",
+            "not in the light—but",
+            "not through time, but",
+            ".\n\nNot a mirage—no, not that. Not",
+            ". Not noise. Not",
+            ". Not a ridge. Not",
+            ". Not on any chart. Not",
+            ".\n\nNot just a ripple. Not",
+            ". Not a noise. Not",
+            "solid",
+            "alive",
+            "can’t",
+            "sound",
+            "wall",
+            "like a",
+            "like a",
+            "like a",
+            "like a",
+            "like a",
+            "like a",
+            "Chapter 2"
+          ],
+          "verdict_draft_ge_ref": false
+        },
+        "sft": {
+          "reward": -6.0,
+          "scores": {
+            "reader": 1.0,
+            "voice": 2.5,
+            "continuity": 1.0,
+            "pacing": 1.0,
+            "task": 1.0
+          },
+          "rank": 2.0,
+          "why": "Attempts period voice but collapses into verbatim repetition and contradicts the premise that Dyer stayed behind; unreadable and unfinished. | Opens with a plausible Dyer voice but collapses into verbatim paragraph loops, contradicting the premise that Dyer stayed behind; unreadable after the first pag",
+          "judge_passes": 2,
+          "zones": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "zone_mode": "3zone",
+          "auto_penalty": 5.0,
+          "habit_penalty": 1.0,
+          "habits": {
+            "not_x_but_y": 0,
+            "not_fragments": 0,
+            "italics": 0,
+            "similes": 0,
+            "one_line_paras": 2,
+            "broken_tail": 1
+          },
+          "contradictions": [
+            "Lake, Pabodie, Gedney, and I flew to the northwestern tip",
+            "I should have loved to hear the news of this discovery",
+            "Lake, Pabodie, Gedney, and I flew to the northwestern tip of the Queen Alexandra Range"
+          ],
+          "good_spans": [
+            "I am not a biologist and know nothing of Lake’s strange obsession with that triangular striated marking in the slate",
+            "It is not, however, my province to comment on Lake’s peculiar and persistent belief that the marking is the impression of an organism"
+          ],
+          "bad_spans": [
+            "On January 19th Lake, Pabodie, Gedney, and I went up the ice-covered slope, and on the morning of January 20th we found ourselves on the plateau.",
+            "It was a wonderful",
+            "We had been in the plateau for only two days, and we had already had our first experience of its fantastic and wonderful nature.",
+            "Lake, Pabodie, Gedney, and I flew to the northwestern tip",
+            "I should have loved to hear the news of this discovery",
+            "Lake, Pabodie, Gedney, and I flew to the northwestern tip of the Queen Alexandra Range",
+            "It was a wonderful"
+          ],
+          "verdict_draft_ge_ref": false
+        }
+      },
+      "id": "13f21966c0_CH2_c2_full",
+      "granularity": "FULL_CHAPTER",
+      "stage_role": "FULL_CH2_3",
+      "source_book": "At the Mountains of Madness — H. P. Lovecraft"
+    },
+    {
+      "base_ans": "“It cannot be!” he cried after a moment. “It cannot be! Tell me that you are mistaken, or that you are but joking.”\n\n“I am telling you the truth, my friend,” I replied. “Why should I deceive a stranger, or attempt to, in so simple a matter as the date?”\n\nHe staggered again—this time not from shock, but from something deeper, like the collapse of a mountain. His hand slipped from my stirrup leather and fell to his chest. The date palms swayed in the wind, their fronds whispering like secrets in a language no one had spoken in centuries.\n\nThen he looked up at me—not with disbelief, but with a terrible, ancient recognition.\n\n“You are not from this time,” he said. “You are not even from this world.”\n\nI did not reply. I only watched him. For the first time, I saw not a man, but a *witness*—a man who had lived through the end of one age and the beginning of another, whose eyes held the dust of vanished cities and the glow of dying stars.\n\nAnd then, slowly, he began to speak—not of the desert, not of the date, but of the place beyond the dunes, where the earth opened like a wound and the sky turned inward.\n\n“It began,” he said, voice low and trembling, “with a sound. Not a sound you hear with your ears. A sound you feel in your bones. A *pull*, like a thread drawn through time. I was young then—only seventeen, in the old world. I was a shepherd, tending flocks near the edge of the Atlas. I heard it at night, beneath the rocks. A hum. A vibration. It made the stones vibrate, the water in the wells boil without heat. I followed it. It led me down a canyon no map could show, through a pass that opened only when the moon was full and the wind blew backward.”\n\nHe paused, as if gathering breath from a long-forgotten world.\n\n“And then I saw the city. Not built. *Grown*. From the earth. Towers of black stone, pulsing with light that had no sun. And in the center—something that should not exist. A great dome, open like a shell. And inside, a creature—no, not a creature, but a *being*. A shape of bone and shadow, wings like the ribs of a dead bird, and eyes that saw not forward, but *through* time. It spoke not in words, but in echoes of things that had never happened. It said: *‘We have waited. We have waited for a mind that remembers the shape of loss.’*”\n\nMy breath caught. I had seen no such thing. I had only seen the *rhamphorhynchus*—a fossil, a relic from a drowned age. But now, he had brought it to life. Not in a museum. Not in a dream. In his voice.\n\n“And I went in,” he continued, “and I asked what it meant. What had happened? What had been lost? And it said: *‘The world broke in two. One side remembered. The other forgot. You are the first to return to the memory of the forgotten.’*”\n\nHe looked at me now, not with fear, but with a quiet, terrible sorrow.\n\n“Ten years passed,” he said. “But not in the way of clocks. In the way of breath. In the way of silence. I walked through the desert, the same desert you walk through now, and yet I saw the sky change. The stars moved in reverse. The sand turned to glass. And when I came back to the surface, I found myself in a world that had not aged. The world outside had changed. Cities had fallen. Men had forgotten the names of their children. And yet, here I am—standing in the middle of a desert oasis, with a white man who says the year is 1923.”\n\nHe looked at me. “And you—*you*—are the one who has returned. The one who remembers. The one who can see what no one else can. You are not just a traveler. You are a *bridge*.”\n\nI did not speak. I only felt the weight of it—the truth pressing down like a stone in my chest.\n\nI reached into my satchel and pulled out a small, cracked vial. Inside, a fragment of something dark and shimmering—like frozen fire. It had been in the creature’s mouth when I first saw it. I had thought it a fossil. Now I knew it was a *memory*. A piece of the world that had never been lost.\n\n“This,” I said, holding it out, “is what they left behind. Not for us. For *those who remember*.”\n\nHe took it. His fingers trembled. Then, slowly, he closed his eyes and said, “I will tell you the rest. But only if you promise to write it down. Not as a story. Not as a tale. As a record. As a warning. Because if the world forgets again, the door will close forever.”\n\nAnd with that, he sat down on the edge of the tent, the fire of truth still burning in his gray eyes, and began to speak—of the city beneath the dunes, of the people who live in silence, of the children who do not cry, of the language that speaks only in riddles, and of the final truth:\n\n*The world is not ending. It is only remembering itself.*\n\nAnd I, who once thought I had seen only the edge of a desert, now know that I have only just begun to see the truth.\n\nSo I write this now—not as a man who has returned from a dream, but as one who has been *called*.\n\nAnd from this moment on, I do not speak of the story as a legend. I speak of it as a *fact*.\n\nBecause I have heard it from the lips of the man who saw it first.\n\nAnd I will tell it to you—before the world forgets.\n\n**To be continued in Chapter 2: The City Beneath the Dunes.**",
+      "sft_ans": "***\n\nHe stood for a moment staring at me in a sort of dazed bewilderment.\n\n“Ten years have passed since I saw you last?” he murmured. “And I was not dead? I was not lost in the desert? I was not⁠—” and he broke off, as though his tongue had caught in a thicket of thorns.\n\n“Ten years!” he cried again. “And I was not dead, and I was not lost in the desert, and I was not⁠—”\n\nHe was a small, wiry man, and he was growing thin. His eyes were the color of old mahogany, and his hair was white as snow. His face was gaunt, and his whole frame was shrunken. But he was in perfect health, and he seemed to have recovered from his stupor.\n\n“You will not believe me,” he said, “but I have been telling this story for a week. I have told it to a hundred people, and not one has believed it.”\n\n“Why not?” I asked. “Why not believe it?”\n\n“Because it is incredible,” he replied. “It is impossible, and yet it is true. I am the only man who knows it, and no one else will believe it, because they have not heard it from my own lips.”\n\n“Then tell it,” I said. “Tell me your story.”\n\nHe looked at me a long moment in silence. Then he nodded and walked slowly toward the tent. I followed him, and, as he entered, I heard the flap of the goatskin flap fall back. He was already seated, and he beckoned me to sit beside him.\n\n“Now I have you,” he said. “Now I have you. Listen to me. Listen to me.”\n\nAnd he began.",
+      "base_words": 996,
+      "sft_words": 282,
+      "ref_words": 56,
+      "base_habit_pen": 3.0,
+      "sft_habit_pen": 0.0,
+      "ref_habit_pen": 0.0,
+      "base_habits": {
+        "not_x_but_y": 8,
+        "not_fragments": 2,
+        "italics": 13,
+        "similes": 7,
+        "one_line_paras": 0,
+        "broken_tail": 1
+      },
+      "sft_habits": {
+        "not_x_but_y": 0,
+        "not_fragments": 0,
+        "italics": 0,
+        "similes": 1,
+        "one_line_paras": 2
+      },
+      "ref_habits": {
+        "not_x_but_y": 0,
+        "not_fragments": 0,
+        "italics": 0,
+        "similes": 0
+      },
+      "judge": {
+        "base": {
+          "reward": -1.1,
+          "scores": {
+            "reader": 4.5,
+            "voice": 3.0,
+            "continuity": 2.0,
+            "pacing": 3.5,
+            "task": 3.5
+          },
+          "rank": 2.0,
+          "why": "Ambitious imagery but drowns the hinge in purple mysticism, invents a talking being and a vial, and contradicts the narrator's own account; voice is maximalist  | Ambitious imagery but drowns the hinge in purple mysticism, invents a whole cosmology, and contradicts the narrator's own account of the creature.",
+          "judge_passes": 2,
+          "zones": [
+            3.0
+          ],
+          "zone_mode": "single",
+          "auto_penalty": 0.0,
+          "habit_penalty": 3.0,
+          "habits": {
+            "not_x_but_y": 8,
+            "not_fragments": 2,
+            "italics": 13,
+            "similes": 7,
+            "one_line_paras": 0,
+            "broken_tail": 1
+          },
+          "contradictions": [
+            "I had only seen the *rhamphorhynchus*—a fossil, a relic from a drowned age.",
+            "I reached into my satchel and pulled out a small, cracked vial.",
+            "I had seen no such thing. I had only seen the *rhamphorhynchus*—a fossil, a relic from a drowned age."
+          ],
+          "good_spans": [
+            "He staggered again—this time not from shock, but from something deeper, like the collapse of a mountain."
+          ],
+          "bad_spans": [
+            "where the earth opened like a wound and the sky turned inward",
+            "The world is not ending. It is only remembering itself.",
+            "The date palms swayed in the wind, their fronds whispering like secrets in a language no one had spoken in centuries.",
+            "*The world is not ending. It is only remembering itself.*",
+            "I had only seen the *rhamphorhynchus*—a fossil, a relic from a drowned age.",
+            "I reached into my satchel and pulled out a small, cracked vial.",
+            "I had seen no such thing. I had only seen the *rhamphorhynchus*—a fossil, a relic from a drowned age.",
+            "not from shock, but",
+            "not with disbelief, but",
+            "not a man, but",
+            "not of the date, but",
+            "not a creature, but",
+            "not forward, but",
+            ". Not in a museum. Not",
+            ". Not as a story. Not",
+            "witness",
+            "pull",
+            "Grown",
+            "being",
+            "through",
+            "rhamphorhynchus",
+            "**To be continued in Chapter 2: The City Beneath the Dunes.**"
+          ],
+          "verdict_draft_ge_ref": false
+        },
+        "sft": {
+          "reward": 6.775,
+          "scores": {
+            "reader": 7.5,
+            "voice": 7.0,
+            "continuity": 7.0,
+            "pacing": 6.5,
+            "task": 8.0
+          },
+          "rank": 1.0,
+          "why": "Keeps the plain period voice and the tent-and-listen frame, but repeats the 'not dead' line three times and adds a muddled week-of-telling claim; thin but on-ta | Good pulpy restraint and a clean handoff to the tale, but the stranger's repeated broken-off line and the flat 'And he began' feel thin next to the reference's ",
+          "judge_passes": 2,
+          "zones": [
+            7.0
+          ],
+          "zone_mode": "single",
+          "auto_penalty": 0.0,
+          "habit_penalty": 0.0,
+          "habits": {
+            "not_x_but_y": 0,
+            "not_fragments": 0,
+            "italics": 0,
+            "similes": 1,
+            "one_line_paras": 2
+          },
+          "contradictions": [
+            "I have been telling this story for a week."
+          ],
+          "good_spans": [
+            "“Now I have you,” he said. “Now I have you. Listen to me. Listen to me.”"
+          ],
+          "bad_spans": [
+            "“Ten years!” he cried again. “And I was not dead, and I was not lost in the desert, and I was not⁠—”",
+            "He was a small, wiry man, and he was growing thin.",
+            "“Ten years!” he cried again. “And I was not dead, and I was not lost in the desert, and I was not—”",
+            "And he began.",
+            "I have been telling this story for a week."
+          ],
+          "verdict_draft_ge_ref": false
+        }
+      },
+      "id": "e0bf743f1c_CH1_c1_end",
+      "granularity": "FINALE_ONLY",
+      "stage_role": "CH1_END",
+      "source_book": "At the Earth’s Core — Edgar Rice Burroughs"
+    },
+    {
+      "base_ans": "The next week brought a kind of storm in the quiet of the woodcarving room. Not a storm of wind or rain, but one of broken glass and blood, which, in the stillness of the afternoon, seemed to crack the very air between Kipps and Miss Walshingham.\n\nIt began with a single pane of the classroom window—near the back, above the blackboard—shattered by a sudden gust that had swept through the narrow lane behind the shop. The glass, thin and old, had long since lost its strength. The wind had caught it, and with a sound like a sigh from a dying clock, it burst inward, sending shards across the floor and scattering the light like scattered bones. The class, still in the middle of a lesson on the “finesse of undercutting,” froze. A small boy, whose name Kipps had long since forgotten, gasped and dropped his chisel. The old man with spectacles and the black beard blinked, his hands trembling as he adjusted his reading glasses. Miss Walshingham’s face did not flinch. She merely raised a hand, still holding a chisel in one, and said, “Now, children—this is no time for panic. We must not lose our composure.”\n\nBut Kipps, who had been carefully tracing a circle with his gouge, looked down at the broken glass. And then, as if struck by the sudden silence, he saw his own hand. His left hand, resting on the bench, had caught on the edge of the splintered wood. The chisel had slipped, and in the movement, his wrist had caught between the wood and the bench. A sharp pain lanced through it. He gasped. The wood bit. Blood welled from the cut, a thin, dark line that ran down the edge of his wrist like a ribbon of ink.\n\nHe didn’t scream. He didn’t move. He simply sat, frozen, as the class turned to him with a mixture of concern and mild curiosity. The lodging-house keeper, who had been trying to tell a story about her winter classes and how they helped her “find peace,” looked up and said, “Oh, bless me, is that a cut? You’re not one of the young men with the poor eyesight, are you?” She reached for a handkerchief, but Miss Walshingham stopped her.\n\n“No,” she said, her voice calm, almost kind. “It’s not the poor eyesight. It’s a cut. And it’s not from the wood. It’s from the bench. From the way he tried to *hold* the tool too tight.”\n\nShe turned to Kipps. Her dark eyes met his, not with pity, but with a quiet, unblinking observation. “You’ve been trying to make a perfect circle,” she said. “But the circle is not about symmetry. It’s about motion. About pressure. About how you let go when you’ve gone too far.”\n\nKipps blinked. He had not thought of it that way. He had thought of the circle as a thing to be completed, a perfect shape to be achieved. But now, as the blood seeped through the fabric of his sleeve, he felt something shift. The pain was sharp, yes—but it was not shameful. It was *real*. It was a mark of effort, of failure, of trying to do something with hands that had never been trained to do so.\n\nAnd in that moment, for the first time, he did not feel like a failure. He felt like a man.\n\nHe looked at Miss Walshingham. She did not look away. She did not smile. She simply said, “Let me see.”\n\nShe took his wrist gently, not with the stiffness of a doctor, but with the quiet precision of someone who had learned to read the language of the body. She looked at the cut, then at his hands—rough, calloused, stained with sawdust and wood oil. She said, “You’ve been working too hard. You’ve been trying to impress me. You’ve been trying to be like the others.”\n\nKipps felt his face flush. He wanted to speak, to say something, to explain. But he could not. The words were tangled in the blood and the silence.\n\nMiss Walshingham, however, did not wait. She took a small handkerchief from her apron and pressed it to the wound. “This,” she said, “is not a wound to be hidden. It is a wound to be *seen*. And if you are to learn anything from this class, it should be that art is not about perfection. It is about honesty.”\n\nShe turned to the others. “We will continue. But now, no more circles. No more perfect traceries. Let us work on something else—something that does not pretend to be beautiful. Let us work on something that is *true*.”\n\nAnd so they did. The class moved on, not with the usual chatter or the idle talk of examinations or Vagner, but with a quiet hum, a shared silence that was not awkward, but *present*. The boy with the gift began to carve a simple shape—a bird, not ornate, not symmetrical, but with wings that looked like they had been torn from the sky. The old man with the spectacles, who had been silent all afternoon, began to speak of a book he once read—*The Tale of Two Cities*, which he said “made him feel like a man again.” The lodging-house keeper, who had been so dismissive of the class, now asked Miss Walshingham about the meaning of a certain line in *Crime and Punishment*. And Kipps, for the first time in months, did not feel like an intruder.\n\nHe sat beside her as she worked, and when she paused to adjust a chisel, he looked at her—not with awe, not with adoration, but with a quiet, unspoken recognition. She was not a goddess. She was not a symbol. She was a woman who had learned to see things not as they were supposed to be, but as they were.\n\nAnd when the final class arrived—when the last of the students filed out and the door creaked shut behind them—Miss Walshingham stood and gathered her things. She looked at Kipps. He had not spoken. He had not moved. He had simply sat, his hand resting on the bench, the blood now dry, the cut almost invisible.\n\n“You’ve changed,” she said, softly.\n\nKipps blinked. “I—I don’t know what you mean.”\n\n“You’ve stopped trying to be someone else,” she said. “You’ve started to be *you*.”\n\nHe looked at her. The room was quiet. The light had dimmed. The sound of the wind outside was faint, like a whisper from the sea.\n\nThey stood in silence for a long moment. Then, without a word, Miss Walshingham extended her hand. Kipps did not reach for it. He did not look at it. He simply reached out—slowly, carefully—and took it.\n\nIt was not a gesture of love. It was not a declaration. It was not even a handshake in the ordinary sense. It was a touch, brief and unremarkable, like a leaf brushing a windowpane.\n\nAnd when she withdrew her hand, she did not look at him. She only said, “Next week, we begin the new class. I’ll be teaching freehand again. You may come if you like.”\n\nKipps nodded. He did not speak. He did not smile. He only looked at the floor, as if he could still see the broken glass, the blood, the cut.\n\nAnd then, as the door closed behind her, he felt something shift—not in his heart, not in his mind, but in the very air between them. The gulf had not vanished. It had only been crossed—not with words, not with passion, but with a quiet, unspoken truth.\n\nHe returned to the shop that evening, his hands still warm from the touch, his thoughts still full of the girl with the dark eyes and the grey hair. He did not think of Flo. He did not think of the fancy side or the millinery or the “costumes.” He thought only of the way she had looked at him—not with pity, not with scorn, but with a kind of quiet understanding.\n\nAnd when he reached for his lunch, he did not bite too large. He did not eat with the urgency of a man trying to hide his hunger. He ate slowly. He watched the light fall across the floor. And for the first time in his life, he felt as though he had not just learned to carve wood.\n\nHe had learned to *be* in the world.\n\nHe had learned that beauty did not live in symmetry or in the mastery of a perfect form.\n\nIt lived in the cut.\n\nIn the blood.\n\nIn the quiet hand that reached out.\n\nAnd in the silence that followed.",
+      "sft_ans": "But one day, when the class was in session, a sudden crash of glass startled them. The window was broken, and the glass had been thrown across the room. Kipps had been in the act of blocking, and he saw the glass whirling round and round. It came whizzing towards him. He dodged it. It fell on the floor. He was not hurt, but he was very much frightened. It was clear that someone had been trying to break in. The whole class was on the alert. The young man with spectacles, who had been sitting in a corner, got up and went to the window, and presently returned with a small boy. The small boy was a local boy, who had come in for an hour’s rest from a hard day’s work. He had come in, the young man said, to look after the shop. The small boy had seen the window being broken. He had tried to stop it, but had failed. He had then run away, and presently returned with a piece of wood. This piece of wood was in his hand. He had tried to use it as a club, but it was useless. He had then thrown it at the glass. It had done no good. Then he had run away. But he had come back. The young man with spectacles said he was very glad he had come back, as he had seen the glass come whirling towards the door. The young man with spectacles was a very sensible young man, and he seemed to think it was a very foolish thing to break in. He seemed to think it was a very foolish thing to break in. He said he had seen the glass come whirling towards the door. The young man with spectacles was a very sensible young man, and he seemed to think it was a very foolish thing to break in. He seemed to think it was a very foolish thing to break in. He said he had seen the glass come whirling towards the door. He said he had seen the glass come whirling towards the door. He said he had seen the glass come whirling towards the door.\n\nThe young man with spectacles said he had seen the glass come whirling towards the door. He said he had seen the glass come whirling towards the door. He said he had seen the glass come whirling towards the door.\n\nThe young man with spectacles said he had seen the glass come whirling towards the door.\n\nThe young man with spectacles said he had seen the glass come whirling towards the door.\n\nThe young man with spectacles said he had seen the glass come whirling towards the door.\n\nThe young man with spectacles said he had seen the glass come whirling towards the door.\n\nThe young man with spectacles said he had seen the glass come whirling towards the door.\n\nThe young man with spectacles said he had seen the glass come whirling towards the door.\n\nThe young man with spectacles said he had seen the",
+      "base_words": 1443,
+      "sft_words": 516,
+      "ref_words": 3166,
+      "base_habit_pen": 1.222,
+      "sft_habit_pen": 0.234,
+      "ref_habit_pen": 0.24,
+      "base_habits": {
+        "not_x_but_y": 7,
+        "not_fragments": 0,
+        "italics": 9,
+        "similes": 11,
+        "one_line_paras": 3
+      },
+      "sft_habits": {
+        "not_x_but_y": 1,
+        "not_fragments": 0,
+        "italics": 0,
+        "similes": 0,
+        "one_line_paras": 0
+      },
+      "ref_habits": {
+        "not_x_but_y": 0,
+        "not_fragments": 0,
+        "italics": 19,
+        "similes": 2,
+        "one_line_paras": 2
+      },
+      "judge": {
+        "base": {
+          "reward": 0.678,
+          "scores": {
+            "reader": 4.0,
+            "voice": 2.5,
+            "continuity": 3.0,
+            "pacing": 3.5,
+            "task": 4.0
+          },
+          "rank": 1.0,
+          "why": "Attempts the emotional arc but drowns it in purple melodrama, invented symbolism, and sermon-like dialogue; loses the author's comic lightness entirely. | Attempts the full arc with some period flavor, but drowns in purple similes, sermon dialogue, and invented details that betray the reference's comic restraint.",
+          "judge_passes": 2,
+          "zones": [
+            4.0,
+            3.5,
+            3.0
+          ],
+          "zone_mode": "3zone",
+          "auto_penalty": 0.0,
+          "habit_penalty": 1.222,
+          "habits": {
+            "not_x_but_y": 7,
+            "not_fragments": 0,
+            "italics": 9,
+            "similes": 11,
+            "one_line_paras": 3
+          },
+          "contradictions": [
+            "the girl with the dark eyes and the grey hair",
+            "a sudden gust that had swept through the narrow lane",
+            "Miss Walshingham stood and gathered her things"
+          ],
+          "good_spans": [
+            "He had learned to be in the world.",
+            "The next week brought a kind of storm in the quiet of the woodcarving room."
+          ],
+          "bad_spans": [
+            "It lived in the cut.",
+            "with a sound like a sigh from a dying clock",
+            "It lived in the cut. In the blood. In the quiet hand that reached out.",
+            "the girl with the dark eyes and the grey hair",
+            "a sudden gust that had swept through the narrow lane",
+            "Miss Walshingham stood and gathered her things",
+            "not with pity, but",
+            "not awkward, but",
+            "not symmetrical, but",
+            "not with adoration, but",
+            "not in his mind, but",
+            "not with passion, but",
+            "hold",
+            "real",
+            "seen",
+            "true",
+            "present",
+            "The Tale of Two Cities"
+          ],
+          "verdict_draft_ge_ref": false
+        },
+        "sft": {
+          "reward": -5.234,
+          "scores": {
+            "reader": 1.0,
+            "voice": 1.0,
+            "continuity": 2.0,
+            "pacing": 1.0,
+            "task": 1.0
+          },
+          "rank": 2.0,
+          "why": "Opens with a plausible broken-window beat but collapses almost immediately into verbatim repetition and incoherence; no arc, no ending, no task fulfillment. | Opens with a plausible broken-window beat but collapses into verbatim repetition and truncation; unreadable, no ending, no task fulfillment.",
+          "judge_passes": 2,
+          "zones": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "zone_mode": "3zone",
+          "auto_penalty": 5.0,
+          "habit_penalty": 0.234,
+          "habits": {
+            "not_x_but_y": 1,
+            "not_fragments": 0,
+            "italics": 0,
+            "similes": 0,
+            "one_line_paras": 0
+          },
+          "contradictions": [
+            "someone had been trying to break in",
+            "He was not hurt"
+          ],
+          "good_spans": [
+            "a sudden crash of glass startled them",
+            "But one day, when the class was in session, a sudden crash of glass startled them."
+          ],
+          "bad_spans": [
+            "He said he had seen the glass come whirling towards the door.",
+            "He seemed to think it was a very foolish thing to break in.",
+            "He said he had seen the glass come whirling towards the door. He said he had seen the glass come whirling towards the door.",
+            "The young man with spectacles said he had seen the glass come whirling towards the door.",
+            "someone had been trying to break in",
+            "He was not hurt",
+            "not hurt, but"
+          ],
+          "verdict_draft_ge_ref": false
+        }
+      },
+      "id": "91475cab88_CH1_c1_partial_mid_end",
+      "granularity": "TWO_SECTIONS_PARTIAL",
+      "stage_role": "CH1_END",
+      "source_book": "Kipps — H. G. Wells"
+    },
+    {
+      "base_ans": "The morning sun, still pale and hesitant, crept through the lace curtains of Kipps’s narrow attic room, spilling a thin gold across the floorboards like a forgotten coin. He stirred, not with the gentle resistance of a man waking from sleep, but with the sudden, jarring awareness of a body that had been *elsewhere*—in a place where the air smelled of gin, of damp stone, and of something vaguely floral, like the perfume from a woman’s hat.\n\nHe sat up, blinking. His head throbbed, not from pain exactly, but from the sensation of being *seen*—as though someone had stood behind him in the dark and watched him breathe. He remembered the street, the clatter of the tram, the way Chitterlow had laughed and said, “You’re not going to die, are you?” and how Kipps had just nodded, because he didn’t know what to say. He remembered the first glass—clear, cold, and sharp—and the second, which had tasted like sugar and regret. Then the third, which had gone down like a confession. And then the silence. The silence after the laughter. The silence after the world had stopped turning.\n\nHe pulled the woolen blanket over his shoulders, his fingers brushing against the scar on his wrist—still warm, still faintly pulsing. He had forgotten to tie it properly the night before, and now the handkerchief was damp with morning dew and something else, something that smelled of soap and fear.\n\nOutside, the Folkestone market was already stirring. The fishmonger’s stall had opened, the baker’s bell rang, and a woman in a red hat called out to her neighbor about the price of bread. Kipps stood, wobbling slightly, and looked at the cracked mirror on the wall. His face was pale, his cheeks flushed, and his hair—once so neat and red-tipped—was now a wild, tangled mess. He touched it with a shaky hand. *Not common*, he thought. *Not like before*.  \n\nHe stepped out into the street. The air was thick with the scent of coal smoke and the brine of the sea. A boy on a bicycle passed by, shouting to a group of children at the corner. Kipps walked slowly, deliberately, as though every step were a calculated act of survival. He had no plan. He had no money. He had only the memory of the wine, and the memory of the way Miss Walshingham had looked at him when she said, *“Goodbye.”*  \n\nHe needed to go to the shop. He needed to tell Mr. Shalford he’d been out. That he’d had a “small indisposition.” That he’d been in the company of a friend. That he’d returned early. That he’d been drinking “for the sake of company.” That he’d not been drunk, not really.  \n\nBut as he walked, the words began to slip. He said them to himself, not aloud, but in the hollow of his chest. *I had a friend. A good friend. We went to the pub. We talked. We laughed. I don’t remember the name. I don’t remember the drink. I just remember the feeling—like I’d been let into a world I didn’t know I’d missed.*  \n\nHe reached the corner of the street where the Emporium stood, its windows glowing with the soft, steady light of the morning. The shop door was ajar. A bell rang as he stepped in.  \n\nMr. Shalford stood behind the counter, his back to the door, reading a ledger. He didn’t look up.  \n\n“Good morning, Mr. Kipps,” he said, voice flat, like a clock that had just stopped.  \n\nKipps cleared his throat. “Good morning, sir. I was out. A little while. I—”  \n\n“You were out?” Mr. Shalford turned slowly. “You were out? I didn’t know you were out. You were to be in your room until nine.”  \n\n“I was—” Kipps hesitated. “I was with a friend. We went to the pub. I had a glass. I didn’t mean to stay late.”  \n\nMr. Shalford studied him. “A glass?”  \n\n“A glass,” Kipps repeated, and for a moment he thought he could see the flicker of something—curiosity, perhaps, or even a glimmer of recognition—pass through the man’s eyes.  \n\n“Very well,” Mr. Shalford said. “You may go back to your room. And do not come back until after ten. You are dismissed from the shop until further notice.”  \n\nKipps felt the floor tilt. “Dismissed?”  \n\n“Yes,” Mr. Shalford said, turning back to his ledger. “You are dismissed. You will not be allowed to return until you have a proper explanation.”  \n\nKipps stood frozen. The words hung in the air like smoke.  \n\nHe opened his mouth, but no sound came.  \n\nOutside, the wind stirred the awnings. A sparrow landed on the ledge of the shop window.  \n\nAnd Kipps walked back through the street, his boots heavy, his heart beating not with fear, but with a strange, quiet certainty.  \n\nHe would not go back to the class. He would not go back to Miss Walshingham.  \n\nBut he would go back to the shop.  \n\nAnd he would tell the truth—only in a way that would not break him.",
+      "sft_ans": "Chitterlow’s First Night Out\n\nKipps awoke with a start, and was conscious of the sensation of a bottle of stout on his tongue and a great giddiness. He had not slept at all, and he could not remember what had happened to him before he had wakened. He remembered a great deal of conversation, the sound of a man’s voice, and the smell of a man’s body, and a certain smell of a woman’s body, but he could not remember the name of the man or the woman, or what had happened to him. He could not remember what had happened to him. He sat up in bed and looked about him. It was the first time in his life that he had been to a hotel. It was the first time in his life that he had been to bed in a hotel. He looked round the room, and found a great many things that he had not expected. There were a great many things in the room that he had not expected. There were a lot of things in the room. There was a table. There was a chair. There was a bed. There was a door. There was a window. There was a lamp. There was a clock. There was a photograph. There was a picture. There was a newspaper. There was a book. There was a radio. There was a telephone. There was a telephone book. There was a notice board. There was a mirror. There was a carpet. There was a rug. There was a lampshade. There was a ceiling. There was a ceiling fan. There was a ceiling light. There was a ceiling socket. There was a ceiling socket cover. There was a ceiling socket cover. There was a ceiling socket cover. There was a ceiling socket cover. There was a ceiling socket cover. There was a ceiling socket cover. There was a ceiling socket cover. There was a ceiling socket cover. There was a ceiling socket cover. There was a ceiling socket cover. There was a ceiling socket cover. There was a ceiling socket cover. There was a ceiling socket cover. There was a ceiling socket cover. There was a ceiling socket cover. There was a ceiling socket cover. There was a ceiling socket cover. There was a ceiling socket cover. There was a ceiling socket cover. There was a ceiling socket cover. There was a ceiling socket cover. There was a ceiling socket cover. There was a ceiling socket cover. There was a ceiling socket cover. There was a ceiling socket cover",
+      "base_words": 836,
+      "sft_words": 430,
+      "ref_words": 1090,
+      "base_habit_pen": 0.886,
+      "sft_habit_pen": 0.0,
+      "ref_habit_pen": 0.127,
+      "base_habits": {
+        "not_x_but_y": 3,
+        "not_fragments": 0,
+        "italics": 5,
+        "similes": 6,
+        "one_line_paras": 2
+      },
+      "sft_habits": {
+        "not_x_but_y": 0,
+        "not_fragments": 0,
+        "italics": 0,
+        "similes": 0
+      },
+      "ref_habits": {
+        "not_x_but_y": 0,
+        "not_fragments": 0,
+        "italics": 5,
+        "similes": 1,
+        "one_line_paras": 2
+      },
+      "judge": {
+        "base": {
+          "reward": 2.414,
+          "scores": {
+            "reader": 5.5,
+            "voice": 4.0,
+            "continuity": 4.0,
+            "pacing": 5.0,
+            "task": 5.5
+          },
+          "rank": 1.0,
+          "why": "Captures the hangover and cover-story beats, but prose is purple and melodramatic, with invented details (wrist scar, attic room) and a soft, unresolved ending. | Competent prose and a clear walk-to-shop structure, but overloaded with purple similes, italics, and invented details that clash with the established comic voic",
+          "judge_passes": 2,
+          "zones": [
+            5.0
+          ],
+          "zone_mode": "single",
+          "auto_penalty": 0.0,
+          "habit_penalty": 0.886,
+          "habits": {
+            "not_x_but_y": 3,
+            "not_fragments": 0,
+            "italics": 5,
+            "similes": 6,
+            "one_line_paras": 2
+          },
+          "contradictions": [
+            "He pulled the woolen blanket over his shoulders, his fingers brushing against the scar on his wrist",
+            "Kipps’s narrow attic room",
+            "his fingers brushing against the scar on his wrist"
+          ],
+          "good_spans": [
+            "“You were out?” Mr. Shalford turned slowly.",
+            "He needed to go to the shop. He needed to tell Mr. Shalford he’d been out."
+          ],
+          "bad_spans": [
+            "spilling a thin gold across the floorboards like a forgotten coin",
+            "the third, which had gone down like a confession",
+            "He pulled the woolen blanket over his shoulders, his fingers brushing against the scar on his wrist",
+            "Kipps’s narrow attic room",
+            "his fingers brushing against the scar on his wrist",
+            "not from pain exactly, but",
+            "not aloud, but",
+            "not with fear, but",
+            "elsewhere",
+            "seen",
+            "Not common",
+            "Not like before",
+            "“Goodbye.”"
+          ],
+          "verdict_draft_ge_ref": false
+        },
+        "sft": {
+          "reward": -4.0,
+          "scores": {
+            "reader": 1.0,
+            "voice": 1.0,
+            "continuity": 2.0,
+            "pacing": 1.0,
+            "task": 1.0
+          },
+          "rank": 2.0,
+          "why": "Opens with a promising hangover premise but collapses into unpunctuated, repetitive nonsense; unreadable and fails the task entirely. | Opens with a promising hangover premise but collapses into a broken loop of repeated sentences, failing the task entirely.",
+          "judge_passes": 2,
+          "zones": [
+            0.0
+          ],
+          "zone_mode": "single",
+          "auto_penalty": 4.0,
+          "habit_penalty": 0.0,
+          "habits": {
+            "not_x_but_y": 0,
+            "not_fragments": 0,
+            "italics": 0,
+            "similes": 0
+          },
+          "contradictions": [
+            "It was the first time in his life that he had been to a hotel",
+            "There was a radio.",
+            "It was the first time in his life that he had been to a hotel."
+          ],
+          "good_spans": [
+            "Kipps awoke with a start, and was conscious of the sensation of a bottle of stout on his tongue and a great giddiness."
+          ],
+          "bad_spans": [
+            "There was a ceiling socket cover. There was a ceiling socket cover.",
+            "He could not remember what had happened to him.",
+            "There was a ceiling socket cover. There was a ceiling socket cover. There was a ceiling socket cover.",
+            "It was the first time in his life that he had been to a hotel",
+            "There was a radio.",
+            "It was the first time in his life that he had been to a hotel."
+          ],
+          "verdict_draft_ge_ref": false
+        }
+      },
+      "id": "91475cab88_CH2_c2_open",
+      "granularity": "OPENING_ONLY",
+      "stage_role": "CH_BRIDGE_OPEN",
+      "source_book": "Kipps — H. G. Wells"
+    }
+  ]
+}

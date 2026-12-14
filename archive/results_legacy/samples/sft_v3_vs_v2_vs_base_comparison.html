@@ -1,0 +1,687 @@
+<!doctype html><html><head><meta charset='utf-8'><title>MoSV Story Writer SFT-v3 vs SFT-v2 vs Base Qwen3-4B</title>
+<style>body{font-family:system-ui,sans-serif;max-width:1400px;margin:24px auto;padding:0 16px;background:#f8fafc;color:#0f172a}
+.card{background:#fff;border:1px solid #cbd5e1;border-radius:10px;padding:16px;margin-bottom:20px}
+.grid{display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px}
+pre{white-space:pre-wrap;font-family:Georgia,serif;font-size:13.5px;line-height:1.55;background:#f1f5f9;padding:12px;border-radius:6px;max-height:460px;overflow:auto}
+code{background:#e2e8f0;padding:2px 6px;border-radius:4px}</style></head>
+<body><h1>MoSV Story Writer Round-2 (SFT-v3) vs Round-1 (SFT-v2) vs Base Qwen3-4B</h1>
+<div class='card'><pre>{
+  &quot;judge&quot;: &quot;DeepSeek-V3.2 (blind 3-way, 2-pass position-swapped vs Real Published Author = 10.0)&quot;,
+  &quot;backend&quot;: &quot;Vulkan + q8_0 KV + Qwen3 non-thinking + DRY=0.8 (MOSV_MODEL=qwen4b, 100% identical across Qwen3-4B Base, Round-1 SFT-v2, Round-2 SFT-v3)&quot;,
+  &quot;loops&quot;: {
+    &quot;base&quot;: 0,
+    &quot;sft_v2&quot;: 0,
+    &quot;sft_v3&quot;: 0
+  },
+  &quot;clean_stops&quot;: {
+    &quot;base&quot;: &quot;8/8&quot;,
+    &quot;sft_v2&quot;: &quot;6/8&quot;,
+    &quot;sft_v3&quot;: &quot;7/8&quot;
+  },
+  &quot;net_reward&quot;: {
+    &quot;base&quot;: 1.16,
+    &quot;sft_v2&quot;: 1.31,
+    &quot;sft_v3&quot;: 1.45
+  },
+  &quot;habit_penalty&quot;: {
+    &quot;real_book&quot;: 0.05,
+    &quot;base&quot;: 1.41,
+    &quot;sft_v2&quot;: 0.22,
+    &quot;sft_v3&quot;: 0.1
+  },
+  &quot;v3_vs_base_wins_losses_ties&quot;: [
+    5,
+    3,
+    0
+  ],
+  &quot;v3_vs_v2_wins_losses_ties&quot;: [
+    5,
+    3,
+    0
+  ],
+  &quot;rubric_10pt_vs_author&quot;: {
+    &quot;base&quot;: {
+      &quot;reader&quot;: 4.94,
+      &quot;voice&quot;: 3.12,
+      &quot;continuity&quot;: 2.81,
+      &quot;pacing&quot;: 4.25,
+      &quot;task&quot;: 4.06
+    },
+    &quot;sft_v2&quot;: {
+      &quot;reader&quot;: 3.38,
+      &quot;voice&quot;: 3.62,
+      &quot;continuity&quot;: 2.88,
+      &quot;pacing&quot;: 2.56,
+      &quot;task&quot;: 2.5
+    },
+    &quot;sft_v3&quot;: {
+      &quot;reader&quot;: 3.56,
+      &quot;voice&quot;: 3.81,
+      &quot;continuity&quot;: 3.25,
+      &quot;pacing&quot;: 3.0,
+      &quot;task&quot;: 2.88
+    }
+  }
+}</pre></div>
+
+    <div class='card'>
+      <h3>e0bf743f1c_CH1_c1_open — <em>At the Earth’s Core — Edgar Rice Burroughs</em> (OPENING_ONLY)</h3>
+      <p><b>Net Reward:</b> Base <code>3.31</code> | Round-1 (v2) <code>-0.95</code> | <b>Round-2 (v3) <code>6.97</code></b>
+      &nbsp;|&nbsp; <b>AI Habit Penalty:</b> Base <code>1.189</code> | v2 <code>0.102</code> | <b>v3 <code>0.0</code></b> (Book <code>0.027</code>)</p>
+      <p><b>Judge note (v3):</b> Clean, controlled period voice and correct frame, but too short and thin; the Mars reveal is a jarring, unearned hook. | Clean, period-appropriate voice and a crisp eyewitness frame; but it&#x27;s thin, low on sensory texture, and the John Carter reveal is a jarring genre swerve.</p>
+      <div class='grid'>
+        <div><h4>Base Qwen3-4B (482w, stop)</h4><pre>I never believed in ghosts until I saw one in the jungle.
+
+Not the kind that flit through candlelight or haunt old manors—no, this was something *real*, something thick and wet with rot and rain, like the air itself had gone wrong. It was a man—tall, skin like dried bark, eyes black as coal pits—standing in the middle of a river that wasn’t a river at all. It wasn’t water. It was *mud*—thick, boiling, crawling with things that looked like roots and limbs fused together. And he stood there, unblinking, not moving, just *there*, breathing in slow, wet gasps.
+
+I don’t know how I got there. One moment I was back in London, sipping bitter tea in a grimy café on Fleet Street, the kind of place where the walls smell like old paper and despair. The next—I was knee-deep in a jungle that wasn’t on any map. Not even close. Trees taller than buildings, their trunks split open like rotten teeth, dripping a milky sap that stung my eyes. And that man—*he* was the only one who spoke.
+
+“You’re not supposed to be here,” he said. His voice didn’t come from his mouth. It came from *the ground*. Like it had been pulled up from beneath the roots.
+
+I said, “You’re not real.”
+
+He laughed—a sound like stones grinding in a riverbed—and stepped forward. Not with a foot. With *something* else. A ripple in the mud, and suddenly he was standing right in front of me, cold as iron, and I felt the heat of him in my bones.
+
+I told everyone back in London. The journalists, the academics, the ones who still pretend belief is a polite habit. “I saw it,” I said. “A man made of earth and silence. Standing in a river that didn’t exist.”
+
+They called me mad. Said I’d been drinking too much gin. One woman at a dinner party laughed so hard she choked on her soup. “You must’ve had a bad dream,” she said. “Or seen a painting.”
+
+Then, two weeks ago, I found him—*him*—in a crumbling colonial outpost in the Andes. The one that wasn’t on any maps either. He was sitting on a stone bench, wearing a leather jacket th</pre></div>
+        <div><h4>Round-1 SFT-v2 (2133w, length)</h4><pre>I have had the good fortune to be in many strange places, and I have heard many strange stories. But there is one story which, though it has been related to me twice, has never yet gained belief among my friends. They say that I am either mad or that I have been drinking too much wine. The fact is, I have had two very different experiences of the same thing, and both times the thing was as real as anything else.
+
+The first time it happened to me was in 1895. The second time, three years later. In both cases I was a guest in the home of a man who was not at all like the others. He was very old, but he had a youthfulness about him. He had a pleasant, friendly face and a good, hearty laugh. He wore a pair of spectacles and he read a book every night when he was not doing other things.
+
+The first time I knew this man, he was in the house of my friend, Mr. Fitzgibbon, in County Clare. Mr. Fitzgibbons had been a soldier, and he had some old soldiers who were friends with him. There was one of them, a man named O’Brien, who lived in the town. He was an oddity⁠—a man of no particular education, but a man of extraordinary energy. He liked to talk, and there was no subject which he did not know something about.
+
+He told me his name was O’Brien. He told me also that he was a soldier; that he had fought in the War of 1870 in Germany and that he had seen the Black Forest. The next day I asked him where he lived. He said, “I live with my wife. She is sick. She lives in a house by the sea.” I saw this house on the sea-shore, and I asked O’Brien if he was there. He said he was not. I then asked him if he had ever been to the sea-shore. He said he had never heard of it.
+
+He gave me a very strange impression. He seemed to be in an age when people went about in boats on the ocean. And yet he did not seem to know that there were such things as seas and oceans. I was rather puzzled by his answers, but I did not think much about them. The next day Mr. Fitzgibbon took me to see a man with</pre></div>
+        <div><h4>Round-2 SFT-v3 (188w, stop)</h4><pre>I have had no difficulty in finding those who will believe my story. On the contrary, I have had more than my share of incredulity.
+
+When I first began to tell it, and when my wife heard it, and when the first people whom I met on my return from this strange adventure heard it, they were all incredulous. I was laughed at and told that I must have been suffering from some form of delirium, or that I had been drinking too freely, or that someone had been playing a trick upon me; but no one would believe me in the face of what seemed to be such a manifest absurdity.
+
+But when, after the lapse of two years, I was able to tell it again, and when I had the opportunity of hearing it from its own source, I found that my former incredulity had been misplaced. The story is true, and I can prove it by appealing to the authority of him who told it to me.
+
+And this man’s name was John Carter, of Mars; and he told me his own story as follows:</pre></div>
+      </div>
+    </div>
+    <div class='card'>
+      <h3>13f21966c0_END_FINALE_c12_open — <em>At the Mountains of Madness — H. P. Lovecraft</em> (OPENING_ONLY)</h3>
+      <p><b>Net Reward:</b> Base <code>0.17</code> | Round-1 (v2) <code>5.43</code> | <b>Round-2 (v3) <code>2.09</code></b>
+      &nbsp;|&nbsp; <b>AI Habit Penalty:</b> Base <code>3.0</code> | v2 <code>0.369</code> | <b>v3 <code>0.011</code></b> (Book <code>0.0</code>)</p>
+      <p><b>Judge note (v3):</b> Attempts the dreamlike exit but contradicts the scene (sunlight, outer wall, slab door) and collapses into repetitive, incoherent dialogue that stalls the escap | Captures the dreamlike fugue and the plane ahead, but dialogue is stilted and repetitive, and the tunnel/slab detour stalls the escape.</p>
+      <div class='grid'>
+        <div><h4>Base Qwen3-4B (511w, stop)</h4><pre>We stumbled out of the city like two ghosts half-remembering how to walk.
+
+The ice above us cracked—not with the sound of breaking, but with the soft, wet *pop* of something ancient shifting beneath the surface. It wasn’t snow. Not really. The air was thin and still, thick with the smell of old stone and wet metal, and beneath it all—something else. Something that didn’t belong to any known earth or season. It clung to the back of my throat, like a memory I hadn’t lived yet.
+
+Danforth was dragging his boots over the ice, one hand gripping the torch like a lifeline. His breath came in sharp bursts, uneven, as if he were trying to keep from screaming. I could hear it now—the hollow *thump* of his chest against his ribs, and beneath that, the slow, rhythmic pulse of something deeper, older. Something not human.
+
+We were climbing now. Not fast. Not with purpose. More like we were being pulled upward by a force we didn’t understand—by the ice itself, or by the weight of what had just happened below us. The tunnel opened into a broad, frozen basin where the old city’s walls had collapsed into jagged spires and half-fallen arches. The light from our torches cut through the haze like knives, but even then, the shadows didn’t stay still—they *breathed*.
+
+Ahead of us, the ice rose in smooth, white curves, leading to a ridge where the snow began to thin. There, just beyond a frozen outcrop, we could see it—the aircraft. A single silver shape against the black sky, like a tooth in a broken jaw.
+
+We didn’t stop to look at it. We didn’t think about how far we’d come, or what had happened to the others. We only moved forward—toward the sound of wind, toward the faint, rhythmic *thrum* that seemed to rise from the earth and vibrate in our bones.
+
+It wasn’t wind.
+
+It was something else. Something calling.
+
+And then, as we reached the edge of the ridge, I saw it—the first real sign of life in all this frozen silence: a single penguin, standing perfectly still on a patch of snow, its </pre></div>
+        <div><h4>Round-1 SFT-v2 (404w, stop)</h4><pre>We had seen enough of that to know that whatever we did next would not be done consciously; nor was it possible that we could do anything else but flee, because we were in full flight.
+
+For a moment or two we ran on blindly, and then the great, black front of the nightmare passed us, and I remember hearing the penguins scream, as they had screamed at other points during our flight⁠—though not so shrill or hysterical as when we first fled from the dead city. Then came that same piping sound which we had heard in the tunnels and in the caverns beyond. “*Tekeli-li! Tekeli-lia!*”
+
+The penguins had vanished. The tunnel was empty save for us; but we were no longer running, because the thing had passed us and had left a path of its own in our wake.
+
+We were not aware that we were walking⁠—or even that we were moving at all; and I have no memory of the actual manner in which we climbed out of that tunnel into the open air. We saw a great vaulted arch opening above, and beyond it the snows of the peaks.
+
+But I was conscious of the cold, and of the fact that my feet did not touch the ground. I had lost the sensation of gravity⁠—and even more alarming, the sense of direction. I knew the air was cold, but it was as if I were floating in a dreamless sleep. Nor did I remember ever having felt so utterly helpless.
+
+The arch overhead was only a dimly visible opening to an unknown region, for the sky itself was veiled by a pallid mist; and when I looked down I could not see the snow, but only the blinding whiteness of the air⁠—the white that had blotted out even the stars at night.
+
+We were drifting through a dreamlike vacuum. We had drifted far from the earth. I cannot say how long we drifted. We did not know how long it took us to reach the plane; but when I awoke, my body was lying on the floor of the cabin, and the plane was rising toward the sun above the snow peaks.
+
+I do not know whether Danforth was conscious or asleep at that time⁠—but he had not awakened. He lay in the sam</pre></div>
+        <div><h4>Round-2 SFT-v3 (1273w, stop)</h4><pre>***
+
+We came out of that frightful tunnel into the great open circle of the dead city. It was almost dark there⁠—but we knew it for the place, and could see with our torches.
+
+There seemed to be nothing but the penguins in the distance, and a strange feeling that the whole thing was dreamlike. The air here was quite still; there was no sound save from our breathing; and as we struggled out of the darkness and into the sunlight we were conscious that everything was unreal, though the very reality of our escape⁠—and the very fact that we were alive⁠—made it realer than any dream.
+
+There was something about the great open circle which made us feel more and more like the survivors of a nightmare⁠—as if we had been dead for aeons and only just waking up to the terrible truth. The sun shone brilliantly, but it seemed as if we were in a very dark place; and when our eyes had adjusted to its glare we could see the snow-covered slopes of the ice-encased mountain beyond⁠—and then, on either side, the blackness of the Cyclopean tunnels that led down into the abyss.
+
+It was only a few moments before Danforth’s voice broke the silence, and he began to shout our destination. I can still hear it now. “*South Station Under!*”
+
+“*Washington Under!*” He repeated, in a tone which indicated his growing awareness of the reality of his surroundings.
+
+“*Park Street Under! Kendall Central Harvard⁠—*” he began again; but we stopped him with a shake of the hand and a look.
+
+“Stop, Danforth. We’ve got to get out here as quick as possible, or we’ll never reach our plane.” He obeyed us without question.
+
+I remember thinking that we were walking through a dream⁠—that every step was a miracle⁠—and that this strange place in the middle of the Antarctic was not a real thing at all; and then I remembered how I had once seen a film of a shipwreck, and realized that even in dreams one must sometimes be very cautious about what is real.
+
+“*South Station Under!*” Danforth began again⁠—and I knew he woul</pre></div>
+      </div>
+    </div>
+    <div class='card'>
+      <h3>5ad046e9ff_END_PENULTIMATE_c16_mid — <em>The Golden Triangle — Maurice Leblanc</em> (MID_SECTION_ONLY)</h3>
+      <p><b>Net Reward:</b> Base <code>0.69</code> | Round-1 (v2) <code>0.80</code> | <b>Round-2 (v3) <code>0.75</code></b>
+      &nbsp;|&nbsp; <b>AI Habit Penalty:</b> Base <code>0.962</code> | v2 <code>0.0</code> | <b>v3 <code>0.202</code></b> (Book <code>0.0</code>)</p>
+      <p><b>Judge note (v3):</b> Brief and readable, but the father appears instantly with no interrogation, no tension, and the scene dissolves into pointless wine chatter. | Attempts the father revelation but collapses into incoherent dialogue and a café scene; voice and continuity break badly.</p>
+      <div class='grid'>
+        <div><h4>Base Qwen3-4B (1214w, stop)</h4><pre>The porter’s lodge on Rue Guimard stood like a sentry—weathered iron gate, brass nameplate chipped at the edge, a single oil lamp flickering in the damp corner. The air smelled of damp wool and old paper, the kind that gathers in attic rooms after storms. Patrice stood before it, hands clenched, breath shallow, as if each exhalation might unmake the truth he’d just begun to suspect.
+
+Old Vacherot, a man whose face was etched with the lines of a thousand winters and a lifetime of silence, rose from behind his counter with a groan. He wore a tweed coat too large for him, sleeves rolled like a priest’s at confession, and his eyes—gray, tired, but sharp as flint—did not blink when Patrice spoke.
+
+“You’re Amédée Vacherot,” said Patrice, voice low and level. “I’ve been told you live here.”
+
+Vacherot nodded slowly. “Yes. And I’m told you wish to speak with me about a woman. A woman named Grégoire.”
+
+Patrice’s pulse thudded in his throat. *Grégoire*. The name had been spoken only once before—by the bargee at Mantes, in a whisper so hushed it had sounded like a secret. Now, here it was again, in this man’s mouth. Not as a name. As a *reference*.
+
+“Grégoire,” Patrice repeated. “She was not your daughter?”
+
+Vacherot shifted. A tremor passed through his hands. “No. She was not. But I knew her. Once. Long ago.”
+
+“You knew her?” Patrice stepped forward, closer now, the weight of the question pressing down like a stone.
+
+“Knew her,” Vacherot said, “as a child. Before my wife died. Before I lost my son. Before I stopped believing in men.”
+
+Patrice stared at him. *Lost his son?* He had not heard that before.
+
+“You were married to a woman named Coralie?” Patrice pressed.
+
+Vacherot’s jaw tightened. “Yes,” he said, almost softly. “To a woman who bore me a daughter. A girl named Élodie. She died when she was five.”
+
+Patrice froze.
+
+*Élodie.* That name had surfaced once in the archives—long ago, buried under letters marked *confidential*, filed under *Belval family records*. A girl who v</pre></div>
+        <div><h4>Round-1 SFT-v2 (1548w, stop)</h4><pre>They drove on down the river, and soon they were in Paris.
+
+“Let’s go back to the Hôtel des Trois-Empereurs,” said Don Luis. “I want a drink.”
+
+And Patrice did not protest.
+
+At eight o’clock the car stopped at the door of No. 18 Rue Guimard:
+
+“Amédée, you know?” said Don Luis, addressing the porter as he handed him his key.
+
+The man looked up and said:
+
+“Vacherot? Yes, I’m Vacherot.”
+
+“Well, then, you must have met a Mr. Diodokis?”
+
+“Yes, I’ve seen him several times in my life.”
+
+“What was his name?”
+
+“You said it yourself: Diodokis.”
+
+“Was he a man or a woman?”
+
+The old man hesitated for a moment and then replied:
+
+“He was a man.”
+
+“But you have no idea who he was?”
+
+“No, sir. He was a very handsome man with a long black mustache and a white beard. He dressed well and spoke English. I never saw him in Paris. He came from somewhere in the south. I suppose it’s that country which the French call Algiers.”
+
+“Did you know his address?”
+
+“Yes, sir. In Mantes, at No. 3 Rue des Deux Étoiles. He was there for a month and then went back to the south.”
+
+“Did he ever come here?”
+
+“No, not since. He came back again to Mantes after two weeks, but he didn’t stay long this time.”
+
+“You can’t remember his nationality?”
+
+“No, sir, I never saw his passport. He always carried a suitcase or a bag with him.”
+
+“Very well,” said Don Luis.
+
+They went up the stairs and, at the top of the flight, entered the room where Patrice found Amédée Vacherot seated in an armchair by the window. The man was a small, thin, bent figure, like a stick. His eyes were red from drinking and he looked at Don Luis with a mixture of suspicion and fear.
+
+“Mr. Vacherot,” said Patrice, “we want to talk to you⁠ ⁠…”
+
+The old fellow jumped up:
+
+“What for? What are you after?”
+
+“We want to ask you a few questions.”
+
+“What about?”
+
+“About your friend Diodokis.”
+
+“Oh, that man! Yes, yes. I remember him.”
+
+“You know him well?”
+
+“He used to come here every day and drink coffee with me. He never told me his name⁠—no, he ne</pre></div>
+        <div><h4>Round-2 SFT-v3 (553w, stop)</h4><pre>They stopped at Amédée Vacherot’s house.
+
+“Vacherot?” asked Don Luis. “What do you think of him?”
+
+“Oh, I don’t know.”
+
+“He’s an old man⁠ ⁠…”
+
+“A poor old man, a little eccentric, but otherwise harmless!”
+
+“Yes; he’s harmless in his way. He has been for forty years in the trade of being a porter at Berthou’s Wharf. His son is dead and has left him a widow and a daughter. They live together with him.”
+
+They had just reached the door when they heard a voice:
+
+“Ah, Captain Belval! I was waiting for you!”
+
+Patrice recognized that voice and turned round. It was his father.
+
+“Oh, what in the world’s going on here?” he cried. “Father?⁠ ⁠…”
+
+“Yes, I’m your old father, Armand.”
+
+“But⁠ ⁠…”
+
+“Don’t be alarmed; it’s a long story: I’ve been dead for forty years! That’s why you don’t recognize me!”
+
+“Oh, Father, what are you talking about?⁠ ⁠…”
+
+“Exactly what I say. You’ll believe me, won’t you?”
+
+“But how can you be dead?⁠ ⁠…”
+
+“I was buried in a pauper’s grave. The old man who dug the hole was one of the men who killed me.”
+
+“You’ve killed him too?⁠ ⁠…”
+
+“Not I; but Siméon Diodokis, your old friend! I was killed by him and his friends, because he wanted to make you and Coralie his slaves. He used to follow you everywhere. I had to put an end to him. I killed him with Ya-Bon.”
+
+“Oh, Father⁠ ⁠…”
+
+“You’re quite right, son. I didn’t know how to act, but I did what I thought best. It wasn’t my intention to deceive you. I wanted you to live and marry Coralie without knowing anything of me. Siméon had the same intention: he wanted to get rid of you. And then⁠ ⁠…”
+
+He paused.
+
+“You want to tell me all about it?”
+
+“Not yet,” he replied. “I’m tired, but I’ll tell you everything. First of all, let’s get out of this place. I don’t like the idea of being seen here.”
+
+They went into a little room where a table was set for two. A waiter brought them some wine.
+
+“It’s not my custom to drink so early in the day,” said Don Luis. “But I’ll make an exception. You, captain, you must take some⁠ ⁠…”
+</pre></div>
+      </div>
+    </div>
+    <div class='card'>
+      <h3>5ad046e9ff_CH1_c1_partial_mid_end — <em>The Golden Triangle — Maurice Leblanc</em> (TWO_SECTIONS_PARTIAL)</h3>
+      <p><b>Net Reward:</b> Base <code>1.05</code> | Round-1 (v2) <code>1.50</code> | <b>Round-2 (v3) <code>1.60</code></b>
+      &nbsp;|&nbsp; <b>AI Habit Penalty:</b> Base <code>0.704</code> | v2 <code>0.0</code> | <b>v3 <code>0.0</code></b> (Book <code>0.0</code>)</p>
+      <p><b>Judge note (v3):</b> Brisk and readable in patches, but garbles the rescue, invents a hotel/cab chase, and never delivers the murdered prisoner. | Attempts the rescue aftermath but collapses into incoherent dialogue and a nonsensical hotel detour; loses the murder entirely.</p>
+      <div class='grid'>
+        <div><h4>Base Qwen3-4B (1507w, stop)</h4><pre>The square was silent again, save for the soft creak of the officer’s cane and the ragged breaths of the nurse as she pressed herself against his shoulder. The wind had died down, and the moon, thin and silvered behind the clouds, cast long shadows across the cobblestones. The seven wounded men stood motionless once more—like statues carved from grief and duty—watching the aftermath as if they had been part of the ritual all along.
+
+Coralie’s hands trembled as she clutched the folds of her blue cloak. Her face, pale and slick with sweat, was still lit by a flicker of fear, but something else stirred beneath it—recognition, warmth, a quiet ache. Captain Patrice Belval did not move to speak again at first. He simply stared at her, his eyes sharp, tired, and full of the kind of knowing that comes from years spent in the trenches and stillness.
+
+“You’re not just a nurse,” he said softly, almost to himself. “You’re the one who brought comfort to those who didn’t have it—those who only knew pain. You sang to the boys with broken ribs. You held their hands when they couldn’t move. You whispered prayers in the dark. And you never asked for anything in return.”
+
+Coralie blinked, then smiled—a small, trembling thing. “I just tried to make them feel seen,” she said. “Like people. Not just wounds on a chart.”
+
+Belval nodded slowly. “And I’ve watched you do that. Every day. For months. You’ve been the light in this war-hollowed city.”
+
+He turned then, and with deliberate care, helped her up the stone steps leading to the Rue de Chaillot, past the kiosk, where a single newspaper lay forgotten on the pavement. “We’ll go back to my quarters,” he said. “The hospital is too exposed now. You need rest. I’ll send for the doctor—Dr. Léon, the one with the scar on his cheek. He knows you better than anyone.”
+
+As they walked, the silence between them grew richer, not heavy but full—like a shared memory of rain-soaked nights in the hospital corridor, of laughter when a boy joked about his </pre></div>
+        <div><h4>Round-1 SFT-v2 (3204w, stop)</h4><pre>Coralie followed him, with a little hesitation, towards the house in the Avenue Marceau.
+
+When they had reached it he led her up a flight of stone steps, opened a door and ushered her in.
+
+“Come in,” he said. “I’ll bring you something to drink. And then we shall talk.”
+
+He disappeared for a few minutes and returned with a large silver cup of water and a glass of brandy.
+
+Coralie drank greedily and, after a few seconds’ hesitation, tasted the brandy; she swallowed it down in three gulps.
+
+“Are you well?” asked the captain.
+
+She nodded. “I am feeling better now.”
+
+He took her hand and, with his other arm, supported her on the threshold of the door.
+
+“Let me take off your cloak,” he said. And while she undid its button fastenings, he laid hold of the folds of her blue veil and drew them back from her neck.
+
+The two soldiers who had fought for her were standing in a corner of the room. The one-armed rifleman had been wounded in the right arm during the fight; but his left leg was still sound. And the sapper’s hip, which looked twisted, was not only sound but strong.
+
+As for the marine, he had escaped from his assailants without any loss of blood. He walked a little stiffly, as if he were trying to hide a pain in his hip and groin.
+
+Coralie looked at the two men with the eyes of one who is grateful and yet afraid.
+
+“I am very glad you have come,” she said.
+
+“So are my patients,” answered the captain. “They’ve been so anxious to see you again.”
+
+The marine, who had listened with an indifferent air, raised his head.
+
+“Where’s your brother?” he asked. And then he added, “My brother is in the hospital too.”
+
+“Yes,” replied Coralie. “He is very ill.”
+
+The two men looked at one another in silence and then turned to the captain.
+
+“Where’s the nurse?” asked the marine.
+
+“She is sleeping.”
+
+“That nurse, who comes every day?”
+
+“The same one. She has not left since I came here.”
+
+The marine raised his eyebrows, as if to say: “She is a little too attentive.”
+
+“I am not a nurse,” sai</pre></div>
+        <div><h4>Round-2 SFT-v3 (915w, stop)</h4><pre>Coralie made no reply. She was still trembling and she had not yet recovered consciousness. At last, however, she asked:
+
+“Who are you?”
+
+The officer took her arm in his.
+
+“I am Captain Patrice Belval,” he answered, “of the 4th Infantry Regiment, which is stationed at the hospital.”
+
+“Captain!” she exclaimed. And then she added: “You are one of my patients!”
+
+“Yes,” he replied. “I am, and you will have the honor of being a nurse in my service.”
+
+The girl smiled. Then her face grew grave.
+
+“I know what I’ve done,” she said. “I have been stupid. But I must tell you that I was going to make a journey with those two men. It wasn’t for myself. I went to help my cousin, who is at the front and is suffering from a wound.”
+
+“Ah!” replied the officer, who was taking no notice of her words.
+
+“Yes; but I thought that it would be safer to go in a cab, which had been waiting for me. I had told them where I was going, but they asked for my address. I told them that I lived at 107, Rue Pierre-Charron, and they took me to the place. I then left them there, with an address, and went into the house. The man who is now in the police-station, Ya-Bon, had also been there. We were both waiting for something. I don’t know what it was, but I have a feeling that it was dangerous. It came to me as if someone were whispering to me, and when I looked round, I saw you.”
+
+“But,” said Captain Belval, “why did they want to take you with them?”
+
+“I don’t know. But I think I’ve seen them before, at the hospital. And there are others like them. They come here, from time to time, to make inquiries about me. I think that I am being followed.”
+
+“You have a very good memory,” said Captain Belval; “and you will be safe with me.”
+
+Coralie’s face grew even graver.
+
+“I don’t want to go back,” she said.
+
+“Why not?”
+
+“Because the others are still here.”
+
+“What do you mean by that?”
+
+“The men who tried to take me away. They haven’t gone, because they are looking for me again. I think they are coming from the Ru</pre></div>
+      </div>
+    </div>
+    <div class='card'>
+      <h3>13f21966c0_CH2_c2_full — <em>At the Mountains of Madness — H. P. Lovecraft</em> (FULL_CHAPTER)</h3>
+      <p><b>Net Reward:</b> Base <code>0.52</code> | Round-1 (v2) <code>1.00</code> | <b>Round-2 (v3) <code>-4.02</code></b>
+      &nbsp;|&nbsp; <b>AI Habit Penalty:</b> Base <code>1.677</code> | v2 <code>0.0</code> | <b>v3 <code>0.024</code></b> (Book <code>0.0</code>)</p>
+      <p><b>Judge note (v3):</b> Endless near-identical daily bulletins with no discovery, dissection, or climax; pure filler that never reaches the cave organisms or gale. | Faithful period voice and dog-unease motif, but collapses into dozens of near-identical repetitive bulletins with no cave, dissection, or climax.</p>
+      <div class='grid'>
+        <div><h4>Base Qwen3-4B (1627w, stop)</h4><pre>**Chapter Two**
+
+I don’t know how long I’ve stared at the receiver, fingers white-knuckled on the wooden armrest of my cot, the cold Antarctic wind screaming across the base like a dying thing in its final breaths. The sky is still gray above McMurdo, but the radio crackles now—not with routine reports or frost warnings, but with *Lake’s voice*. Raw. Breathless. As if he’s speaking from the mouth of a storm.
+
+&gt; “Dyer,” he says, and I feel it in my bones, not just through the wire, “I’ve found something that isn’t rock. It’s not stone. It’s *structure*.”
+
+My breath catches. The words come like a blade through ice.
+
+&gt; “We’re not on Ross Island anymore. We’re above the ice, west of the Queen Alexandra Range—higher than any known ridge. I don’t think it’s a mountain range. I think it’s a *wall*. A vertical wall of rock that rises from the earth like a spine, and it’s taller than the Himalayas. At least three thousand meters. The satellite photos show it as a black fracture in the snow—like a wound in the planet itself.”
+
+I don’t move. I can’t. My eyes are fixed on the frozen plateau outside the observation dome—where the ice has been so perfectly still for months, untouched by wind or thaw. But now, in the static between bursts of Morse code and the crackle of snowfall, I hear it again: a low, pulsing *thrum*, like something beneath the earth is breathing.
+
+&gt; “And Dyer,” he continues, voice trembling, “we found a cave. Not just any cave. A *deep* one. One that opens into the rock like a mouth. And inside—inside—it’s not dark. It’s *alive*. The walls are covered in patterns. Stripes. Like veins. But not of water or ice. Of something else.”
+
+I don’t speak. I can’t.
+
+I’ve watched Lake for months now, this man with the eyes of a madman and the hands of a surgeon. He didn’t just find the striations in the slate—he *saw* them as biology, as *language*. He called it “a signature.” I told him it was sedimentary pressure, erosion, thermal stress. He laughed. Said no. Said that i</pre></div>
+        <div><h4>Round-1 SFT-v2 (3725w, stop)</h4><pre>I do not know that my wireless reports have ever been anything but as routine as I am accustomed to giving them⁠—except for those concerning the strange slate fragment, which Lake, as biologist, found so disturbing.
+
+It was only a few days ago that I noticed his reports becoming increasingly strange and fantastic in tone. The most startling was one on January 20th in which he announced the discovery of what he called “the Great Range,” a series of lofty mountain peaks which he said were “at least as high as the Himalayas” and which stretched over two thousand miles to the north.
+
+He added that they were not of volcanic origin, but were made of a strange grayish rock which he described as resembling “something you might expect to find in a cave.”
+
+Then came the next day’s report, in which Lake described the discovery of an immense cavern opening into the Great Range and its entrance being blocked by a huge rock. He said that it was “the most remarkable cave entrance I have ever seen,” and he added: “It is absolutely impossible for us to remove that rock⁠—it is as firmly set in place as a granite dome.”
+
+Then came another report, January 24th, in which Lake told of a cave opening into a chamber some one hundred feet across, which was entirely devoid of light, but from which he had obtained specimens of an organism which he described as being “as large as a house cat” and having “a head like a beetle’s.”
+
+He added: “The thing is so unlike anything we know that I am afraid it will be impossible for me to classify it. It is neither animal nor vegetable, but some sort of intermedium form which seems to belong to no category.”
+
+I was not surprised at this, for Lake had often spoken of an organic being of which he did not know the nature, and which had been found in the caves of certain parts of northern Italy.
+
+It seemed that he could hardly believe what he had seen. The organism was, as he put it, “so unlike anything we know.” It was “not a plant,” nor “a mammal,” nor “an</pre></div>
+        <div><h4>Round-2 SFT-v3 (7308w, length)</h4><pre>Lake’s wireless reports from the northwest became increasingly strange⁠—and I confess that my curiosity was aroused in spite of myself. His tone was strangely subdued; his words seemed to be strained through some unseen obstacle.
+
+On January 14th, he wrote, “We have been making a westward and northward movement. We have now entered the region of a great mountain chain which is higher than the Himalayas.”
+
+I was rather mystified, but as I had no idea what the northwest part of the Antarctic looked like, I felt that it might well be a high range.
+
+On January 18th he reported, “We have crossed the chain. It is not a mountain chain; it is an actual plateau with a height of about fifteen thousand feet.”
+
+He was still in the region of the Queen Alexandra Range and had been exploring the upper parts of the mountains which, as I said, had not been explored before.
+
+On January 20th he wrote, “I have just reached a cave. The ice is thick here⁠—sixteen feet at least in some places. It is an ice cavern, but I cannot penetrate it because of the great thickness and density of the ice.”
+
+This was interesting news; but why did he not say so before? The cave would seem to be of the ordinary type, with a roof of snow and ice, and perhaps only a few feet deep.
+
+On January 21st he wrote, “The ice is thinner here. I have reached the mouth of the cave. It is about forty feet wide and about three hundred feet long. I have entered it.”
+
+I was puzzled; but the thing was of great interest to me personally⁠—not in any geological or mineral sense, but because of the possibility of finding some very unusual fossils.
+
+On January 24th he wrote:
+
+&gt; “I am working in a cave here at present.
+&gt;
+&gt; I have found a large number of objects which look very strange and may be of great significance. They are perfectly preserved.
+&gt;
+&gt; We have been working for several days. We have not found any fossiliferous strata, but there is no reason why we should, as we are in the interior of a mountain system.
+&gt;
+&gt; I am w</pre></div>
+      </div>
+    </div>
+    <div class='card'>
+      <h3>e0bf743f1c_CH1_c1_end — <em>At the Earth’s Core — Edgar Rice Burroughs</em> (FINALE_ONLY)</h3>
+      <p><b>Net Reward:</b> Base <code>-0.62</code> | Round-1 (v2) <code>3.34</code> | <b>Round-2 (v3) <code>3.84</code></b>
+      &nbsp;|&nbsp; <b>AI Habit Penalty:</b> Base <code>2.57</code> | v2 <code>0.309</code> | <b>v3 <code>0.583</code></b> (Book <code>0.0</code>)</p>
+      <p><b>Judge note (v3):</b> Pulpy voice is passable, but it dodges the date hinge entirely and turns the stranger into a cryptic beggar, stalling the inciting turn. | Voice is period-plausible and dialogue moves, but it stalls the date revelation and never launches the tale or the chapter turn.</p>
+      <div class='grid'>
+        <div><h4>Base Qwen3-4B (898w, stop)</h4><pre>It cannot be!** The word tore through him like a shard of glass. He dropped his hand, fingers splayed, and for a full breath he stood there — trembling not from age, but from the *unmaking* of time itself. His eyes, once sharp as flint, now held a kind of hollow disbelief, like someone who had just stared into a mirror and seen not their face, but a ghost.
+
+Then, slowly, he turned to the goatskin tent, his hands trembling as he reached inside and pulled out a small, leather-bound journal. The cover was cracked, the pages brittle — yellowed with age, yet somehow *fresh* in the way that old maps look when they’ve been read too many times and still carry the scent of desert wind.
+
+“You have come,” he said softly, as if to himself. “You have come back.”
+
+And then he began to speak — not in a rush, not in anger, but in a quiet, deliberate rhythm, like a man remembering how to breathe after drowning.
+
+“I was born in the year 1834,” he said. “I was a boy of eight when I first saw the place beneath the earth — the one beneath the dunes where the sky doesn’t touch the ground and the sun never sets. It wasn’t a cave. Not exactly. It was *opened*. A door, yes — but not carved by hands. By something older than stone. Older than memory.”
+
+He paused, as though listening to the wind through the date palms.
+
+“I thought I had died in 1842,” he continued. “I thought I’d been buried in a sandstorm, swallowed whole by the desert. But I didn’t die. I *descended*. And when I came back — years later — I was not the same man. Not even close.”
+
+He looked up at me now, his eyes no longer afraid, only weary and ancient.
+
+“The world above changed. The clocks changed. The seasons stuttered. And yet — *here* — in this place, where the date palms still grow in silence, time does not move. It *bends*. It *folds*. And every decade that passes here is a century on the surface.”
+
+He reached into his coat and pulled out something small — a smooth stone, black as obsidian, etched with spirals that seem</pre></div>
+        <div><h4>Round-1 SFT-v2 (447w, stop)</h4><pre>“Tell me it is not so!” he exclaimed again, and in a few moments I had learned that this was no mere Arab but an Englishman.
+
+I asked him his name. “Elias,” he replied.
+
+“You have been living here ten years?” I asked.
+
+“Yes. It is all true, as far as you are concerned.”
+
+“Why did you not tell me at once?”
+
+“I thought it best to wait until I had a chance to see you with my own eyes before I spoke.”
+
+“And your fellow tribesmen?”
+
+“They believe that we were taken into the inner world, and returned again after ten years of absence. They believe all sorts of wonderful stories about what they saw in the other world. But they do not know what is really true⁠—that I am a man of England, and that my name is Elias.”
+
+“Who told you this story?” I asked.
+
+“I was told when I first came into this world, by a man who had been here before me. He said he would tell it to me some day. But until now I never dreamed I should ever be able to tell it myself.”
+
+“But he did not tell you?”
+
+“No. I have had no opportunity of seeing him since the day I was brought back into this world. I am told that he is still alive, and living among these tribesmen in a cave in the desert.”
+
+“Is he now?” I asked.
+
+“I do not know. But I am certain that when he speaks he will tell you what he has seen and done.”
+
+“Do you think that anyone would believe me if I told them my story?”
+
+“Yes. And so will they, when they hear it from his lips.”
+
+“You are quite sure of this?”
+
+“Not only quite sure, but absolutely certain,” he said. “I have seen him speak. I have heard the words as he spoke them myself. And I have seen the expression on his face, and I know that he has told me the truth.”
+
+“But how do you know that he did not lie to you?”
+
+“I know it because he is a man who has always spoken the truth,” he replied. “He is a man of great power. He can control all things in the world outside this cave. And I know that when I say ‘I believe him,’ he will be proved right.”
+
+“What is his name?” I asked.
+
+“I do not know i</pre></div>
+        <div><h4>Round-2 SFT-v3 (218w, stop)</h4><pre>“Then⁠—then,” he faltered after a long pause. “Let us speak of it later, and see what you have brought with you to trade for my goat’s milk.”
+
+“Why do you ask me if I have anything to trade?” I inquired.
+
+“Because I am a beggar. I have nothing left but this milk⁠—a little, perhaps, for the thirsty man who has come so far to seek it.”
+
+“Then you are not a beggar,” I exclaimed. “You are a poor man and a stranger among strangers⁠—I will see that you get your goat’s milk. What is your name?”
+
+“My name?” he cried with sudden vehemence, “I am a man of the world, and I have no name to speak of!”
+
+“Then what is your business here? Why are you alone in this desert?” I asked.
+
+“Because there is no other life anywhere about. You may believe me or not⁠—but I have come here from a strange land far away. My name is not worth telling; but I know who sent me, and for what purpose.”
+
+“But tell me your business, man!” I cried out impatiently. “I have hunted lions all day, and my party are hungry.”
+
+“I have no business,” he replied. “I am not a hunter, nor a shepherd. My task is too holy to be known by you.”</pre></div>
+      </div>
+    </div>
+    <div class='card'>
+      <h3>91475cab88_CH1_c1_partial_mid_end — <em>Kipps — H. G. Wells</em> (TWO_SECTIONS_PARTIAL)</h3>
+      <p><b>Net Reward:</b> Base <code>2.02</code> | Round-1 (v2) <code>0.65</code> | <b>Round-2 (v3) <code>0.70</code></b>
+      &nbsp;|&nbsp; <b>AI Habit Penalty:</b> Base <code>0.578</code> | v2 <code>0.0</code> | <b>v3 <code>0.0</code></b> (Book <code>0.24</code>)</p>
+      <p><b>Judge note (v3):</b> Mimics the period texture and even the farewell handshake, but the window/blood subplot is garbled nonsense with shifting names and a policeman; momentum dies i | Attempts the broken-window catalyst but collapses into incoherent repetition, garbled names, and a nonsensical window subplot; unreadable.</p>
+      <div class='grid'>
+        <div><h4>Base Qwen3-4B (1595w, stop)</h4><pre>The next week brought a storm, not of wind or rain but of silence and accident.
+
+It was a Thursday evening, the kind when the shop closes early and the air hangs thick with the smell of wet wool and cold tea. The woodcarving class met at the same hour—after the millinery department had finished its last rush of lace and hatpins—and Kipps had arrived with his usual diligence, though this time he carried a piece of unfinished panel in his hand, one he had tried to perfect after several days of failed symmetry. It was a small, circular design—three intersecting diamonds, like the ribs of an old clock face—his most honest attempt at something that might pass for “art,” if only someone with a trained eye could see it.
+
+He sat beside the lodging-house keeper, Mrs. Tippet, who had recently begun to speak more freely about her days in London and her early love affair with a man who taught her to paint watercolours on the back of envelopes. She told him stories of how people once used to write poems under their beds. “It’s all very well,” Kipps said, not quite meaning it, “but I don’t think that counts as art.”
+
+She smiled, a soft, knowing thing, and did not reply.
+
+Miss Walshingham was teaching the group how to shape a simple relief of a shell, using a chisel and a block of cherrywood. Her hands moved with a quiet precision, as though each stroke were a prayer. Kipps watched her from the corner of his eye, and for the first time in months, he felt not just awe—but a kind of quiet participation. He had stopped trying to hide behind humility; he no longer feared being seen. The world around him seemed to breathe with the rhythm of her movements.
+
+He began to chisel too, slowly, deliberately—like someone learning to walk again. His hands were still clumsy, but they were not red or trembling. They were steady. He had not noticed it before, but in the dim light of the classroom, with the blackboard full of diagrams and the smell of sawdust thick in the air, he felt himself becom</pre></div>
+        <div><h4>Round-1 SFT-v2 (2504w, stop)</h4><pre>It was one morning when they were clearing the benches after the final class that he discovered a window had been broken. There was no glass on it⁠—there was a jagged opening, with a piece of wood in the middle, and it had been cut by a saw. He was so intent upon this object that he did not notice Mr. Chester Coote coming up behind him.
+
+“I have got a bit of wood,” said Mr. Chester, “and I’ll give you a hand if you’ll let me.”
+
+Mr. Chester took the saw from Kipps’ hands and cut out two pieces of the jagged piece of broken window, with which he repaired it.
+
+“Thank you very much,” said Kipps; but he felt so ashamed of himself for having been so intent on the jagged pieces that he could not bring himself to look up at Mr. Chester’s face as he spoke.
+
+Mr. Chester was going away.
+
+“It’s a shame about the window, isn’t it?” he said.
+
+“Yes,” said Kipps, “yes, it is.”
+
+He did not know what to do with his hands.
+
+“I’ll see you tomorrow morning, then,” said Mr. Chester; and he walked off.
+
+It was a long time before Kipps could get over this episode of awkwardness and embarrassment.
+
+On the second day of the week, when he went to class, he found that a piece of Mr. Chester had been left on his bench. He put it away with great care, but presently he was very much disturbed by it. It seemed a terrible burden, and he could not get over his feeling of guilt. It made him feel that he had done something wrong; that he had failed in some respect as a gentleman.
+
+At first he did nothing about the piece of Mr. Chester. He thought it would make him more ashamed if he were to look at it, but gradually, by dint of this very feeling of shame, he came to a resolution to get rid of it.
+
+He found his chance in the last class. It was a little girl who was there that morning; she had a piece of wood cut out for her by Miss Walshingham.
+
+“Look!” said the little girl, “I’ve got something.”
+
+She was holding out a piece of wood with a jagged piece missing from it.
+
+“Is it as bad as your window?” s</pre></div>
+        <div><h4>Round-2 SFT-v3 (2925w, stop)</h4><pre>It was one morning when this state of feeling was at its height. It was a cold morning; the air was heavy with vapour⁠—there were little white clouds drifting above the sea, and the sea itself was white with spray from the gulls’ wings. The shop was not open yet for business, but the two girls and the other members of the class had just finished their work in the woodcarving room, and were standing outside the door, waiting for Mr. Chester Coote to come and see them off.
+
+“Goodbye, Miss Walshingham!” said the old young man; “and thanks for showing me how to carve.”
+
+The two girls were standing with folded arms, and smiling in a way which was not quite their own⁠—it seemed as though they were smiling for some one else. Kipps stood behind them, and saw this and was filled with an indescribable feeling of shame and sorrow. Miss Walshingham came out to see them off, and Mr. Chester Coote joined her.
+
+“Thank you,” said the other young man, “and I hope you’ll come again.”
+
+Miss Walshingham bowed slightly; there was a little smile on her face which seemed almost like a tear; she nodded her head, and said nothing. Then she turned to Kipps, and in a tone of voice so low that he could scarcely hear it, asked him to give her the box of wood he had brought.
+
+“Will you come with me? We must get the box.”
+
+She led him up the stairway into the workshop, and closed the door behind them. They walked over to the window and looked out across the sea; the clouds drifted slowly, the gulls rose and fell with the wind, and the white spray rose from their wings.
+
+“Don’t you feel it’s a nice day?” she said, as though in answer to his silence. “I’ve never been so glad for my life.”
+
+They stood together in silence for a moment or two, looking out on the sea; then Kipps said, “Yes⁠—it’s a fine day, Miss Walshingham.” He felt that he had said it too much like a schoolboy to be acceptable.
+
+“Yes,” she answered. “Don’t you think so?”
+
+He felt that she knew more than he did about the weather, but </pre></div>
+      </div>
+    </div>
+    <div class='card'>
+      <h3>91475cab88_CH2_c2_open — <em>Kipps — H. G. Wells</em> (OPENING_ONLY)</h3>
+      <p><b>Net Reward:</b> Base <code>2.12</code> | Round-1 (v2) <code>-1.32</code> | <b>Round-2 (v3) <code>-0.35</code></b>
+      &nbsp;|&nbsp; <b>AI Habit Penalty:</b> Base <code>0.578</code> | v2 <code>1.0</code> | <b>v3 <code>0.0</code></b> (Book <code>0.127</code>)</p>
+      <p><b>Judge note (v3):</b> Incoherent recap of Chitterlow&#x27;s drinking stories with garbled Shalford dialogue; no hangover, no dismissal, no cover story, contradicts prior events. | Attempts a hangover opening but collapses into incoherent, repetitive rambling with no cover-story plot; contradicts the premise by having Kipps sleep at home.</p>
+      <div class='grid'>
+        <div><h4>Base Qwen3-4B (914w, stop)</h4><pre>The morning sun, still low and pale as a schoolboy’s candle, found Kipps half-buried beneath the woolen blanket of his bed, the smell of stale beer clinging to the fabric like a memory he’d never quite forgiven himself for making. He woke not with a jolt, but with the slow, syrupy dawning of something wrong—something *too* real. His head throbbed behind his eyes, and the taste of bitter ale lingered on his tongue, sharp and metallic. The room was silent, save for the distant chime of a shop bell from Shalford’s Emporium, which he now knew had no business being so close to the noise of his own thoughts.
+
+He sat up slowly, blinking at the ceiling as if it might offer answers. His hands trembled slightly—no, not trembling. *Shaking*. He pulled his shirt over his head and found himself bare-chested in the cold morning air that seeped through the thin windowpane. The wind had come in from the east, carrying with it the smell of sea-salt and damp wool, the same breeze that blew past Folkestone’s pier on evenings when he used to watch the lights go out.
+
+Outside, the town was still asleep. The shop windows were dark, the shutters closed. A single postman trundled by on a bicycle, his hat pulled low over his eyes. Kipps didn’t move. He stared at his reflection in the cracked mirror beside the bed—his face was flushed, his jaw slack, his ears red as if they had been scalded. He looked younger than he remembered. Or older.
+
+He had not drunk much. Just one glass of beer with Chitterlow at the end of the pier, after a long silence where Chitterlow had finally said, *“You’re not like the others, Kipps.”* And then—nothing. The words had hung in the air like smoke. Kipps hadn’t known what to say. So he’d just nodded, and they’d both laughed at something silly about the tide.
+
+Now, the laughter was gone. The silence had returned—and it felt heavier than any night before.
+
+He stood up, his legs unsteady, and walked barefoot across the floor to the door. He opened it slowly, as if af</pre></div>
+        <div><h4>Round-1 SFT-v2 (2120w, length)</h4><pre>The First Night
+
+It was a long time before Kipps could get himself to sleep. His head was full of dreams and thoughts, and he kept wakening from them with an unpleasant sensation that the dreams were not quite dreams but real things. And then he lay awake again in a new dream, and so on until it was morning. He awoke with a start, and his mind cleared at once to the most important fact of all: he had been drinking! But this was an entirely different business from the matter that occupied him now. It is one thing to have been drinking; it is quite another to have been drunk⁠—to have felt one’s head swimming, one’s eyes gazing, one’s brain spinning, and one’s tongue running away with itself. And Kipps had been drunk, in a way that was very uncomfortable, very painful, very alarming. He had not slept well at all during the night; he had lain awake thinking of things that were not dreams but realities⁠—the things that were going to happen after the drinking.
+
+And it was not merely the drinking, as such, that was the matter; it was what followed upon that. He knew there was something to be said for drinking, and that he was quite capable of a very high standard of moderation, but that was not all. It had been quite an experience, drinking with Chitterlow, and he had enjoyed it immensely. And it had been Chitterlow who had got him into the thing⁠—a man of such a type as Mr. Chester Coote would have approved. He was a little fat; he looked rather like a small bear, but he was a very good friend to Kipps, and Kipps liked him immensely. Chitterlow had been in the habit of saying that the best things in life were free⁠—“the best” being something like “a good time.” It was the only thing that Chitterlow could think of as really “free,” and that made it “best.” Chitterlow was not at all a drinking man, but he had a very good opinion of it when you told him about it. And, besides, Chitterlow said, there were some things in the world which were free, and if you could afford them </pre></div>
+        <div><h4>Round-2 SFT-v3 (1086w, stop)</h4><pre>The First Night
+
+Kipps woke in a state of acute discomfort, with a sensation that something was wrong and he was not himself. He remembered sitting on the floor at Chitterlow’s house, the room being dark and damp, and Chitterlow talking excitedly to him, telling him about his first night out on the town. Kipps had been very much interested in this, and he had listened with rapt attention to the story of the first time Chitterlow had gone “outside.” He had listened even when Chitterlow said there was nothing “outside” in it, and that he had just had a drink or two at a pub, and then walked home. This was the “first night out,” as Chitterlow explained it.
+
+Chitterlow told him about his first experience of drinking. He said he had been drinking ever since he was twelve years old, but not on the first night that he went “outside.” The drinking started at eighteen, after he had left school. It had been a long time before he could “get out” into the world without the influence of the “pub,” and when he did he felt a sense of freedom. He began to feel very much alive, and very keenly conscious of his existence. He said it was as though some of his blood were running in different channels.
+
+“I was just on the point of going away from home,” he said, “when I had my first drink.”
+
+Kipps listened eagerly. The story went on. Chitterlow described the feeling of a sense of freedom, and how he became conscious of the beauty of the world. It was so beautiful he could not believe it; it was like being in a dream, and it was a new sensation to him.
+
+“I was so excited,” said Chitterlow, “I couldn’t think of anything but the pleasure of being alive.”
+
+This was Kipps’ first experience of the sensation of drinking. He felt very much as if he were in a dream himself. He wanted to be “alive” as Chitterlow was; he longed for the sensation of freedom that Chitterlow described.
+
+Chitterlow’s story developed into a tale about the pleasure of being free, and of the beauty and richness of life. </pre></div>
+      </div>
+    </div></body></html>

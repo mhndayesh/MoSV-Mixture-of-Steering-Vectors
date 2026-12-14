@@ -1,0 +1,599 @@
+<!doctype html>
+<html><head><meta charset='utf-8'><title>SFT Data Audit Samples (v6 Novels)</title>
+<style>
+  body { font-family: Segoe UI, Arial, sans-serif; margin: 24px; color: #1e293b; background: #f8fafc; }
+  h1 { margin-bottom: 6px; }
+  .sub { color: #475569; margin-bottom: 20px; }
+  .card { background: #fff; border: 1px solid #cbd5e1; border-radius: 10px; padding: 16px 20px; margin-bottom: 22px; page-break-inside: avoid; }
+  .card h2 { margin: 0 0 8px 0; font-size: 18px; color: #0f172a; }
+  .tag { font-size: 12px; background: #e2e8f0; color: #334155; padding: 2px 8px; border-radius: 6px; font-weight: 600; margin-left: 8px; }
+  .meta { font-size: 13px; color: #475569; margin-bottom: 12px; }
+  .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  .col h3 { font-size: 13px; text-transform: uppercase; letter-spacing: .04em; color: #334155; margin: 0 0 6px 0; }
+  pre { white-space: pre-wrap; word-wrap: break-word; font-family: Georgia, serif; font-size: 12.5px; line-height: 1.48; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 6px; padding: 10px 12px; margin: 0; }
+</style></head><body>
+<h1>MoSV Experts SFT — Data Audit Samples</h1>
+<div class='sub'>Total dataset: <b>6,172</b> examples across <b>194</b> real novels (Stage 1: 2,376 single-section + Stage 2: 3,796 multi-section / full-chapter / 2-chapter / standalone). Below is 1 median-length sample of each shape.</div>
+
+    <div class='card'>
+      <h2>1. Chapter 1 Opening Only <span class='tag'>OPENING_ONLY / CH1_OPEN</span></h2>
+      <div class='meta'>Book: <b>The Laughing Cavalier — Baroness Orczy</b> | Category: <b>third_person_narrative</b> | Bridge: <b>cold_open</b> | Prompt: <b>134 words</b> | Target (Real Author): <b>1,157 words</b> | Count in dataset: <b>180</b></div>
+      <div class='cols'>
+        <div class='col'>
+          <h3>Prompt (What the model sees)</h3>
+          <pre>Story Context: In 1623 Haarlem, young Gilda Beresteyn lives under the authority of her loyal-to-Stadtholder father, a chief civic magistrate. The Barneveld family—old friends—has been shattered by a failed conspiracy against Maurice of Nassau, and Gilda&#x27;s former suitor, Lord Stoutenburg, is a hunted fugitive with a price on his head.
+Tone &amp; Style: stately Dutch Golden Age historical romance (third-person POV).
+
+=== TASK ===
+Write ONLY the Opening section of Chapter 1 in third-person POV. Establish the story&#x27;s opening shape immediately with a compelling hook, lived-in sensory grounding, distinct voice, and a clear story promise. Beat focus: Establish Gilda&#x27;s melancholy solitude and the political backdrop of the Barneveld tragedy, then introduce the arrival of a mysterious figure calling her name in the garden. Do NOT rush into the chapter climax or resolve the story.</pre>
+        </div>
+        <div class='col'>
+          <h3>Target Reference (What the experts learn to write)</h3>
+          <pre>Haarlem⁠—March 29th, 1623
+
+The day had been springlike⁠—even hot; a very unusual occurrence in Holland at this time of year.
+
+Gilda Beresteyn had retired early to her room. She had dismissed Maria, whose chatterings grated upon her nerves, with the promise that she would call her later. Maria had arranged a tray of dainties on the table, a jug of milk, some fresh white bread and a little roast meat on a plate, for Gilda had eaten very little supper and it might happen that she would feel hungry later on.
+
+It would have been useless to argue with the old woman about this matter. She considered Gilda’s health to be under her own special charge, ever since good Mevrouw Beresteyn had placed her baby girl in Maria’s strong, devoted arms ere she closed her eyes in the last long sleep.
+
+Gilda Beresteyn, glad to be alone, threw open the casement of the window and peered out into the night.
+
+The shadow of the terrible tragedy⁠—the concluding acts of which were being enacted day by day in the Gevangen Poort of ’S Graven Hage⁠—had even touched the distant city of Haarlem with its gloom. The eldest son of John of Barneveld was awaiting final trial and inevitable condemnation, his brother Stoutenburg was a fugitive, and their accomplices Korenwinder, van Dyk, the redoubtable Slatius and others, were giving away under torture the details of the aborted conspiracy against the life of Maurice of Nassau, Stadtholder of Holland, Gelderland, Utrecht and Overyssel, Captain and Admiral-General of
+
+[... 4,243 characters omitted for preview ...]
+
+l frightened, for the sound of those footsteps, the presence of that human creature close by, were in tune with her mood of expectancy of something that was foredoomed to come.
+
+Suddenly the breeze brought to her ear the murmur of her name, whispered as if in an agony of pleading:
+
+“Gilda!”
+
+She leaned right out of the window. Her eyes, better accustomed to the dim evening light, perceived a human figure that crouched against the yew hedge, in the fantastic shadow cast by the quaintly shaped peacock at the corner close to the house.
+
+“Gilda!” came the murmur again, more insistent this time.
+
+“Who goes there?” she called in response: and it was an undefinable instinct stronger than her will that caused her to drop her own voice also to a whisper.
+
+“A fugitive hunted to his death,” came the response scarce louder than the breeze. “Give me shelter, Gilda⁠—human bloodhounds are on my track.”</pre>
+        </div>
+      </div>
+    </div>
+    
+    <div class='card'>
+      <h2>2. Later Chapter Opening (Bridge from Previous Chapter) <span class='tag'>OPENING_ONLY / CH_BRIDGE_OPEN</span></h2>
+      <div class='meta'>Book: <b>The Dead Secret — Wilkie Collins</b> | Category: <b>third_person_narrative</b> | Bridge: <b>cliffhanger_pickup</b> | Prompt: <b>5,608 words</b> | Target (Real Author): <b>990 words</b> | Count in dataset: <b>941</b></div>
+      <div class='cols'>
+        <div class='col'>
+          <h3>Prompt (What the model sees)</h3>
+          <pre>Story Context: Mrs. Treverton has just died, and her maid Sarah Leeson was present at the deathbed where she and her mistress composed a secret letter addressed to Captain Treverton. Sarah has fled to her room with the letter hidden in her bosom, while the household nurse and doctor regard her with open suspicion.
+Tone &amp; Style: slow-burn Victorian domestic sensation drama (third-person POV).
+
+=== PRECEDING CHAPTER ===
+The Twenty-Third of August, 1829
+
+“Will she last out the night, I wonder?”
+
+“Look at the clock, Mathew.”
+
+“Ten minutes past twelve! She has lasted the night out. She has lived, Robert, to see ten minutes of the new day.”
+
+These words were spoken in the kitchen of a large country-house situated on the west coast of Cornwall. The speakers were two of the menservants composing the establishment of Captain Treverton, an officer in the navy, and the eldest male representative of an old Cornish family. Both the servants communicated with each other restrainedly, in whispers⁠—sitting close together, and looking round expectantly toward the door whenever the talk flagged between them.
+
+“It’s an awful thing,” said the elder of the men, “for us two to be alone here, at this dark time, counting out the minutes that our mistress has left to live!”
+
+“Robert,” said the other, “you have been in the service here since you were a boy⁠—did you ever hear that our mistress was a play-actress when our master married her?”
+
+“How came you to know that?” inquired the elder servant, sha
+
+[... 29,990 characters omitted for preview ...]
+
+er enter it, had listened outside, and had heard her lock the door.
+
+“A strange woman!” repeated the doctor. “One of the silent, secret sort.”
+
+“One of the wrong sort,” said the nurse. “She is always talking to herself, and that is a bad sign, in my opinion. I distrusted her, Sir, the very first day I entered the house.”
+
+=== TASK ===
+Write ONLY the Opening section of Chapter 2 in third-person POV, continuing seamlessly from the preceding chapter. Transition approach: Pick up immediately where the previous chapter left off, carrying the active tension directly forward without resetting the scene. Beat focus: Sarah alone with the deathbed letter is consumed by terror and indecision, torn between delivering it to her master and destroying it, while supernatural guilt makes her feel the dead mistress&#x27;s presence watching her. Stop naturally once the chapter&#x27;s opening movement is established.</pre>
+        </div>
+        <div class='col'>
+          <h3>Target Reference (What the experts learn to write)</h3>
+          <pre>The Child
+
+The instant Sarah Leeson had turned the key of her bedroom door, she took the sheet of notepaper from its place of concealment in her bosom⁠—shuddering, when she drew it out, as if the mere contact of it hurt her⁠—placed it open on her little dressing-table, and fixed her eyes eagerly on the lines which the note contained. At first they swam and mingled together before her. She pressed her hands over her eyes, for a few minutes, and then looked at the writing again.
+
+The characters were clear now⁠—vividly clear, and, as she fancied, unnaturally large and near to view. There was the address: “To my Husband”; there the first blotted line beneath, in her dead mistress’s handwriting; there the lines that followed, traced by her own pen, with the signature at the end⁠—Mrs. Treverton’s first, and then her own. The whole amounted to but very few sentences, written on one perishable fragment of paper, which the flame of a candle would have consumed in a moment. Yet there she sat, reading, reading, reading, over and over again; never touching the note, except when it was absolutely necessary to turn over the first page; never moving, never speaking, never raising her eyes from the paper. As a condemned prisoner might read his death-warrant, so did Sarah Leeson now read the few lines which she and her mistress had written together not half an hour since.
+
+The secret of the paralyzing effect of that writing on her mind lay, not only in itself, but in the circumstances which h
+
+[... 3,267 characters omitted for preview ...]
+
+e letter suddenly to her breast with both hands, and shrank back against the wall of the room, her eyes still fastened on the curtain with the same blank look of horror which they had exhibited when Mrs. Treverton had threatened to claim her servant’s obedience from the other world.
+
+“Something moves,” she gasped to herself, in a breathless whisper. “Something moves in the room.”
+
+The curtain waved slowly to and fro for the second time. Still fixedly looking at it over her shoulder, she crept along the wall to the door.
+
+“Do you come to me already?” she said, her eyes riveted on the curtain while her hand groped over the lock for the key. “Before your grave is dug? Before your coffin is made? Before your body is cold?”
+
+She opened the door and glided into the passage; stopped there for a moment, and looked back into the room.
+
+“Rest!” she said. “Rest, mistress⁠—he shall have the letter.”</pre>
+        </div>
+      </div>
+    </div>
+    
+    <div class='card'>
+      <h2>3. Mid-Chapter Section Only <span class='tag'>MID_SECTION_ONLY / CH_MID</span></h2>
+      <div class='meta'>Book: <b>Tarzan and the Jewels of Opar — Edgar Rice Burroughs</b> | Category: <b>third_person_narrative</b> | Bridge: <b>None</b> | Prompt: <b>2,822 words</b> | Target (Real Author): <b>1,092 words</b> | Count in dataset: <b>945</b></div>
+      <div class='cols'>
+        <div class='col'>
+          <h3>Prompt (What the model sees)</h3>
+          <pre>Story Context: Tarzan and his expedition have been fleeing through the jungle after Tarzan stole the sacred knife from the temple of the Flaming God in Opar. La of Opar, the High Priestess who loves Tarzan, has pursued him with her priests and captured a party of apes who found him sleeping. La intends to sacrifice Tarzan at a flaming altar as punishment for defiling her temple and spurning her love.
+Tone &amp; Style: pulp jungle adventure romance (third-person POV).
+
+=== PRECEDING CHAPTER ===
+La Seeks Vengeance
+
+Swinging back through the jungle in a wide circle the ape-man came to the river at another point, drank and took to the trees again and while he hunted, all oblivious of his past and careless of his future, there came through the dark jungles and the open, park-like places and across the wide meadows, where grazed the countless herbivora of the mysterious continent, a weird and terrible caravan in search of him. There were fifty frightful men with hairy bodies and gnarled and crooked legs. They were armed with knives and great bludgeons and at their head marched an almost naked woman, beautiful beyond compare. It was La of Opar, High Priestess of the Flaming God, and fifty of her horrid priests searching for the purloiner of the sacred sacrificial knife.
+
+Never before had La passed beyond the crumbling outer walls of Opar; but never before had need been so insistent. The sacred knife was gone! Handed down through countless ages it had come to her as a heritage and an ins
+
+[... 13,189 characters omitted for preview ...]
+
+and perfect form writhing amid the flames of the burning pyre. She saw those smiling lips, burned and blackened, falling away from the strong, white teeth. She saw the shock of black hair tousled upon Tarzan’s well-shaped head disappear in a spurt of flame. She saw these and many other frightful pictures as she stood with closed eyes and clenched fists above the object of her hate⁠—ah! was it hate that La of Opar felt?
+
+=== TASK ===
+Continue seamlessly from `CURRENT CHAPTER SO FAR` and write ONLY the Middle escalation section of Chapter 13 in third-person POV, matching the exact prose rhythm and character voices. Beat focus: La&#x27;s nightlong vigil collapses into passionate surrender, but Tarzan&#x27;s cold rejection at dawn forces her to choose duty over love and proceed with the sacrifice. Keep tension active with zero skimmable filler, and leave the chapter&#x27;s final turn for the next section.</pre>
+        </div>
+        <div class='col'>
+          <h3>Target Reference (What the experts learn to write)</h3>
+          <pre>The darkness of the jungle night had settled down upon the camp, relieved only by the fitful flarings of the fire that was kept up to warn off the man-eaters. Tarzan lay quietly in his bonds. He suffered from thirst and from the cutting of the tight strands about his wrists and ankles; but he made no complaint. A jungle beast was Tarzan with the stoicism of the beast and the intelligence of man. He knew that his doom was sealed⁠—that no supplications would avail to temper the severity of his end and so he wasted no breath in pleadings; but waited patiently in the firm conviction that his sufferings could not endure forever.
+
+In the darkness La stooped above him. In her hand was a sharp knife and in her mind the determination to initiate his torture without further delay. The knife was pressed against his side and La’s face was close to his when a sudden burst of flame from new branches thrown upon the fire without, lighted up the interior of the shelter. Close beneath her lips La saw the perfect features of the forest god and into her woman’s heart welled all the great love she had felt for Tarzan since first she had seen him, and all the accumulated passion of the years that she had dreamed of him.
+
+Dagger in hand, La, the High Priestess, towered above the helpless creature that had dared to violate the sanctuary of her deity. There should be no torture⁠—there should be instant death. No longer should the defiler of the temple pollute the sight of the lord god almighty. A si
+
+[... 3,657 characters omitted for preview ...]
+
+lean over him and he opened his eyes. He saw her white, drawn face and he saw tears blinding her eyes. “Tarzan, my Tarzan!” she moaned, “tell me that you love me⁠—that you will return to Opar with me⁠—and you shall live. Even in the face of the anger of my people I will save you. This last chance I give you. What is your answer?”
+
+At the last moment the woman in La had triumphed over the High Priestess of a cruel cult. She saw upon the altar the only creature that ever had aroused the fires of love within her virgin breast; she saw the beast-faced fanatic who would one day be her mate, unless she found another less repulsive, standing with the burning torch ready to ignite the pyre; yet with all her mad passion for the ape-man she would give the word to apply the flame if Tarzan’s final answer was unsatisfactory. With heaving bosom she leaned close above him. “Yes or no?” she whispered.</pre>
+        </div>
+      </div>
+    </div>
+    
+    <div class='card'>
+      <h2>4. Chapter Ending Only <span class='tag'>FINALE_ONLY / CH_TURN_END</span></h2>
+      <div class='meta'>Book: <b>The Warlord of Mars — Edgar Rice Burroughs</b> | Category: <b>first_person</b> | Bridge: <b>None</b> | Prompt: <b>6,939 words</b> | Target (Real Author): <b>682 words</b> | Count in dataset: <b>542</b></div>
+      <div class='cols'>
+        <div class='col'>
+          <h3>Prompt (What the model sees)</h3>
+          <pre>Story Context: John Carter is navigating the subterranean corridors beneath the Holy Therns&#x27; temple, pursued by the treacherous thern Lakor and his companion, while his loyal Martian hound Woola guards his flank. He has overheard fragments of a plot to kill him and knows his beloved Dejah Thoris is imprisoned somewhere above. He is disguised in the trappings of a slain Holy Thern, moving through an alien labyrinth of traps and puzzles designed to keep intruders out.
+Tone &amp; Style: swift Barsoomian sword-and-planet adventure (first-person POV).
+
+=== PRECEDING CHAPTER ===
+Under the Mountains
+
+As we advanced up the river which winds beneath the Golden Cliffs out of the bowels of the Mountains of Otz to mingle its dark waters with the grim and mysterious Iss the faint glow which had appeared before us grew gradually into an all-enveloping radiance.
+
+The river widened until it presented the aspect of a large lake whose vaulted dome, lighted by glowing phosphorescent rock, was splashed with the vivid rays of the diamond, the sapphire, the ruby, and the countless, nameless jewels of Barsoom which lay incrusted in the virgin gold which forms the major portion of these magnificent cliffs.
+
+Beyond the lighted chamber of the lake was darkness⁠—what lay behind the darkness I could not even guess.
+
+To have followed the thern boat across the gleaming water would have been to invite instant detection, and so, though I was loath to permit Thurid to pass even for an instant beyond my sight, I
+
+[... 35,658 characters omitted for preview ...]
+
+ous strain resulted in a hallucination, or did the door really move? Slowly the solid stone sank noiselessly back into the wall⁠—there was no hallucination here.
+
+Back and back it slid for ten feet until it had disclosed at its right a narrow doorway leading into a dark and narrow corridor that paralleled the outer wall. Scarcely was the entrance uncovered than Woola and I had leaped through⁠—then the door slipped quietly back into place.
+
+=== TASK ===
+Continue seamlessly from `CURRENT CHAPTER SO FAR` and write the Ending section of Chapter 3 in first-person POV. Beat focus: Having cracked the lock and entered the temple interior, Carter is redirected by Woola&#x27;s instincts through a crystal labyrinth where he catches a final, agonizing glimpse of Dejah Thoris being hurried deeper into the prison. Deliver an earned, novel-specific chapter turn that escalates momentum into the next chapter.</pre>
+        </div>
+        <div class='col'>
+          <h3>Target Reference (What the experts learn to write)</h3>
+          <pre>Down the corridor at some distance I saw the faint reflection of a light, and toward this we made our way. At the point where the light shone was a sharp turn, and a little distance beyond this a brilliantly lighted chamber.
+
+Here we discovered a spiral stairway leading up from the center of the circular room.
+
+Immediately I knew that we had reached the center of the base of the Temple of the Sun⁠—the spiral runway led upward past the inner walls of the prison cells. Somewhere above me was Dejah Thoris, unless Thurid and Matai Shang had already succeeded in stealing her.
+
+We had scarcely started up the runway when Woola suddenly displayed the wildest excitement. He leaped back and forth, snapping at my legs and harness, until I thought that he was mad, and finally when I pushed him from me and started once more to ascend he grasped my sword arm between his jaws and dragged me back.
+
+No amount of scolding or cuffing would suffice to make him release me, and I was entirely at the mercy of his brute strength unless I cared to use my dagger upon him with my left hand; but, mad or no, I had not the heart to run the sharp blade into that faithful body.
+
+Down into the chamber he dragged me, and across it to the side opposite that at which we had entered. Here was another doorway leading into a corridor which ran directly down a steep incline. Without a moment’s hesitation Woola jerked me along this rocky passage.
+
+Presently he stopped and released me, standing between me and the way
+
+[... 1,357 characters omitted for preview ...]
+
+ive men.
+
+At the same instant, evidently startled by Woola’s fierce cry, they halted and looked about. Then, of a sudden, one of them, a woman, held her arms out toward me, and even at that great distance I could see that her lips moved⁠—it was Dejah Thoris, my ever beautiful and ever youthful Princess of Helium.
+
+With her were Thuvia of Ptarth, Phaidor, daughter of Matai Shang, and Thurid, and the Father of Therns, and the three lesser therns that had accompanied them.
+
+Thurid shook his fist at me, and then two of the therns grasped Dejah Thoris and Thuvia roughly by their arms and hurried them on. A moment later they had disappeared into a stone corridor beyond the labyrinth of glass.
+
+They say that love is blind; but so great a love as that of Dejah Thoris that knew me even beneath the thern disguise I wore and across the misty vista of that crystal maze must indeed be far from blind.</pre>
+        </div>
+      </div>
+    </div>
+    
+    <div class='card'>
+      <h2>5. Novel Finale Ending Only <span class='tag'>FINALE_ONLY / NOVEL_FINALE</span></h2>
+      <div class='meta'>Book: <b>Poirot Investigates — Agatha Christie</b> | Category: <b>first_person</b> | Bridge: <b>None</b> | Prompt: <b>6,510 words</b> | Target (Real Author): <b>593 words</b> | Count in dataset: <b>184</b></div>
+      <div class='cols'>
+        <div class='col'>
+          <h3>Prompt (What the model sees)</h3>
+          <pre>Story Context: Hastings narrates his cases alongside the Belgian detective Hercule Poirot. The previous chapter concluded a dark murder mystery involving a valet&#x27;s elaborate deception. This chapter opens a fresh, self-contained puzzle with no narrative overlap.
+Tone &amp; Style: brisk English country-house puzzle (first-person POV).
+
+=== PRECEDING CHAPTER ===
+Poirot and I had many friends and acquaintances of an informal nature. Amongst these was to be numbered Dr. Hawker, a near neighbour of ours, and a member of the medical profession. It was the genial doctor’s habit to drop in sometimes of an evening and have a chat with Poirot, of whose genius he was an ardent admirer. The doctor himself, frank and unsuspicious to the last degree, admired the talents so far removed from his own.
+
+On one particular evening in early June, he arrived about half-past eight and settled down to a comfortable discussion on the cheery topic of the prevalence of arsenical poisoning in crimes. It must have been about a quarter of an hour later when the door of our sitting-room flew open, and a distracted female precipitated herself into the room.
+
+“Oh, doctor, you’re wanted! Such a terrible voice. It gave me a turn, it did indeed.”
+
+I recognized in our new visitor Dr. Hawker’s housekeeper, Miss Rider. The doctor was a bachelor, and lived in a gloomy old house a few streets away. The usually placid Miss Rider was now in a state bordering on incoherence.
+
+“What terrible voice? Who is it, and what’s the
+
+[... 34,105 characters omitted for preview ...]
+
+,” I suggested.
+
+Poirot rose to his feet, dusting his knees with his usual care.
+
+“That may be,” he admitted. “One of your more sensible observations, Hastings. Well, we can do no more here. We have done all that mortal man can do. We have successfully pitted our wits against the late Andrew Marsh’s; but, unfortunately, his niece is no better off for our success.”
+
+=== TASK ===
+Continue seamlessly from `CURRENT CHAPTER SO FAR` and write the Final Ending section of the novel (Chapter 9) in first-person POV. Beat focus: Poirot leaps from a train in a flash of inspiration, returns to the manor, and reveals the will was written in sympathetic ink inside a seemingly dirty envelope tied to the desk key—proving Miss Marsh&#x27;s wager was won by hiring the right expert. Fulfill the story&#x27;s promise with earned emotional resonance and a lingering final line—no rushed summary and no preachy moralizing.</pre>
+        </div>
+        <div class='col'>
+          <h3>Target Reference (What the experts learn to write)</h3>
+          <pre>By driving to the station at once, we were just able to catch a train to London, though not the principal express. Poirot was sad and dissatisfied. For my part, I was tired and dozed in a corner. Suddenly, as we were just moving out of Taunton, Poirot uttered a piercing squeal.
+
+“*Vite*, Hastings! Awake and jump! But jump I say!”
+
+Before I knew where I was we were standing on the platform, bareheaded and minus our valises, whilst the train disappeared into the night. I was furious. But Poirot paid no attention.
+
+“Imbecile that I have been!” he cried. “Triple imbecile! Not again will I vaunt my little grey cells!”
+
+“That’s a good job at any rate,” I said grumpily. “But what is this all about?”
+
+As usual, when following out his own ideas, Poirot paid absolutely no attention to me.
+
+“The tradesmen’s books⁠—I have left them entirely out of account! Yes, but where? Where? Never mind, I cannot be mistaken. We must return at once.”
+
+Easier said than done. We managed to get a slow train to Exeter, and there Poirot hired a car. We arrived back at Crabtree Manor in the small hours of the morning. I pass over the bewilderment of the Bakers when we had at last aroused them. Paying no attention to anybody, Poirot strode at once to the study.
+
+“I have been, not a triple imbecile, but thirty-six times one, my friend,” he deigned to remark. “Now, behold!”
+
+Going straight to the desk, he drew out the key, and detached the envelope from it. I stared at him stupidly. How could he possibly hope
+
+[... 905 characters omitted for preview ...]
+
+rvants sign twice, then sallies out with his will written on the inside of a dirty envelope and a fountain-pen containing his little ink mixture. On some excuse he gets the confectioner and his wife to sign their names under his own signature, then he ties it to the key of his desk and chuckles to himself. If his niece sees through his little ruse, she will have justified her choice of life and elaborate education, and be thoroughly welcome to his money.”
+
+“She didn’t see through it, did she?” I said slowly. “It seems rather unfair. The old man really won.”
+
+“But no, Hastings. It is *your* wits that go astray. Miss Marsh proved the astuteness of her wits and the value of the higher education for women by at once putting the matter in *my* hands. Always employ the expert. She has amply proved her right to the money.”
+
+I wonder⁠—I very much wonder⁠—what old Andrew Marsh would have thought!</pre>
+        </div>
+      </div>
+    </div>
+    
+    <div class='card'>
+      <h2>6. Two Sections Together (Partial Chapter) <span class='tag'>TWO_SECTIONS_PARTIAL / CH_MID</span></h2>
+      <div class='meta'>Book: <b>Plague of Pythons — Frederik Pohl</b> | Category: <b>third_person_narrative</b> | Bridge: <b>cliffhanger_pickup</b> | Prompt: <b>2,084 words</b> | Target (Real Author): <b>2,237 words</b> | Count in dataset: <b>666</b></div>
+      <div class='cols'>
+        <div class='col'>
+          <h3>Prompt (What the model sees)</h3>
+          <pre>Story Context: In a near-future world gripped by inexplicable demonic possession, anyone can suddenly find their body acting on a malevolent force&#x27;s behalf. Chandler, a widower whose wife was murdered by a man now sitting freely in the courtroom, has been accused of rape after his body—while apparently possessed—attacked two women at a pharmaceutical plant, a location considered immune to such attacks. He faces certain execution by sundown unless he can mount a successful defense.
+Tone &amp; Style: gritty dystopian courtroom thriller (third-person POV).
+
+=== PRECEDING CHAPTER ===
+Because of the crowd they held Chandler’s trial in the all-purpose room of the high school. It smelled of leather and stale sweat. He walked up the three steps to the stage, with the bailiff’s hand on his elbow, and took his place at the defendant’s table.
+
+Chandler’s lawyer looked at him without emotion. He was appointed by the court. He was willing to do his job, but his job didn’t require him to like his client. All he said was, “Stand up. The judge is coming in.”
+
+Chandler got to his feet and leaned on the table while the bailiff chanted his call and the chaplain read some verses from John. He did not listen. The Bible verse came too late to help him, and besides he ached.
+
+When the police arrested him they had not been gentle. There were four of them. They were from the plant’s own security force and carried no guns. They didn’t need any; Chandler had put up no resistance after the first few moments
+
+[... 9,747 characters omitted for preview ...]
+
+everyone but Chandler. For Chandler it would be the end.
+
+=== TASK ===
+Write the Opening AND Middle escalation sections of Chapter 2 together in third-person POV (Transition from prior chapter: Pick up immediately where the previous chapter left off, carrying the active tension directly forward without resetting the scene.) building smoothly from setup into core confrontation while leaving the chapter&#x27;s final turn for later. Opening movement: Chandler and his hopeless lawyer circle the impossibility of a possession defense in a courtroom stacked with actual criminals, establishing that the crime&#x27;s location—not just the act—dooms him. Middle movement: Alone in his cell during the lunch recess, Chandler forces himself to think clearly and plan, then returns to court to testify, only for the jury forewoman to erupt into manic, uncontrollable behavior that exposes possession as vividly real.</pre>
+        </div>
+        <div class='col'>
+          <h3>Target Reference (What the experts learn to write)</h3>
+          <pre>The odd thing about Chandler’s dilemma was not merely that he was innocent⁠—in a way, that is⁠—but that many who were guilty (in a way; as guilty as he himself, at any rate) were free and honored citizens. Chandler himself was a widower because his own wife had been murdered. He had seen the murderer leaving the scene of the crime, and the man he had seen was in the courtroom today, watching Chandler’s own trial. Of the six hundred or so in the court, at least fifty were known to have taken part in one or more provable acts of murder, rape, arson, theft, sodomy, vandalism, assault and battery or a dozen other offenses indictable under the laws of the state. Of course, that could be said of almost any community in the world in those years; Chandler’s was not unique. What had put Chandler in the dock was not what his body had been seen to do, but the place in which it had been seen to do it. For everybody knew that medicine and agriculture were never molested by the demons.
+
+Chandler’s own lawyer had pointed that out to him the day before the trial. “If it was anywhere but at the McKelvey plant, all right, but there’s never been any trouble there. You know that. The trouble with you laymen is you think of lawyers in terms of Perry Mason, right? Rabbit out of the hat stuff. Well, I can’t do that. I can only present your case, whatever it is, the best way possible. And the best thing I can do for your case right now is tell you you haven’t got one.” At that time the lawyer was st
+
+[... 9,878 characters omitted for preview ...]
+
+up in the auditorium. “All that junk, Judge,” she explained, “anyway, we unanimously⁠—but *unanimously*, love!⁠—find this son of a bitch innocent. Why,” she giggled, “we think he ought to get a medal, you know? I tell you what you do, love, you go right over and give him a big wet kiss and say you’re sorry.” She kept on talking, but no one heard. The murmur became a mass scream.
+
+“Stop, stop her!” bawled the judge, dropping his glasses. “Bailiff!”
+
+The scream became a word, in many voices chorused: *Possessed!* And beyond doubt the woman was. The men around her hurled themselves away, as from leprosy among them, and then washed back like a lynch mob. She was giggling as they fell on her. “Got a cigarette? No cigarettes in this lousy bag⁠—oh.” She screamed as they touched her, went limp and screamed again.
+
+It was a different note this time, pure hysteria: “I couldn’t *stop*. Oh, *God*.”</pre>
+        </div>
+      </div>
+    </div>
+    
+    <div class='card'>
+      <h2>7. Full Chapter 1 <span class='tag'>FULL_CHAPTER / FULL_CH1</span></h2>
+      <div class='meta'>Book: <b>Catriona — Robert Louis Stevenson</b> | Category: <b>first_person</b> | Bridge: <b>cliffhanger_pickup</b> | Prompt: <b>203 words</b> | Target (Real Author): <b>3,239 words</b> | Count in dataset: <b>126</b></div>
+      <div class='cols'>
+        <div class='col'>
+          <h3>Prompt (What the model sees)</h3>
+          <pre>Story Context: David Balfour has survived a perilous Highland journey, escaped a frame-up for the Appin murder, and spent a night with the outlaw Robin Oig. He now arrives in Edinburgh with money in hand, a claim to a landed estate, and dangerous political entanglements involving the exiled James More (the &#x27;pretender&#x27;) and his Highland allies.
+Tone &amp; Style: brisk Jacobite-era Scottish adventure (first-person POV).
+
+=== TASK ===
+Write the complete Chapter 1 in first-person POV.
+Chapter trajectory:
+- Opening: Balfour steps into Edinburgh a new man of means but must navigate the alien city&#x27;s dangers, procure suitable clothing, and plan his first visits without alerting enemies.
+- Middle: Sheltering from rain in a close, Balfour witnesses a prisoner escorted by soldiers, then encounters a striking young woman—Catriona Drummond, daughter of the captured James More—and strikes up a bold, impulsive acquaintance that binds him to the Jacobite cause.
+- Ending: Balfour parts from Catriona with a promise to visit, his new loyalty tested by the contemptuous bank-porter who sneers at the girl&#x27;s social standing, setting up the collision between his Highland sympathies and Edinburgh&#x27;s rigid class order.
+Maintain vivid prose rhythm, active character agency, and zero mid-chapter slump from first line to last.</pre>
+        </div>
+        <div class='col'>
+          <h3>Target Reference (What the experts learn to write)</h3>
+          <pre>A Beggar on Horseback
+
+The 25th day of August, 1751, about two in the afternoon, I, David Balfour, came forth of the British Linen Company, a porter attending me with a bag of money, and some of the chief of these merchants bowing me from their doors. Two days before, and even so late as yestermorning, I was like a beggarman by the wayside, clad in rags, brought down to my last shillings, my companion a condemned traitor, a price set on my own head for a crime with the news of which the country rang. Today I was served heir to my position in life, a landed laird, a bank porter by me carrying my gold, recommendations in my pocket, and (in the words of the saying) the ball directly at my foot.
+
+There were two circumstances that served me as ballast to so much sail. The first was the very difficult and deadly business I had still to handle; the second, the place that I was in. The tall, black city, and the numbers and movement and noise of so many folk, made a new world for me, after the moorland braes, the sea-sands, and the still countrysides that I had frequented up to then. The throng of the citizens in particular abashed me. Rankeillor’s son was short and small in the girth; his clothes scarce held on me; and it was plain I was ill qualified to strut in the front of a bank-porter. It was plain, if I did so, I should but set folk laughing, and (what was worse in my case) set them asking questions. So that I behooved to come by some clothes of my own, and in the meanwhile to
+
+[... 14,308 characters omitted for preview ...]
+
+ps. “Ye’re no likely to gang far this gate. A fule and his siller’s shune parted. Eh, but ye’re a green callant!” he cried, “an’ a veecious, tae! Cleikin’ up wi’ baubee-joes!”
+
+“If you dare to speak of the young lady⁠ ⁠…” I began.
+
+“Leddy!” he cried. “Haud us and safe us, whatten leddy? Ca’ *thon* a leddy? The toun’s fu’ o’ them. Leddies! Man, it’s weel seen ye’re no very acquant in Embro’!”
+
+A clap of anger took me.
+
+“Here,” said I, “lead me where I told you, and keep your foul mouth shut!”
+
+He did not wholly obey me, for though he no more addressed me directly, he sang at me as he went in a very impudent manner of innuendo, and with an exceedingly ill voice and ear⁠—
+
+&gt; “As Mally Lee cam doun the street, her capuchin did flee.
+&gt;
+&gt; She cuist a look ahint her to see her negligee,
+&gt;
+&gt; And we’re a’ gaun east and wast, we’re a’ gaun ajee,
+&gt;
+&gt; We’re a’ gaun east and wast courtin’ Mally Lee.”</pre>
+        </div>
+      </div>
+    </div>
+    
+    <div class='card'>
+      <h2>8. Full Chapter 2/3 (With Previous Chapter Context) <span class='tag'>FULL_CHAPTER / FULL_CH2_3</span></h2>
+      <div class='meta'>Book: <b>The Mystery of the Yellow Room — Gaston Leroux</b> | Category: <b>first_person</b> | Bridge: <b>cliffhanger_pickup</b> | Prompt: <b>5,507 words</b> | Target (Real Author): <b>3,008 words</b> | Count in dataset: <b>254</b></div>
+      <div class='cols'>
+        <div class='col'>
+          <h3>Prompt (What the model sees)</h3>
+          <pre>Story Context: Young journalist Stangerson has been recounting the locked-room mystery of the Yellow Room to his friend, the boy-genius detective Rouletabille, who has deduced enough to believe he can crack the case. Rouletabille has decided to travel to the Château du Glandier to interview Robert Darzac, the victim&#x27;s father&#x27;s suitor, and has recruited the narrator to accompany him.
+Tone &amp; Style: methodical French locked-room detective mystery (first-person POV).
+
+=== PRECEDING CHAPTER A ===
+In Which We Begin Not to Understand
+
+It is not without a certain emotion that I begin to recount here the extraordinary adventures of Joseph Rouletabille. Down to the present time he had so firmly opposed my doing it that I had come to despair of ever publishing the most curious of police stories of the past fifteen years. I had even imagined that the public would never know the whole truth of the prodigious case known as that of “The Yellow Room,” out of which grew so many mysterious, cruel, and sensational dramas, with which my friend was so closely mixed up, if, apropos of a recent nomination of the illustrious Stangerson to the grade of grand-cross of the Legion of Honour, an evening journal⁠—in an article, miserable for its ignorance, or audacious for its perfidy⁠—had not resuscitated a terrible adventure of which Joseph Rouletabille had told me he wished to be forever forgotten.
+
+“The Yellow Room!” Who now remembers this affair which caused so much ink to flow fifteen years ago? Eve
+
+[... 28,835 characters omitted for preview ...]
+
+n POV.
+Bridge from previous chapter: Pick up immediately where the previous chapter left off, carrying the active tension directly forward without resetting the scene.
+Chapter trajectory:
+- Opening: Rouletabille and the narrator board a train and encounter the examining magistrate de Marquet, establishing the tension between press intrusion and official secrecy.
+- Middle: Rouletabille extracts crucial investigative details from the magistrate about the wound, the hair arrangement, the pavilion&#x27;s five openings, and the sealed iron blinds, deepening the locked-room paradox.
+- Ending: Separated from the magistrate, Rouletabille reveals he has a dangerous new idea tied to the bullet in the ceiling and expresses admiration for the victim&#x27;s courage, setting up the next investigative phase.
+Maintain vivid prose rhythm, active character agency, and zero mid-chapter slump from first line to last.</pre>
+        </div>
+        <div class='col'>
+          <h3>Target Reference (What the experts learn to write)</h3>
+          <pre>“A Man Has Passed Like a Shadow Through the Blinds”
+
+Half an hour later Rouletabille and I were on the platform of the Orleans station, awaiting the departure of the train which was to take us to Epinay-sur-Orge.
+
+On the platform we found Monsieur de Marquet and his Registrar, who represented the Judicial Court of Corbeil. Monsieur de Marquet had spent the night in Paris, assisting in the final rehearsal, at the Scala, of a little play of which he was the unknown author, signing himself simply “Castigat Ridendo.”
+
+Monsieur de Marquet was beginning to be a “noble old gentleman.” Generally he was extremely polite and full of gay humour, and in all his life had had but one passion⁠—that of dramatic art. Throughout his magisterial career he was interested solely in cases capable of furnishing him with something in the nature of a drama. Though he might very well have aspired to the highest judicial positions, he had never really worked for anything but to win a success at the romantic Porte-Saint-Martin, or at the sombre Odéon.
+
+Because of the mystery which shrouded it, the case of “The Yellow Room” was certain to fascinate so theatrical a mind. It interested him enormously, and he threw himself into it, less as a magistrate eager to know the truth, than as an amateur of dramatic embroglios, tending wholly to mystery and intrigue, who dreads nothing so much as the explanatory final act.
+
+So that, at the moment of meeting him, I heard Monsieur de Marquet say to the Registrar with
+
+[... 15,025 characters omitted for preview ...]
+
+er seen her but once.”
+
+“Why, then, do you say that she is a woman of great character?”
+
+“Because she bravely faced the murderer; because she courageously defended herself⁠—and, above all, because of the bullet in the ceiling.”
+
+I looked at Rouletabille and inwardly wondered whether he was not mocking me, or whether he had not suddenly gone out of his senses. But I saw that he had never been less inclined to laugh, and the brightness of his keenly intelligent eyes assured me that he retained all his reason. Then, too, I was used to his broken way of talking, which only left me puzzled as to his meaning, till, with a very few clear, rapidly uttered words, he would make the drift of his ideas clear to me, and I saw that what he had previously said, and which had appeared to me void of meaning, was so thoroughly logical that I could not understand how it was I had not understood him sooner.</pre>
+        </div>
+      </div>
+    </div>
+    
+    <div class='card'>
+      <h2>9. Full Novel Finale Chapter <span class='tag'>FULL_CHAPTER / FULL_FINALE</span></h2>
+      <div class='meta'>Book: <b>Star Hunter — Andre Norton</b> | Category: <b>third_person_narrative</b> | Bridge: <b>cliffhanger_pickup</b> | Prompt: <b>2,792 words</b> | Target (Real Author): <b>2,802 words</b> | Count in dataset: <b>135</b></div>
+      <div class='cols'>
+        <div class='col'>
+          <h3>Prompt (What the model sees)</h3>
+          <pre>Story Context: Vye (Lansor) and the Guild Out-Hunter Ras Hume have been navigating the hostile world of Jumala, where they discovered a valley containing monstrous alien creatures and an invisible barrier. The corrupt Veep Wass, who has been pursuing them with his own men, has just betrayed and attacked them, charging through the gap into the valley while Vye and Hume lie injured on the cliffside.
+Tone &amp; Style: swift pulp alien-planet adventure finale (third-person POV).
+
+=== PRECEDING CHAPTER ===
+“There is only one way they could be moving⁠—toward the mountains.” Hume stood in the open space among the bubble tents, facing him the four men of the camp, the three civs and Rovald. “You say it’s been seven days, planet time, since I left here. They may have been five days on that trail. If possible we have to stop them before they reach that valley.”
+
+“A fantastic story.” Chambriss wore the affronted expression of a man who expected no interference with his own concerns. Then catching Hume’s eye he added, “Not that we doubt you, Hunter. We have the evidence in those dumb brutes waiting out there. However, by your own story, this Wass is an outside-the-law Veep, on this planet secretly for criminal purposes. Surely there is no reason for us to risk our safety in his behalf. Are you certain he is in any danger at all? You and this young man here have, by your testimony, been into the enemies’ territory and have been able to get out again.”
+
+“Through a series of fortunate chances w
+
+[... 13,299 characters omitted for preview ...]
+
+-person POV.
+Bridge from previous chapter: Pick up immediately where the previous chapter left off, carrying the active tension directly forward without resetting the scene.
+Chapter trajectory:
+- Opening: Vye, wounded and alone with the unconscious Hume, must stabilize his ally and confront the aftermath of Wass&#x27; betrayal while witnessing Wass&#x27; fate unfold in the valley below.
+- Middle: The scene shifts to a Patrol cruiser where Vye, recovering and refusing to give a recorded statement, is brought face-to-face with Hume and a Patrol officer who reveal the entire ordeal was an elaborate setup to trap Wass.
+- Ending: Vye learns he stands to gain compensation and a new future with the Guild, and eagerly begins his recorded testimony, signaling a fresh start after the adventure&#x27;s trials.
+Maintain vivid prose rhythm, active character agency, and zero mid-chapter slump from first line to last.</pre>
+        </div>
+        <div class='col'>
+          <h3>Target Reference (What the experts learn to write)</h3>
+          <pre>He lay against a rock, and it was quiet again, except for a small whimpering sound which hurt, joined with the eating pain in his side. Vye turned his head, smelled burned cloth and flesh. Cautiously he tried to move, bring his hand across his body to the belt at his waist. One small part of his mind was very clear⁠—if he could get his fingers to the packet there, and the contents of that packet to his mouth, the pain would go away, and maybe he could slip back into the darkness again.
+
+Somehow he did it, pulled the packet out of its container pouch, worked the fingers of his one usable hand until he shredded open the end of the covering. The tablets inside, spilled out. But he had three or four of them in his grasp. Laboriously he brought his hand up, mouthed them all together, chewing their bitterness, swallowing them as best he could without water.
+
+Water⁠—the lake! For a moment he was back in time, feeling for the water bulbs he should be carrying. Then the incautious movement of his questing fingers brought a sudden stab of raw, red agony and he moaned.
+
+The tablets worked. But he did not slide back into unconsciousness again as the throbbing torture became something remote and untroubling. With his good arm he braced himself against the cliff, managed to sit up.
+
+Sun flashed on the metal barrel of a needler which lay in the trampled dust between him and another figure, still very still, with a pool of blood about the head. Vye waited for a steadying breath or two, then
+
+[... 12,798 characters omitted for preview ...]
+
+will be impounded. Have something to do with your share?” inquired the officer.
+
+“Yes.”
+
+Hume was smiling subtly. He was a different man from the one Vye had known on Jumala. “Premium for the Guild is one thousand credits down, two thousand for training and say another for about the best field outfit you can buy. That’ll give you maybe another two or three thousand to save for your honorable retirement.”
+
+“How did you know?” Vye began and then had to laugh in spite of himself as Hume replied:
+
+“I didn’t. Good guess, eh? Well, zoom out your recorder, Commander. I think you are going to have some very free speech now.” He got to his feet. “You know, the Guild has a stake in this alien discovery. We may just find that we haven’t seen the last of that valley after all, recruit.”
+
+He was gone and Vye, eager to have the past done with, and the future beginning, reached for the dictation mike.</pre>
+        </div>
+      </div>
+    </div>
+    
+    <div class='card'>
+      <h2>10. Two Chapters Together (Long-Horizon Escalation) <span class='tag'>TWO_CHAPTERS_TOGETHER / ESCALATE_2CH</span></h2>
+      <div class='meta'>Book: <b>Uneasy Money — P. G. Wodehouse</b> | Category: <b>third_person_narrative</b> | Bridge: <b>cliffhanger_pickup</b> | Prompt: <b>323 words</b> | Target (Real Author): <b>6,269 words</b> | Count in dataset: <b>212</b></div>
+      <div class='cols'>
+        <div class='col'>
+          <h3>Prompt (What the model sees)</h3>
+          <pre>Story Context: London, early 1900s. Lord Dawlish (Bill Chalmers) is a good-natured, deeply likable young aristocrat who inherited a title but virtually no money, earning a modest salary as secretary of an exclusive club. He has been engaged six months to Claire Fenwick, a strikingly beautiful semi-successful actress, but the wedding is stalled because Claire flatly refuses to marry on his income.
+Tone &amp; Style: wry Edwardian London romantic comedy (third-person POV).
+
+=== TASK ===
+Write BOTH Chapter 1 AND Chapter 2 together in third-person POV, placing an explicit `## Chapter 2` heading at the dramatic break between them.
+- Chapter 1 arc: Establish Bill&#x27;s likable, golf-obsessed, pathologically generous character as he waits outside a restaurant for Claire and gets fleeced by a street hawker. -&gt; Reveal the financial and social stakes of Bill&#x27;s poverty-nobility paradox and Claire&#x27;s backstory, then escalate their lunch into a full confrontation about his failure to exploit his social connections for money. -&gt; Bill&#x27;s worst possible answer (&#x27;noblesse oblige&#x27;) detonates the lunch, and Claire storms out to leave him chasing after her through the restaurant.
+- Inter-chapter handoff into Chapter 2: Pick up immediately where the previous chapter left off, carrying the active tension directly forward without resetting the scene.
+- Chapter 2 arc: Bill wallows in self-pity on the streets of London after Claire&#x27;s departure, then pivots from blaming the world to recognizing her point of view and resolving to go to America to make money. -&gt; Bill visits his American friend Gates at the Pen and Ink Club, where Gates reveals Bill&#x27;s income is shockingly low, advises him to travel under an assumed name, and arranges letters of introduction and use of a New York apartment. -&gt; Bill, energized by his plan and having bought a steerage ticket, is interrupted at Brown&#x27;s club by a mysterious telephone message from Jerry Nichols promising &#x27;good news,&#x27; sending him off on a new errand just before his transatlantic departure.</pre>
+        </div>
+        <div class='col'>
+          <h3>Target Reference (What the experts learn to write)</h3>
+          <pre>On a day in June, at the hour when London moves abroad in quest of lunch, a young man stood at the entrance of the Bandolero Restaurant looking earnestly up Shaftesbury Avenue: a large young man in excellent condition, with a pleasant, good-humored, brown, clean-cut face. He paid no attention to the stream of humanity that flowed past him. His mouth was set and his eyes wore a serious, almost a wistful expression. He was frowning slightly. One would have said that here was a man with a secret sorrow.
+
+William FitzWilliam Delamere Chalmers, Lord Dawlish, had no secret sorrow. All that he was thinking of at that moment was the best method of laying a golf ball dead in front of the Palace Theater. It was his habit to pass the time in mental golf when Claire Fenwick was late in keeping her appointments with him. On one occasion she had kept him waiting so long that he had been able to do nine holes, starting at the Savoy Grill and finishing up near Hammersmith. His was a simple mind, able to amuse itself with simple things.
+
+Some men in the circumstances in which Lord Dawlish found himself would have fidgeted and looked at their watches; some would have prowled up and down; others might have sought solace at the excellent bar which the management of the Bandolero maintains for just such emergencies. Lord Dawlish preferred mental golf.
+
+As he stood there, gazing into the middle distance, an individual of disheveled aspect sidled up, a vagrant of almost the maximum seediness, from
+
+[... 32,307 characters omitted for preview ...]
+
+and left it again at twenty-three minutes past; for, directly he entered, the hall porter had handed him a telephone message. The telephone attendants at London clubs are masters of suggestive brevity. The one in the basement of Brown’s had written on Bill’s slip of paper the words: “1 p.m. Will Lord Dawlish as soon as possible call upon Mr. Gerald Nichols at his office.” To this was appended a message consisting of two words: “Good news.”
+
+It was stimulating. The probability was that all Jerry Nichols wanted to tell him was that he had received stable information about some horse or had been given a box for the Empire, but for all that it was stimulating.
+
+Bill looked at his watch. He could spare half an hour. He set out at once for the offices of the eminent law firm of Nichols, Nichols, Nichols and Nichols, of which aggregation of Nicholses his friend Jerry was the last and smallest.</pre>
+        </div>
+      </div>
+    </div>
+    
+    <div class='card'>
+      <h2>11. Standalone Complete Story <span class='tag'>STANDALONE_STORY / STANDALONE_STORY</span></h2>
+      <div class='meta'>Book: <b>Short Fiction — Robert Sheckley</b> | Category: <b>third_person_narrative</b> | Bridge: <b>None</b> | Prompt: <b>176 words</b> | Target (Real Author): <b>3,258 words</b> | Count in dataset: <b>104</b></div>
+      <div class='cols'>
+        <div class='col'>
+          <h3>Prompt (What the model sees)</h3>
+          <pre>Story Context: In a gleaming future of total automation and crushing consumer debt, Carrin is an ordinary worker trapped in a cycle of buying luxuries he can never afford. His neighbor Miller has just committed suicide despite having every modern convenience, and Carrin&#x27;s son Billy is showing unsettling dreams of leaving it all behind.
+Tone &amp; Style: quiet satirical mid-century SF (third-person POV).
+Narrative Arc: Opening — Carrin&#x27;s lingering dread over Miller&#x27;s suicide and his routine morning establish the comfortable-but-hollow world and his unexamined anxiety about it. Middle — The finance visit deepens the debt trap by binding Carrin&#x27;s son to it, while the conversation with Billy reveals the generational clash between contentment and the urge to escape. Payoff — At his meaningless factory job, Carrin&#x27;s suppressed longing for Mars surfaces as the repetitive &#x27;ready for the wash&#x27; cadence closes the loop of a life lived entirely by pushing buttons.
+
+=== TASK ===
+Write a complete, deeply engaging standalone story in third-person POV that builds organically from hook through rising tension to an earned, memorable payoff.</pre>
+        </div>
+        <div class='col'>
+          <h3>Target Reference (What the experts learn to write)</h3>
+          <pre>Carrin decided that he could trace his present mood to Miller’s suicide last week. But the knowledge didn’t help him get rid of the vague, formless fear in the back of his mind. It was foolish. Miller’s suicide didn’t concern him.
+
+But why had that fat, jovial man killed himself? Miller had had everything to live for⁠—wife, kids, good job, and all the marvelous luxuries of the age. Why had he done it?
+
+“Good morning, dear,” Carrin’s wife said as he sat down at the breakfast table.
+
+“Morning, honey. Morning, Billy.”
+
+His son grunted something.
+
+You just couldn’t tell about people, Carrin decided, and dialed his breakfast. The meal was gracefully prepared and served by the new Avignon Electric Auto-cook.
+
+His mood persisted, annoyingly enough since Carrin wanted to be in top form this morning. It was his day off, and the Avignon Electric finance man was coming. This was an important day.
+
+He walked to the door with his son.
+
+“Have a good day, Billy.”
+
+His son nodded, shifted his books and started to school without answering. Carrin wondered if something was bothering him, too. He hoped not. One worrier in the family was plenty.
+
+“See you later, honey.” He kissed his wife as she left to go shopping.
+
+At any rate, he thought, watching her go down the walk, at least she’s happy. He wondered how much she’d spend at the A.E. store.
+
+Checking his watch, he found that he had half an hour before the A.E. finance man was due. The best way to get rid of a bad mood was to drown it, he tol
+
+[... 16,131 characters omitted for preview ...]
+
+ake his place in society? Carrin doubted it. The boy was a born rebel. If anyone got to Mars, it would be his kid.
+
+But the thought didn’t especially disturb him.
+
+“Ready for the wash.” Another machine went by.
+
+Carrin remembered something about Miller. The jovial man had always been talking about the planets, always kidding about going off somewhere and roughing it. He hadn’t, though. He’d committed suicide.
+
+“Ready for the wash.”
+
+Carrin had eight hours in front of him, and he loosened his belt to prepare for it. Eight hours of pushing buttons and listening to a machine announce its readiness.
+
+“Ready for the wash.”
+
+He pressed the release.
+
+“Ready for the wash.”
+
+Carrin’s mind strayed from the job, which didn’t need much attention in any case. He wished he had done what he had longed to do as a youngster.
+
+It would have been great to be a rocket pilot, to push a button and go to Mars.</pre>
+        </div>
+      </div>
+    </div>
+    
+</body></html>

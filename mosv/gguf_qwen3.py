@@ -24,13 +24,15 @@ def copy_metadata(reader, writer, moe: dict) -> None:
         kind = field.types[0]
         sub = field.types[-1] if kind == gguf.GGUFValueType.ARRAY else None
         writer.add_key_value(field.name.replace("qwen3.", "hy_v3.", 1), field.contents(), kind, sub_type=sub)
+    top_k = max(1, min(len(moe["classes"]), int(moe.get("top_k", 1))))
     writer.add_expert_count(len(moe["classes"]))
-    writer.add_expert_used_count(1)
+    writer.add_expert_used_count(top_k)
     writer.add_expert_feed_forward_length(moe["ff"])
     writer.add_expert_shared_feed_forward_length(int(reader.fields["qwen3.feed_forward_length"].contents()))
     writer.add_expert_weights_norm(True)
     writer.add_expert_weights_scale(1.0)
-    writer.add_expert_gating_func(gguf.ExpertGatingFuncType.SIGMOID)
+    gating = gguf.ExpertGatingFuncType.SOFTMAX if top_k > 1 else gguf.ExpertGatingFuncType.SIGMOID
+    writer.add_expert_gating_func(gating)
     writer.add_array("steer.classes", moe["classes"])  # Extra key, ignored by llama.cpp; names expert k.
 
 
@@ -56,12 +58,62 @@ def source_reader(path: Path):
     return reader
 
 
+def scale_moe_layers(moe: dict, layer_scales: dict[int, float]) -> dict:
+    """Return a copy of `moe` with each layer's `down_exps` multiplied by `layer_scales.get(layer, 1.0)`."""
+    scaled_layers = {}
+    for layer, parts in moe["layers"].items():
+        s = float(layer_scales.get(int(layer), 1.0))
+        new_parts = dict(parts)
+        if s != 1.0:
+            new_parts["down_exps"] = (parts["down_exps"].astype(np.float32) * s).astype(parts["down_exps"].dtype)
+        scaled_layers[layer] = new_parts
+    return {**moe, "layers": scaled_layers}
+
+
 def build(source: Path, out: Path, moe: dict) -> None:
     """Write the full GGUF: the base copied from `source` (a qwen3 GGUF) plus the router and experts in `moe`.
 
     moe is experts_qwen3.Steer.to_moe(): {"classes", "ff", "layers": {layer: {"gate_inp", "gate_exps", "up_exps", "down_exps"}}}.
     """
     write(source_reader(source), out, moe)
+
+
+def patch_inplace(out: Path, moe: dict) -> bool:
+    """Fast in-place update of MoSV gate/expert tensors inside an existing hy_v3 GGUF (~0.04s vs ~7.1s full copy).
+
+    Returns True if patched cleanly in-place, or False if `out` is missing or its layout differs (caller should `build`).
+    """
+    if not out.exists():
+        return False
+    try:
+        reader = gguf.GGUFReader(out)
+        if reader.fields["general.architecture"].contents() != "hy_v3":
+            return False
+        top_k = max(1, min(len(moe["classes"]), int(moe.get("top_k", 1))))
+        if int(reader.fields["hy_v3.expert_count"].contents()) != len(moe["classes"]):
+            return False
+        if int(reader.fields["hy_v3.expert_used_count"].contents()) != top_k:
+            return False
+        if int(reader.fields["hy_v3.expert_feed_forward_length"].contents()) != int(moe["ff"]):
+            return False
+        by_name = {t.name: t for t in reader.tensors}
+        writes: list[tuple[int, bytes]] = []
+        for layer, parts in moe["layers"].items():
+            for key, array in parts.items():
+                tname = f"blk.{layer}.ffn_{key}.weight"
+                t = by_name.get(tname)
+                arr = np.ascontiguousarray(array)
+                if t is None or int(t.data.nbytes) != int(arr.nbytes):
+                    return False
+                writes.append((int(t.data_offset), arr.tobytes()))
+        del reader
+        with out.open("r+b") as f:
+            for offset, payload in writes:
+                f.seek(offset)
+                f.write(payload)
+        return True
+    except Exception:  # noqa: BLE001
+        return False
 
 
 def write(reader, out: Path, moe: dict) -> None:

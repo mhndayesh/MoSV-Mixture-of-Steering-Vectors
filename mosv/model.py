@@ -123,7 +123,7 @@ def router_hooks(core, steer, grabbed: dict) -> list:
     return [core.layers[l].mlp.register_forward_pre_hook(keep(l, lambda x: x)) for l in steer.layers]
 
 
-def build_gguf(steer, out: Path) -> None:
+def build_gguf(steer, out: Path, patch_inplace: bool = False) -> None:
     """Write the shippable model: the base GGUF plus the router and experts of `steer`. CPU only; needs gguf-py."""
     out.parent.mkdir(parents=True, exist_ok=True)
     if TARGET.family == "gemma4":
@@ -133,7 +133,9 @@ def build_gguf(steer, out: Path) -> None:
     else:
         from mosv import gguf_qwen3
 
-        gguf_qwen3.build(TARGET.base_gguf, out, steer.to_moe())
+        moe = steer.to_moe()
+        if not (patch_inplace and gguf_qwen3.patch_inplace(out, moe)):
+            gguf_qwen3.build(TARGET.base_gguf, out, moe)
 
 
 def strength(steer) -> dict:

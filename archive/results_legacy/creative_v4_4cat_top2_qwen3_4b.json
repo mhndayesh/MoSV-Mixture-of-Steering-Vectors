@@ -1,0 +1,228 @@
+{
+ "model": "MoSV-Qwen3-4B-Creative-v4-4Cat-Top2",
+ "file": "MoSV-Qwen3-4B-Creative-v4-4Cat-Top2-Q8_0.gguf",
+ "bytes": 4304120544,
+ "sha256": "aadd222d27090eaae54eef084886b35fbe9cc31dbec01142824ae47250739e8c",
+ "base": "Qwen3-4B-Instruct-2507 Q8_0",
+ "date": "2026-12-09",
+ "layers": [
+  9,
+  18,
+  27
+ ],
+ "classes": [
+  "none",
+  "dialogue",
+  "first_person",
+  "third_person_narrative"
+ ],
+ "gating": {
+  "architecture": "hy_v3",
+  "gating_func": "SOFTMAX",
+  "expert_used_count": 2,
+  "expert_weights_norm": true,
+  "phase_a_router_jitter": 0.08
+ },
+ "router": {
+  "checkpoint": "checkpoints/qwen4b/router_v4_4cat.pt",
+  "method": "token_span_dialogue_plus_1to1_domain_symmetric_pov_unit_hypersphere",
+  "symmetric_pov_stories_per_class": {
+   "human_public_domain": 600,
+   "modern_qwen3_contrastive": 512,
+   "total_per_pov": 1112
+  },
+  "texts": {
+   "fit": 3944,
+   "held_out": 730
+  },
+  "sampled_tokens": 439053,
+  "held_out_answer_accuracy": {
+   "9": {
+    "none": 0.9791,
+    "dialogue": 0.8305,
+    "first_person": 0.7588,
+    "third_person_narrative": 0.8030
+   },
+   "18": {
+    "none": 0.9840,
+    "dialogue": 0.8344,
+    "first_person": 0.8018,
+    "third_person_narrative": 0.8479
+   },
+   "27": {
+    "none": 0.9734,
+    "dialogue": 0.8256,
+    "first_person": 0.8104,
+    "third_person_narrative": 0.8879
+   }
+  },
+  "live_eqbench_v3_routing_accuracy": {
+   "creative_vs_none": {
+    "9": 0.9983,
+    "18": 0.9999,
+    "27": 0.9980
+   },
+   "exact_category": {
+    "9": {
+     "dialogue": 0.889,
+     "first_person": 0.825,
+     "third_person_narrative": 0.745
+    },
+    "18": {
+     "dialogue": 0.924,
+     "first_person": 0.815,
+     "third_person_narrative": 0.671
+    },
+    "27": {
+     "dialogue": 0.890,
+     "first_person": 0.902,
+     "third_person_narrative": 0.761
+    }
+   }
+  },
+  "live_eqbench_v3_token_traffic_share": {
+   "9": {
+    "none": 0.002,
+    "dialogue": 0.258,
+    "first_person": 0.416,
+    "third_person_narrative": 0.325
+   },
+   "18": {
+    "none": 0.0001,
+    "dialogue": 0.270,
+    "first_person": 0.430,
+    "third_person_narrative": 0.299
+   },
+   "27": {
+    "none": 0.002,
+    "dialogue": 0.263,
+    "first_person": 0.430,
+    "third_person_narrative": 0.306
+   }
+  }
+ },
+ "grpo_training": {
+  "run": "v4_mosv_grpo_4cat_top2",
+  "phase_a_pool_rollouts": 256,
+  "phase_a_epochs": 3,
+  "online_waves": 12,
+  "prompts_per_wave": 16,
+  "group_size": 4,
+  "online_rollouts": 768,
+  "total_rollouts": 1024,
+  "online_epochs_per_wave": 2,
+  "lr": 0.00015,
+  "kl_beta": 0.06,
+  "final_mean_kl": 0.01914,
+  "final_down_per_dim": {
+   "9": 0.0623,
+   "18": 0.0604,
+   "27": 0.0639
+  },
+  "judge": "Qwen3.6-35B-A3B-UD-IQ4_XS.gguf (2-GPU 24/76 split, 6 parallel slots, zero shared-RAM spill)",
+  "peak_wddm_vram_gib": {
+   "rollouts_dedicated": [
+    9.91,
+    8.55
+   ],
+   "judge_dedicated": [
+    9.30,
+    12.71
+   ],
+   "post_wave_dedicated": [
+    4.48,
+    0.02
+   ],
+   "shared_ram_spill_gib": 0.0
+  }
+ },
+ "eqbench_creative_writing_v3": {
+  "prompts": 32,
+  "seeds": 3,
+  "judge_passes_per_story": 3,
+  "total_story_evaluations_per_side": 288,
+  "total_paired_evaluations": 576,
+  "max_new_tokens": 4096,
+  "criteria_required": 22,
+  "pooled_3seed": {
+   "model_mean": 39.05,
+   "base_mean_cached": 36.52,
+   "delta": 2.54,
+   "delta_ci95": [
+    0.69,
+    4.33
+   ],
+   "significant": true,
+   "wins_losses_ties": [
+    23,
+    9,
+    0
+   ],
+   "prompt_win_rate": 0.7188,
+   "finish_counts": {
+    "stop": 96
+   },
+   "mean_tokens": 1473.8
+  },
+  "per_seed": {
+   "0": {
+    "model_mean": 41.36,
+    "base_mean": 35.98,
+    "delta": 5.38,
+    "delta_ci95": [
+     2.16,
+     8.67
+    ],
+    "wins_losses_ties": [
+     20,
+     12,
+     0
+    ]
+   },
+   "1": {
+    "model_mean": 37.71,
+    "base_mean": 36.99,
+    "delta": 0.72,
+    "delta_ci95": [
+     -2.34,
+     3.71
+    ],
+    "wins_losses_ties": [
+     20,
+     12,
+     0
+    ]
+   },
+   "2": {
+    "model_mean": 38.09,
+    "base_mean": 36.59,
+    "delta": 1.50,
+    "delta_ci95": [
+     -2.37,
+     5.12
+    ],
+    "wins_losses_ties": [
+     18,
+     14,
+     0
+    ]
+   }
+  },
+  "comparison_vs_2class_top1_baseline": {
+   "baseline_run": "v4_mosv_grpo_routed",
+   "baseline_3seed_mean": 37.89,
+   "baseline_delta_vs_base": 1.37,
+   "baseline_ci95": [
+    -0.39,
+    3.16
+   ],
+   "baseline_wins_losses_ties": [
+    21,
+    11,
+    0
+   ],
+   "baseline_mean_tokens": 1579.1,
+   "gain_multiplier_over_2class": 1.85
+  }
+ }
+}
