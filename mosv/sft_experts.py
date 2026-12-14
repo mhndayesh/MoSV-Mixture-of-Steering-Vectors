@@ -795,7 +795,17 @@ def run_worker(args) -> None:
     steer_layers = tuple(int(x.strip()) for x in args.layers.split(",") if x.strip()) if getattr(args, "layers", "") else LAYERS
     first_layer = min(steer_layers)
     down_cap = float(args.down_scale * math.sqrt(int(model.config.hidden_size))) if getattr(args, "down_scale", 0.0) > 0.0 else None
-    steer = Steer(classes=["none", "story"], width=int(model.config.hidden_size), device=device, ff=args.ff, layers=steer_layers, down_cap=down_cap, seed=args.seed, force_expert=1)
+    steer = Steer(
+        classes=["none", "story"],
+        width=int(model.config.hidden_size),
+        device=device,
+        ff=args.ff,
+        layers=steer_layers,
+        down_cap=down_cap,
+        seed=args.seed,
+        force_expert=1,
+        max_mlp_ratio=getattr(args, "max_mlp_ratio", 0.12),
+    )
     steer.attach(model)
     params = steer.parameters()
     n_params = sum(p.numel() for p in params)
@@ -907,6 +917,9 @@ def run_worker(args) -> None:
                         ids_t = ids_cpu.to(device, non_blocking=True)
                         lbl_t = lbl_cpu.to(device, non_blocking=True)
                         use_kl = getattr(args, "kl_beta", 0.0) > 0.0
+                        env_beta = float(getattr(args, "envelope_beta", 0.0))
+                        steer.clear_envelope_loss()
+                        steer.track_envelope = env_beta > 0.0 and steer.max_mlp_ratio > 0.0
                         if use_kl:
                             h, h_base = forward_qwen3_steered(
                                 model, ids_t, first_layer, train_mode=True, steer=steer, need_base=True
@@ -914,6 +927,12 @@ def run_worker(args) -> None:
                         else:
                             h = forward_qwen3_steered(model, ids_t, first_layer, train_mode=True)
                             h_base = None
+                        steer.track_envelope = False
+                        env_loss = steer.pop_envelope_loss()
+                        if env_loss is not None and env_beta > 0.0:
+                            n_valid = int((lbl_t[:, 1:] != -100).sum().item())
+                            if n_valid > 0:
+                                (env_beta * float(n_valid) * env_loss).backward(retain_graph=True)
                         l_val, n_tok = streaming_lm_head_ce_backward(
                             h, model.lm_head.weight, lbl_t,
                             chunk_size=args.chunk_size,
@@ -922,7 +941,7 @@ def run_worker(args) -> None:
                         )
                         loss_sum += l_val
                         tok_sum += n_tok
-                        del ids_t, lbl_t, h, h_base
+                        del ids_t, lbl_t, h, h_base, env_loss
                         if slen > 10000:
                             torch.cuda.empty_cache()
                     torch.cuda.synchronize()
@@ -958,6 +977,8 @@ def run_worker(args) -> None:
                     opt.step()
                     opt.zero_grad(set_to_none=True)
                     steer.clamp_norms_()
+                    if getattr(args, "max_mlp_ratio", 0.0) > 0.0:
+                        steer.project_envelope_(args.max_mlp_ratio)
                     step = next_step
 
                     if args.worker_rank == 0:
@@ -1124,6 +1145,10 @@ def run_supervisor(args) -> None:
                 str(args.kl_beta),
                 "--down-scale",
                 str(args.down_scale),
+                "--max-mlp-ratio",
+                str(args.max_mlp_ratio),
+                "--envelope-beta",
+                str(args.envelope_beta),
                 "--data",
                 *[str(d) for d in args.data],
             ]
@@ -1187,6 +1212,8 @@ def main() -> None:
     ap.add_argument("--seed", type=int, default=42)
     ap.add_argument("--kl-beta", type=float, default=0.0, help="Optional KL(p_steered || p_base) anchor weight (recommended 0.05 to preserve Base instruct identity)")
     ap.add_argument("--down-scale", type=float, default=0.0, help="Optional override for Steer DOWN_SCALE (0 = use experts_qwen3.DOWN_SCALE default 0.06)")
+    ap.add_argument("--max-mlp-ratio", type=float, default=0.12, help="Runtime ||Expert(x)|| / ||Base MLP(x)|| envelope ceiling")
+    ap.add_argument("--envelope-beta", type=float, default=2.0, help="Squared-hinge penalty weight when ||Expert(x)|| / ||Base MLP(x)|| > max-mlp-ratio")
 
     # Internal worker flags
     ap.add_argument("--worker", action="store_true")

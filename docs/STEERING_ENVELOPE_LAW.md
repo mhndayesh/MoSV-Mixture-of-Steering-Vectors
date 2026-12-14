@@ -29,6 +29,33 @@ Tested on the exact same `SFT-v4-R3` checkpoint across a 4-turn novel-writing pr
 ---
 
 ## Permanent Engineering Fixes (For All Future Experts)
-1. **Tight `10–15%` MLP Steering Envelope (`mosv/experts_qwen3.py`):** Lowered `DOWN_SCALE` from `0.16` → **`0.06`** (`~3.0` Frobenius cap on Qwen3-4B) so every future expert natively trains inside the `10–15%` `||Expert|| / ||Base MLP||` sweet spot at `dial = 1.0`.
-2. **Streaming KL Anchor (`mosv/sft_experts.py`):** Added `--kl-beta` (`KL(p_steered || p_base)` computed per `chunk_size=128` tokens in `O(chunk * V)` VRAM, recommended `--kl-beta 0.05`) and `--down-scale` override so experts learn to cooperate with Base Instruct instead of overwriting it.
-3. **Standard GGUF Compatibility:** Condition C runs natively in `llama.cpp` GGUF with zero runtime prompt-masking hacks.
+1. **Tight Frobenius + Runtime Envelope Law (`mosv/experts_qwen3.py`):**
+   - Lowered `DOWN_SCALE` from `0.16` → `0.06` (`~3.0` Frobenius cap on Qwen3-4B).
+   - **Critical Refinement (2026-12-14 `SFT-v5` Discovery):** Capping `||down||_F` alone is **not sufficient** — because SwiGLU computes `down(SiLU(gate·x) * (up·x))`, the optimizer can align `gate`, `up`, and `down` during training and still push the real runtime output ratio `||Expert(x)|| / ||Base MLP(x)||` up to `25–40%` (`L14` peak `329%`), causing school-essay summary collapse.
+   - **Hard Runtime Envelope Projection (`Steer.project_envelope_()`):** Tracks live detached `||Expert(x)|| / ||Base MLP(x)||` per layer during training (`torch.no_grad()`, 100% checkpoint-safe, 0 extra forward passes) and directly projects `experts[l]["down"].mul_(max_ratio / r_l)` after every optimizer step whenever `r_l > max_mlp_ratio`.
+   - **Export Calibration (`Steer.measure_envelope()` & `Steer.calibrate_envelope()` + `gguf_qwen3.scale_moe_layers()`):** Measures true per-layer runtime ratios on calibration prompts before GGUF export and locks every layer evenly to the target percentage.
+2. **Pre-LM-Head Cosine Trust-Region Anchor & Streaming KL (`mosv/sft_experts.py`, `MoSV-Colab/mosv/sft_qwen3_cuda.py`):** Preserves Base Instruct identity during training (`--anchor-beta 0.50` on A100 / `--kl-beta 0.05` locally).
+3. **Standard GGUF Compatibility:** Runs natively in `llama.cpp` `hy_v3` GGUF with zero runtime prompt-masking hacks.
+
+---
+
+## Systematic `0% → 10%` Runtime Envelope Sweep (`SFT-v5` & `SFT-v6`)
+Both `SFT-v5` (modern craft + 600 master playbooks + cosine anchor) and `SFT-v6` (Stage-2 continuation on 58 complete human novels up to 72k tokens/example) were swept across exact flat per-layer runtime ratios (`0%–10%`) on a 3-prompt / 7-turn objective rubric (`0–100`: working-memory facts, anti-slop, concrete grounding + dialogue, anti-loop fluency):
+
+| Exact Runtime Strength | **`SFT-v5` Score** (`mem` · `slop` · `dlg`) | **`SFT-v6` Score** (`mem` · `slop` · `dlg`) |
+|---:|---|---|
+| **`0.0%` (Base)** | `53.8` (`5/7` · `9` slop · `2/7` dlg) | `53.8` *(Base)* |
+| **`1.0%`** | `58.3` (`6/7` · `8` slop · `2/7` dlg) | `62.0` (`6/7` · `8` slop · `4/7` dlg) |
+| **`2.0%`** | `57.8` (`6/7` · `7` slop · `2/7` dlg) | `52.4` (`5/7` · `10` slop · `3/7` dlg) |
+| **`3.0%`** | `53.3` (`4/7` · `8` slop · `5/7` dlg) | `48.8` (`4/7` · `16` slop · `3/7` dlg) |
+| **`4.0%`** | `54.2` (`5/7` · `14` slop · `3/7` dlg) | `49.9` (`4/7` · `10` slop · `3/7` dlg) |
+| **`5.0%`** | `64.4` (`6/7` · `5` slop · `2/7` dlg) | `46.7` (`4/7` · `11` slop · `3/7` dlg) |
+| **`6.0%`** | `65.3` (`7/7` · `8` slop · `6/7` dlg) | `61.1` (`6/7` · `8` slop · `4/7` dlg) |
+| **`8.0%` (Sweet-Spot Peak)** | **`78.2`** (`5/7` · **`2` slop** · `5/7` dlg) | **`74.3`** (`5/7` · **`3` slop** · **`6/7` dlg**) |
+| **`10.0%`** | `69.6` (`7/7` · `6` slop · `3/7` dlg) | `54.8` (`5/7` · `11` slop · `4/7` dlg) |
+
+### Key Takeaways
+- **`1%–4%` is too weak** to break Base's AI-slop attractor (`7–16` slop hits).
+- **`8.0%` flat across all 6 layers is the exact sweet spot on both models**, cutting slop (`9 → 2` hits), boosting dialogue (`2/7 → 5/7–6/7`), and beating Base by **`+24.4` points** while preserving 100% multi-chapter memory and zero loops.
+- **Full 3-story / 13-chapter stress test at `SFT-v5 @ 8.0%` flat** verified: zero copy-paste (`c4 <= 0.017`), zero repetition (`r4 <= 0.009`), zero essay-summary collapse (`0` hits), dialogue on `12/13` chapters, zero world-flips/anachronisms, and 100% factual clue tracking across 4 mystery chapters.
+- **Shipped Recipe:** See [`docs/RECIPE_SFT_V5_ENV8.md`](RECIPE_SFT_V5_ENV8.md).

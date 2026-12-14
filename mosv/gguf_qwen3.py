@@ -58,6 +58,18 @@ def source_reader(path: Path):
     return reader
 
 
+def scale_moe_layers(moe: dict, layer_scales: dict[int, float]) -> dict:
+    """Return a copy of `moe` with each layer's `down_exps` multiplied by `layer_scales.get(layer, 1.0)`."""
+    scaled_layers = {}
+    for layer, parts in moe["layers"].items():
+        s = float(layer_scales.get(int(layer), 1.0))
+        new_parts = dict(parts)
+        if s != 1.0:
+            new_parts["down_exps"] = (parts["down_exps"].astype(np.float32) * s).astype(parts["down_exps"].dtype)
+        scaled_layers[layer] = new_parts
+    return {**moe, "layers": scaled_layers}
+
+
 def build(source: Path, out: Path, moe: dict) -> None:
     """Write the full GGUF: the base copied from `source` (a qwen3 GGUF) plus the router and experts in `moe`.
 

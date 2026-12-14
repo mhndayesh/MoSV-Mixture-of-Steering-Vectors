@@ -36,7 +36,8 @@ def cap_norm_(t: torch.Tensor, limit: float) -> None:
 class Steer:
     def __init__(self, classes: list[str], width: int, device: str, ff: int = FF, seed: int = 0,
                  layers: tuple[int, ...] = LAYERS, gate_cap: float | None = None, down_cap: float | None = None,
-                 dial: float = 1.0, top_k: int = 1, jitter: float = 0.0, force_expert: int | None = None):
+                 dial: float = 1.0, top_k: int = 1, jitter: float = 0.0, force_expert: int | None = None,
+                 max_mlp_ratio: float = 0.12):
         g = torch.Generator().manual_seed(seed)
         n = len(classes) - 1  # trainable experts; expert 0 = none
         self.classes, self.ff, self.width, self.layers = list(classes), ff, width, tuple(layers)
@@ -45,6 +46,10 @@ class Steer:
         self.jitter = float(jitter)
         self.training_jitter = False
         self.force_expert = force_expert
+        self.max_mlp_ratio = float(max_mlp_ratio)
+        self.track_envelope = False
+        self._envelope_penalties: list[torch.Tensor] = []
+        self._last_ratios: dict[int, float] = {}
         self.gate_cap = float(GATE_SCALE * math.sqrt(ff * width) if gate_cap is None else gate_cap)
         self.down_cap = float(DOWN_SCALE * math.sqrt(width) if down_cap is None else down_cap)
         self.gate = {l: torch.zeros(len(classes), width, device=device) for l in self.layers}
@@ -111,8 +116,112 @@ class Steer:
             hidden = (torch.nn.functional.silu(g_all.view(-1, n, self.ff)) * u_all.view(-1, n, self.ff)) * w.unsqueeze(-1)
             down_w = e["down"].transpose(1, 2).reshape(n * self.ff, self.width).to(x_flat.dtype)
             extra = (hidden.reshape(-1, n * self.ff) @ down_w).view_as(output)
-            return output + (extra * self.dial if self.dial != 1.0 else extra)
+            scaled = extra * self.dial if self.dial != 1.0 else extra
+            if self.track_envelope and self.max_mlp_ratio > 0.0:
+                with torch.no_grad():
+                    base_norm = output.detach().float().norm(dim=-1).clamp_min(1e-6)
+                    ratio = scaled.detach().float().norm(dim=-1) / base_norm
+                    self._last_ratios[layer] = float(ratio.mean().item())
+            return output + scaled
         return add_expert
+
+    @torch.no_grad()
+    def project_envelope_(self, max_ratio: float | None = None) -> None:
+        """Hard runtime projection: if measured `||expert(x)|| / ||mlp(x)||` > `max_ratio`, scale `down` directly."""
+        limit = self.max_mlp_ratio if max_ratio is None else float(max_ratio)
+        if limit <= 0.0:
+            return
+        for l, r in self._last_ratios.items():
+            if r > limit:
+                self.experts[l]["down"].mul_(limit / max(r, 1e-6))
+
+    def pop_envelope_loss(self) -> torch.Tensor | None:
+        """Return mean differentiable squared hinge penalty for `||expert(x)|| / ||mlp(x)|| > max_mlp_ratio` and clear buffer."""
+        if not self._envelope_penalties:
+            return None
+        loss = torch.stack(self._envelope_penalties).mean()
+        self._envelope_penalties.clear()
+        return loss
+
+    def clear_envelope_loss(self) -> None:
+        self._envelope_penalties.clear()
+
+    def mean_envelope_ratio(self) -> float:
+        if not self._last_ratios:
+            return 0.0
+        return float(sum(self._last_ratios.values()) / len(self._last_ratios))
+
+    @torch.no_grad()
+    def measure_envelope(self, model, input_ids_list: list[torch.Tensor], expert_idx: int = 1) -> dict[int, dict[str, float]]:
+        """Measure true runtime `||Expert(x)|| / ||Base MLP(x)||` across all steer layers on calibration prompts."""
+        prev_force, prev_track = self.force_expert, self.track_envelope
+        self.force_expert = expert_idx
+        self.track_envelope = False
+        samples: dict[int, list[torch.Tensor]] = {l: [] for l in self.layers}
+        cos_samples: dict[int, list[torch.Tensor]] = {l: [] for l in self.layers}
+        probe_hooks = []
+        for layer in self.layers:
+            def _make_probe(l: int):
+                def _h(_mod, inputs, output):
+                    x = inputs[0].reshape(-1, self.width)
+                    e = self.experts[l]
+                    k = max(0, min(expert_idx - 1, e["gate"].shape[0] - 1))
+                    gu = torch.cat([e["gate"][k], e["up"][k]], dim=0).T.to(x.dtype)
+                    g, u = (x @ gu).chunk(2, dim=-1)
+                    ex = (torch.nn.functional.silu(g) * u) @ e["down"][k].T.to(x.dtype)
+                    if self.dial != 1.0:
+                        ex = ex * self.dial
+                    base_out = output.reshape(-1, self.width) - ex
+                    r = ex.float().norm(dim=-1) / base_out.float().norm(dim=-1).clamp_min(1e-6)
+                    c = torch.nn.functional.cosine_similarity(ex.float(), base_out.float(), dim=-1)
+                    samples[l].append(r.detach().cpu())
+                    cos_samples[l].append(c.detach().cpu())
+                return _h
+            probe_hooks.append(model.model.layers[layer].mlp.register_forward_hook(_make_probe(layer)))
+        try:
+            for ids in input_ids_list:
+                model(ids)
+        finally:
+            for h in probe_hooks:
+                h.remove()
+            self.force_expert = prev_force
+            self.track_envelope = prev_track
+            self.routed_share()
+        report: dict[int, dict[str, float]] = {}
+        for l in self.layers:
+            r_all = torch.cat(samples[l], dim=0)
+            c_all = torch.cat(cos_samples[l], dim=0)
+            report[int(l)] = {
+                "mean": round(float(r_all.mean().item()), 4),
+                "p95": round(float(r_all.quantile(0.95).item()), 4),
+                "max": round(float(r_all.max().item()), 4),
+                "cos": round(float(c_all.mean().item()), 4),
+            }
+        return report
+
+    @torch.no_grad()
+    def calibrate_envelope(
+        self,
+        model,
+        input_ids_list: list[torch.Tensor],
+        target_ratio: float = 0.12,
+        max_p95_ratio: float = 0.28,
+        expert_idx: int = 1,
+        inplace: bool = True,
+    ) -> dict:
+        """Scale each layer's `down` projection so true runtime `||Expert|| / ||Base MLP||` sits inside `target_ratio`."""
+        before = self.measure_envelope(model, input_ids_list, expert_idx=expert_idx)
+        scales: dict[int, float] = {}
+        for l, m in before.items():
+            s_mean = target_ratio / max(m["mean"], 1e-6)
+            s_p95 = max_p95_ratio / max(m["p95"], 1e-6) if max_p95_ratio > 0 else s_mean
+            s = min(1.0, s_mean, s_p95)
+            scales[int(l)] = round(float(s), 4)
+            if inplace:
+                k = max(0, min(expert_idx - 1, self.experts[l]["down"].shape[0] - 1))
+                self.experts[l]["down"][k].mul_(s)
+        after = self.measure_envelope(model, input_ids_list, expert_idx=expert_idx) if inplace else before
+        return {"target_ratio": target_ratio, "max_p95_ratio": max_p95_ratio, "scales": scales, "before": before, "after": after}
 
     def routed_share(self) -> dict:
         """Share of tokens each layer sent to each expert since the last call; then resets the counters."""
@@ -124,15 +233,16 @@ class Steer:
             counts.zero_()
         return out
 
-    def to_moe(self) -> dict:
-        """The dict gguf_qwen3.build writes into the GGUF (expert 0 = zeros; `dial` scales `down`)."""
+    def to_moe(self, layer_scales: dict[int, float] | None = None) -> dict:
+        """The dict gguf_qwen3.build writes into the GGUF (expert 0 = zeros; `dial` and optional `layer_scales` scale `down`)."""
         layers = {}
         for layer in self.layers:
             e = {k: v.detach().float().cpu() for k, v in self.experts[layer].items()}
+            scale = self.dial * (float(layer_scales.get(layer, 1.0)) if layer_scales else 1.0)
             zero = lambda t: torch.cat([torch.zeros_like(t[:1]), t]).half().numpy()  # noqa: E731
             layers[layer] = {"gate_inp": self.gate[layer].float().cpu().numpy().astype(np.float32),
                              "gate_exps": zero(e["gate"]), "up_exps": zero(e["up"]),
-                             "down_exps": zero(e["down"] * self.dial)}
+                             "down_exps": zero(e["down"] * scale)}
         return {"classes": self.classes, "ff": self.ff, "top_k": self.top_k, "layers": layers}
 
     def state(self) -> dict:
