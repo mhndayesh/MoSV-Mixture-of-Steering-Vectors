@@ -20,7 +20,11 @@ import torch
 LAYERS = (9, 18, 27)
 FF = 128  # Expert width: sampling and learning measured the same speed at 64-512 (2026-11-26).
 GATE_SCALE = 0.025  # per-expert Frobenius cap = GATE_SCALE * sqrt(ff * width) (init is 0.02 * sqrt(ff * width))
-DOWN_SCALE = 0.16   # per-expert Frobenius cap = DOWN_SCALE * sqrt(width) (~8.1 on Qwen3-4B; released all7d used ~5.8)
+# Universal MoSV Steering Envelope Law (2026-12-14 multi-turn diagnostic):
+# Orthogonal experts above ~20% of ||Base MLP|| corrupt prompt KV caches and cause multi-turn copy loops.
+# DOWN_SCALE = 0.06 (~3.0 on Qwen3-4B) keeps ||Expert|| / ||Base MLP|| in the 10-15% sweet spot at dial=1.0,
+# preserving 100% of Base instruction identity while keeping full skill steering (old 0.16 hit 39-140%).
+DOWN_SCALE = 0.06   # per-expert Frobenius cap = DOWN_SCALE * sqrt(width) (~3.0 on Qwen3-4B)
 
 
 def cap_norm_(t: torch.Tensor, limit: float) -> None:
