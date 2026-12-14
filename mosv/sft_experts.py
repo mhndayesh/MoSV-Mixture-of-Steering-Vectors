@@ -204,8 +204,16 @@ def install_fast_qwen3_kernels(model, mlp_tile: int = 2048) -> None:
         attn.forward = _fast_attn
 
 
-def forward_qwen3_steered(model, ids_t: torch.Tensor, first_grad_layer: int, train_mode: bool = True) -> torch.Tensor:
-    """Run Layers 0..first_grad_layer-1 under no_grad, and checkpoint Layers first_grad_layer..N-1 + final norm."""
+def forward_qwen3_steered(
+    model,
+    ids_t: torch.Tensor,
+    first_grad_layer: int,
+    train_mode: bool = True,
+    steer=None,
+    need_base: bool = False,
+):
+    """Run Layers 0..first_grad_layer-1 under no_grad (shared with optional base KL pass),
+    then Layers first_grad_layer..N-1 with adaptive checkpoint stride + final norm."""
     T = ids_t.shape[1]
     pos_ids = torch.arange(T, device=ids_t.device, dtype=torch.long).unsqueeze(0)
     all_layers = model.model.layers
@@ -221,29 +229,49 @@ def forward_qwen3_steered(model, ids_t: torch.Tensor, first_grad_layer: int, tra
             return model.model.norm(h)
 
     with torch.no_grad():
-        h = model.model.embed_tokens(ids_t)
-        pos_emb = model.model.rotary_emb(h, pos_ids)
+        h_prefix = model.model.embed_tokens(ids_t)
+        pos_emb = model.model.rotary_emb(h_prefix, pos_ids)
         for i in range(0, first_grad_layer):
-            o = all_layers[i](h, position_embeddings=pos_emb, position_ids=pos_ids)
-            h = o[0] if isinstance(o, tuple) else o
+            o = all_layers[i](h_prefix, position_embeddings=pos_emb, position_ids=pos_ids)
+            h_prefix = o[0] if isinstance(o, tuple) else o
 
-    h = h.detach().requires_grad_(True)
-    # Short sequences (T <= 2048) with deep start (first_grad_layer >= 14) fit easily without
-    # gradient checkpointing (~10.0 GiB VRAM), eliminating recompute for a ~27% speedup!
-    if T <= 2048 and first_grad_layer >= 14:
+        h_base = None
+        if need_base and steer is not None:
+            old_dial = steer.dial
+            steer.dial = 0.0
+            hb = h_prefix
+            for i in range(first_grad_layer, n_layers):
+                o = all_layers[i](hb, position_embeddings=pos_emb, position_ids=pos_ids)
+                hb = o[0] if isinstance(o, tuple) else o
+            h_base = model.model.norm(hb)
+            steer.dial = old_dial
+
+    h = h_prefix.detach().requires_grad_(True)
+    # Adaptive checkpoint stride for deep-start self-settled experts (first_grad_layer >= 14):
+    # - T <= 2560: no checkpoint (~10.9 GiB, ~8,600 tok/s across 2 GPUs)
+    # - 2560 < T <= 4096: checkpoint every 2nd layer (~10.6-11.1 GiB, +35% faster than full ckpt)
+    # - T > 4096: full checkpoint (safe up to 25k tokens)
+    if first_grad_layer >= 14 and T <= 2560:
         for i in range(first_grad_layer, n_layers):
             o = all_layers[i](h, position_embeddings=pos_emb, position_ids=pos_ids)
             h = o[0] if isinstance(o, tuple) else o
-        return model.model.norm(h)
+        h_out = model.model.norm(h)
+        return (h_out, h_base) if need_base else h_out
+
+    ckpt_stride = 2 if (first_grad_layer >= 14 and T <= 4096) else 1
     for i in range(first_grad_layer, n_layers):
         lyr = all_layers[i]
+        if ckpt_stride == 1 or ((i - first_grad_layer) % ckpt_stride == 0):
+            def _run_one(x, _lyr=lyr, _pe=pos_emb, _pi=pos_ids):
+                o = _lyr(x, position_embeddings=_pe, position_ids=_pi)
+                return o[0] if isinstance(o, tuple) else o
 
-        def _run_one(x, _lyr=lyr, _pe=pos_emb, _pi=pos_ids):
-            o = _lyr(x, position_embeddings=_pe, position_ids=_pi)
-            return o[0] if isinstance(o, tuple) else o
-
-        h = checkpoint(_run_one, h, use_reentrant=False)
-    return checkpoint(model.model.norm, h, use_reentrant=False)
+            h = checkpoint(_run_one, h, use_reentrant=False)
+        else:
+            o = lyr(h, position_embeddings=pos_emb, position_ids=pos_ids)
+            h = o[0] if isinstance(o, tuple) else o
+    h_out = model.model.norm(h) if ckpt_stride > 1 else checkpoint(model.model.norm, h, use_reentrant=False)
+    return (h_out, h_base) if need_base else h_out
 
 
 # ---------------------------------------------------------------------------
@@ -762,7 +790,7 @@ def run_worker(args) -> None:
     for p in model.parameters():
         p.requires_grad_(False)
     model.eval()
-    install_fast_qwen3_kernels(model, mlp_tile=2048)
+    install_fast_qwen3_kernels(model, mlp_tile=4096)
 
     steer_layers = tuple(int(x.strip()) for x in args.layers.split(",") if x.strip()) if getattr(args, "layers", "") else LAYERS
     first_layer = min(steer_layers)
@@ -835,14 +863,25 @@ def run_worker(args) -> None:
             order = list(range(len(train_ds)))
             rng.shuffle(order)
 
+            # Length-bucketed megabatching: sort within 16-batch windows so GPU 0 & GPU 1
+            # receive matched sequence lengths (eliminates 15-20s straggler GPU idle wait),
+            # then shuffle batch order so training stays unbiased.
+            mega_sz = max(args.batch_size, args.batch_size * 16)
+            batches: list[list[int]] = []
+            for m_start in range(0, len(order), mega_sz):
+                chunk = order[m_start : m_start + mega_sz]
+                chunk.sort(key=lambda idx: train_ds.seq_len(idx), reverse=True)
+                for b_start in range(0, len(chunk), args.batch_size):
+                    batches.append(chunk[b_start : b_start + args.batch_size])
+            rng.shuffle(batches)
+
             # Build deterministic LPT-balanced schedule for every step in this epoch
             my_step_batches: list[list[int]] = []
             global_step = epoch * steps_per_epoch
-            for b_start in range(0, len(order), args.batch_size):
+            for batch_idx in batches:
                 global_step += 1
                 if global_step <= start_step:
                     continue
-                batch_idx = order[b_start : b_start + args.batch_size]
                 bins = partition_batch_lpt(train_ds, batch_idx, args.world_size, rank0_prefer_above=8192)
                 my_step_batches.append(bins[args.worker_rank])
 
@@ -867,13 +906,14 @@ def run_worker(args) -> None:
                             torch.cuda.empty_cache()
                         ids_t = ids_cpu.to(device, non_blocking=True)
                         lbl_t = lbl_cpu.to(device, non_blocking=True)
-                        h_base = None
-                        if getattr(args, "kl_beta", 0.0) > 0.0:
-                            steer.dial = 0.0
-                            with torch.no_grad():
-                                h_base = forward_qwen3_steered(model, ids_t, first_layer, train_mode=False)
-                            steer.dial = 1.0
-                        h = forward_qwen3_steered(model, ids_t, first_layer, train_mode=True)
+                        use_kl = getattr(args, "kl_beta", 0.0) > 0.0
+                        if use_kl:
+                            h, h_base = forward_qwen3_steered(
+                                model, ids_t, first_layer, train_mode=True, steer=steer, need_base=True
+                            )
+                        else:
+                            h = forward_qwen3_steered(model, ids_t, first_layer, train_mode=True)
+                            h_base = None
                         l_val, n_tok = streaming_lm_head_ce_backward(
                             h, model.lm_head.weight, lbl_t,
                             chunk_size=args.chunk_size,
@@ -1138,7 +1178,7 @@ def main() -> None:
     ap.add_argument("--max-tokens", type=int, default=26624, help="Supports full 25,151-tok max example intact")
     ap.add_argument("--vram-cap-gpu0", type=float, default=13.6, help="Hard VRAM cap GiB on physical GPU 0 (keeps reserved below WDDM eviction cliff)")
     ap.add_argument("--vram-cap-gpu1", type=float, default=13.2, help="Hard VRAM cap GiB on physical GPU 1 (main display, below WDDM eviction cliff)")
-    ap.add_argument("--chunk-size", type=int, default=128)
+    ap.add_argument("--chunk-size", type=int, default=512)
     ap.add_argument("--eval-every", type=int, default=25)
     ap.add_argument("--keep-last-steps", type=int, default=2, help="Keep only the latest N intermediate step checkpoints (0=keep all)")
     ap.add_argument("--max-examples", type=int, default=0)
