@@ -346,7 +346,7 @@ def main() -> None:
                 steer.experts[int(l)][k].copy_(v.to("cuda:0", dtype=steer.experts[int(l)][k].dtype))
     steer.attach(model)
 
-    print(f"[router-2cat] fitting L9 -> L18 -> L27 sequentially in RAM with active ff={ff} Story Expert (unit_norm=True)...", flush=True)
+    print(f"[router-2cat] fitting {layers} sequentially in RAM with active ff={ff} Story Expert (unit_norm=True)...", flush=True)
     rep = router.fit_sequential_in_ram(torch, model, tok, steer, train_rows, held_rows, seed=args.seed)
     weaks = router.weak_spots(rep["held_out_accuracy"])
     print(f"[router-2cat] fit done in {time.perf_counter()-t0:.1f}s | weak_spots={weaks}", flush=True)
@@ -376,8 +376,8 @@ def main() -> None:
         "live_hard_negative_none_share": neg_audit,
     }
 
-    # Quality Gate Assertions: require >= 95% answer accuracy on both `none` and `story` across L18 & L27
-    for l in (18, 27):
+    # Quality Gate Assertions: require >= 95% answer accuracy on both `none` and `story` across mid/deep layers
+    for l in layers[1:]:
         lk = l if l in rep["held_out_accuracy"] else str(l)
         n_acc = rep["held_out_accuracy"][lk]["answer"]["none"]
         s_acc = rep["held_out_accuracy"][lk]["answer"]["story"]

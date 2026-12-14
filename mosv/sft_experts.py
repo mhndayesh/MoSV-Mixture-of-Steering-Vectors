@@ -61,8 +61,10 @@ def streaming_lm_head_ce_backward(
     lm_head_weight: torch.Tensor,
     labels: torch.Tensor,
     chunk_size: int = 128,
+    base_hidden: torch.Tensor | None = None,
+    kl_beta: float = 0.0,
 ) -> tuple[float, int]:
-    """Exact cross-entropy sum + backward into `hidden` using O(chunk_size * V) VRAM (~74 MiB at chunk=128)."""
+    """Exact cross-entropy (+ optional KL(p_steered || p_base) anchor) sum + backward into `hidden` using O(chunk_size * V) VRAM."""
     shift_y = labels[0, 1:]
     valid_idx = (shift_y != -100).nonzero(as_tuple=False).squeeze(-1)
     n_valid = int(valid_idx.numel())
@@ -70,16 +72,25 @@ def streaming_lm_head_ce_backward(
         return 0.0, 0
     d_hidden = torch.zeros_like(hidden)
     total_loss_val = 0.0
+    use_kl = base_hidden is not None and kl_beta > 0.0
     for start in range(0, n_valid, chunk_size):
         idx_chunk = valid_idx[start : start + chunk_size]
         h_chunk = hidden[0, idx_chunk, :].detach().requires_grad_(True)
         y_chunk = shift_y[idx_chunk]
         logits_chunk = F.linear(h_chunk, lm_head_weight).float()
-        loss_chunk = F.cross_entropy(logits_chunk, y_chunk, reduction="sum")
-        total_loss_val += float(loss_chunk.detach().item())
+        ce_chunk = F.cross_entropy(logits_chunk, y_chunk, reduction="sum")
+        total_loss_val += float(ce_chunk.detach().item())
+        if use_kl:
+            with torch.no_grad():
+                base_logp = F.log_softmax(F.linear(base_hidden[0, idx_chunk, :], lm_head_weight).float(), dim=-1)
+            steer_logp = F.log_softmax(logits_chunk, dim=-1)
+            kl_chunk = F.kl_div(base_logp, steer_logp, log_target=True, reduction="sum")
+            loss_chunk = ce_chunk + float(kl_beta) * kl_chunk
+        else:
+            loss_chunk = ce_chunk
         loss_chunk.backward()
         d_hidden[0, idx_chunk, :] = h_chunk.grad
-        del h_chunk, y_chunk, logits_chunk, loss_chunk
+        del h_chunk, y_chunk, logits_chunk, ce_chunk, loss_chunk
     hidden.backward(d_hidden)
     del d_hidden
     return total_loss_val, n_valid
@@ -755,7 +766,8 @@ def run_worker(args) -> None:
 
     steer_layers = tuple(int(x.strip()) for x in args.layers.split(",") if x.strip()) if getattr(args, "layers", "") else LAYERS
     first_layer = min(steer_layers)
-    steer = Steer(classes=["none", "story"], width=int(model.config.hidden_size), device=device, ff=args.ff, layers=steer_layers, seed=args.seed, force_expert=1)
+    down_cap = float(args.down_scale * math.sqrt(int(model.config.hidden_size))) if getattr(args, "down_scale", 0.0) > 0.0 else None
+    steer = Steer(classes=["none", "story"], width=int(model.config.hidden_size), device=device, ff=args.ff, layers=steer_layers, down_cap=down_cap, seed=args.seed, force_expert=1)
     steer.attach(model)
     params = steer.parameters()
     n_params = sum(p.numel() for p in params)
@@ -855,11 +867,22 @@ def run_worker(args) -> None:
                             torch.cuda.empty_cache()
                         ids_t = ids_cpu.to(device, non_blocking=True)
                         lbl_t = lbl_cpu.to(device, non_blocking=True)
+                        h_base = None
+                        if getattr(args, "kl_beta", 0.0) > 0.0:
+                            steer.dial = 0.0
+                            with torch.no_grad():
+                                h_base = forward_qwen3_steered(model, ids_t, first_layer, train_mode=False)
+                            steer.dial = 1.0
                         h = forward_qwen3_steered(model, ids_t, first_layer, train_mode=True)
-                        l_val, n_tok = streaming_lm_head_ce_backward(h, model.lm_head.weight, lbl_t, chunk_size=args.chunk_size)
+                        l_val, n_tok = streaming_lm_head_ce_backward(
+                            h, model.lm_head.weight, lbl_t,
+                            chunk_size=args.chunk_size,
+                            base_hidden=h_base,
+                            kl_beta=getattr(args, "kl_beta", 0.0),
+                        )
                         loss_sum += l_val
                         tok_sum += n_tok
-                        del ids_t, lbl_t, h
+                        del ids_t, lbl_t, h, h_base
                         if slen > 10000:
                             torch.cuda.empty_cache()
                     torch.cuda.synchronize()
@@ -1057,6 +1080,10 @@ def run_supervisor(args) -> None:
                 str(args.max_examples),
                 "--seed",
                 str(args.seed),
+                "--kl-beta",
+                str(args.kl_beta),
+                "--down-scale",
+                str(args.down_scale),
                 "--data",
                 *[str(d) for d in args.data],
             ]
@@ -1118,6 +1145,8 @@ def main() -> None:
     ap.add_argument("--resume", type=str, default="")
     ap.add_argument("--init-weights", type=str, default="", help="Initialize expert weights from a prior SFT checkpoint at step=0 with fresh optimizer")
     ap.add_argument("--seed", type=int, default=42)
+    ap.add_argument("--kl-beta", type=float, default=0.0, help="Optional KL(p_steered || p_base) anchor weight (recommended 0.05 to preserve Base instruct identity)")
+    ap.add_argument("--down-scale", type=float, default=0.0, help="Optional override for Steer DOWN_SCALE (0 = use experts_qwen3.DOWN_SCALE default 0.06)")
 
     # Internal worker flags
     ap.add_argument("--worker", action="store_true")
