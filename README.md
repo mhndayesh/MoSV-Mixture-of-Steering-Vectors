@@ -2,7 +2,7 @@
 
 **Token-routed SwiGLU steering experts (`11.80M` / `0.29%` trainable params) for frozen LLMs — compiled natively into a single standard `llama.cpp` `hy_v3` GGUF with zero LoRA merging and zero runtime hacks.**
 
-**[Latest Paper (`paper/mosv.md`)](paper/mosv.md)** · **[Verified `SFT-v5-Env8` Recipe](docs/RECIPE_SFT_V5_ENV8.md)** · **[Steering Envelope Law](docs/STEERING_ENVELOPE_LAW.md)** · **[NVIDIA CUDA / Colab Stack](colab/README.md)** · **[Quickstart](docs/QUICKSTART.md)** · **[Hugging Face Collection](https://huggingface.co/collections/mhndayesh/mosv-mixture-of-steering-vectors-models-6b0741f6d2a1ae60f85f3dbb)**
+**[Latest Paper (`paper/mosv.md`)](paper/mosv.md)** · **[Verified `SFT-v5-Env8` Recipe](docs/RECIPE_SFT_V5_ENV8.md)** · **[Steering Envelope Law](docs/STEERING_ENVELOPE_LAW.md)** · **[NVIDIA CUDA / Colab Stack](colab/README.md)** · **[Archive](archive/ARCHIVE_MANIFEST.md)** · **[Hugging Face Collection](https://huggingface.co/collections/mhndayesh/mosv-mixture-of-steering-vectors-models-6b0741f6d2a1ae60f85f3dbb)**
 
 > [!NOTE]
 > **Now Built & Verified on BOTH AMD ROCm and NVIDIA CUDA:**
@@ -49,7 +49,8 @@
 | [`mosv/self_settle.py`](mosv/self_settle.py) | Automated layer placement (discovery gates + router audit + spaced top-K). |
 | [`mosv/sft_qwen4.py`](mosv/sft_qwen4.py), [`mosv/nvfp4.py`](mosv/nvfp4.py), [`colab/`](colab/README.md) | **NVIDIA Blackwell G4 (`sm_120`)** NVFP4 Triton grouped-GEMM trainer for `Qwen4-35B-A3B-NVFP4`. |
 | [`mosv/router_story_2cat.py`](mosv/router_story_2cat.py) | 2-class (`none` vs `story`) sequential in-RAM token router trainer. |
-| [`tests/`](tests/) | Unit & parity test suite (`pytest -q` — `125 passed, 1 skipped`). |
+| [`tests/`](tests/) | Active stack unit & parity test suite (`pytest -q` — `14 passed, 1 skipped`). |
+| [`archive/`](archive/ARCHIVE_MANIFEST.md) | Archived earlier code, docs, results, model cards, and tests (preserved with git history). |
 
 ---
 

@@ -1,7 +1,8 @@
 # Research-only datasets, reports and trained outputs
 data_review/
 checkpoints/
-/archive/
+archive/qwen4b_broken_and_superseded/
+archive/data_review_superseded/
 *.pt
 *.npz
 *.safetensors

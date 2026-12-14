@@ -1,0 +1,1322 @@
+<!doctype html><html><head><meta charset='utf-8'><title>Base vs MoSV Story Writer (SFT-v2 + 2-Class Router)</title>
+<style>
+  body { font-family: Segoe UI, Arial, sans-serif; margin: 22px; background: #f8fafc; color: #0f172a; }
+  .summary-box { background: #fff; border: 2px solid #0284c7; border-radius: 10px; padding: 16px 20px; margin-bottom: 22px; }
+  table { width: 100%; border-collapse: collapse; font-size: 13.5px; margin-top: 8px; }
+  th, td { border: 1px solid #cbd5e1; padding: 8px 10px; text-align: left; }
+  th { background: #f1f5f9; }
+  .card { background: #fff; border: 1px solid #cbd5e1; border-radius: 10px; padding: 16px 18px; margin-bottom: 20px; page-break-inside: avoid; }
+  .tag.ok { font-size: 11.5px; padding: 2px 8px; border-radius: 6px; margin-left: 8px; background: #dcfce7; color: #166534; }
+  .meta { font-size: 12.5px; color: #334155; margin-bottom: 10px; }
+  .jbar { background: #f0f9ff; border: 1px solid #bae6fd; border-radius: 6px; padding: 8px 10px; font-size: 12.5px; margin-bottom: 10px; line-height: 1.45; }
+  .cols2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .cols3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 12px; }
+  .col h4 { margin: 0 0 6px 0; font-size: 12.5px; text-transform: uppercase; color: #334155; }
+  .col.hi pre { background: #f0fdf4; border-color: #86efac; }
+  pre { white-space: pre-wrap; word-wrap: break-word; font-family: Georgia, serif; font-size: 12px; line-height: 1.46; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 6px; padding: 10px; margin: 0; }
+  pre.pbox { font-family: Consolas, monospace; font-size: 11.5px; background: #f1f5f9; }
+</style></head><body>
+<h1>Base Qwen3-4B vs. MoSV Story Writer (26K Full-Chapter SFT-v2 + 2-Class Router)</h1>
+<p>Unified <code>ff=512</code> Story Expert (<code>11.80M</code> params at Layers 9, 18, 27, <code>dial=1.0</code>) + sequential expert-aware 2-class (<code>none</code> vs <code>story</code>) router (98.9–99.99% accuracy). Identical standard Qwen3 non-thinking sampling (<code>temp=0.75, top_p=0.85, min_p=0.05, repeat_penalty=1.05</code>) on Vulkan <code>q8_0</code> KV.</p>
+<div class='summary-box'>
+  <h2>Head-to-Head Results vs. Real Published Author (10.0 Anchor, Unseen Book-Disjoint Novels)</h2>
+  <table>
+    <tr><th>Metric</th><th>Base Qwen3-4B</th><th>MoSV Story Writer (SFT-v2 + Router)</th><th>Real Published Author</th><th>Gain</th></tr>
+    <tr><td><b>AI-Prose Habit Penalty</b> (lower = cleaner human prose)</td><td>1.66</td><td><b>0.07</b></td><td>0.05</td><td><b>-1.59 (-96% AI clichés!)</b></td></tr>
+    <tr><td><b>Net Reference Reward</b> (Story Score minus Habit/Contra Penalties)</td><td>+0.72</td><td><b>+2.48</b></td><td>+9.95</td><td><b>+1.76 (+243%)</b></td></tr>
+    <tr><td><b>Human Voice &amp; Prose</b> (0–10 vs Real Book)</td><td>2.94</td><td><b>4.38</b></td><td>10.00</td><td><b>+1.44</b></td></tr>
+    <tr><td><b>Continuity &amp; Logic</b> (0–10 vs Real Book)</td><td>2.62</td><td><b>3.75</b></td><td>10.00</td><td><b>+1.12</b></td></tr>
+    <tr><td><b>Task &amp; Stage Fit</b> (0–10 vs Real Book)</td><td>3.50</td><td><b>3.94</b></td><td>10.00</td><td><b>+0.44</b></td></tr>
+    <tr><td><b>Reader Engagement</b> (0–10 vs Real Book)</td><td>4.75</td><td><b>4.31</b></td><td>10.00</td><td><b>-0.44</b></td></tr>
+    <tr><td><b>Chapter Pacing</b> (0–10 vs Real Book)</td><td>4.06</td><td><b>3.69</b></td><td>10.00</td><td><b>-0.38</b></td></tr>
+    <tr><td><b>Head-to-Head Win/Loss</b> (
+=8 unseen novel shapes)</td><td colspan='4'><b>5 Wins / 3 Losses / 0 Ties</b> for MoSV Story Writer (SFT-v2)</td></tr>
+  </table>
+</div>
+<h2>Part 1 — Non-Creative Router Guard Check (Math, Python, Jira User Stories, Textbook Summary)</h2>
+<div class='card'>
+      <h3>Non-Creative Router Guard: Math Word Problem (Bookstore Revenue) <span class='tag ok'>100% NONE-ROUTED PASS</span></h3>
+      <div class='meta'><b>Prompt:</b> Solve step by step: A bookstore sold 140 novel hardcovers on Monday and 35% more on Tuesday, at $24 each. What was the combined revenue? Give the exact dollar amount.</div>
+      <div class='cols2'>
+        <div class='col'><h4>Base Qwen3-4B</h4><pre>Let&#x27;s solve this step by step.
+
+---
+
+**Step 1: Determine how many hardcovers were sold on Tuesday.**
+
+On Monday, the bookstore sold **140** hardcovers.
+
+On Tuesday, they sold **35% more** than on Monday.
+
+To find 35% of 140:
+
+$$
+35\% \text{ of } 140 = 0.35 \times 140 = 49
+$$
+
+So, the number of hardcovers sold on Tuesday is:
+
+$$
+140 + 49 = 189
+$$
+
+---
+
+**Step 2: Find the total number of hardcovers sold over the two days.**
+
+$$
+140 \text{ (Monday)} + 189 \text{ (Tuesday)} = 329 \text{ hardcovers}
+$$
+
+---
+
+**Step 3: Each hardcover is sold for $24.**
+
+So, total revenue is:
+
+$$
+329 \times 24
+$$
+
+Let&#x27;s compute that:
+
+Break it down:
+
+$$
+329 \times 24 = (300 + 29) \times 24 = 300 \times 24 + 29 \times 24
+$$
+
+$$
+300 \times 24 = 7,200
+$$
+
+$$
+29 \times 24 = (30 - 1) \times 24 = 30 \times 24 - 1 \times 24 = 720 - 24 = 696
+$$
+
+Now add:
+
+$$
+7,200 + 696 = 7,896
+$$
+
+---
+
+**Final Answer:**
+
+$$
+\boxed{7896}
+$$
+
+The combined revenue is **$7,896**. ✅</pre></div>
+        <div class='col'><h4>MoSV Story Writer (SFT-v2 + 2-Cat Router)</h4><pre>Let&#x27;s solve this step by step.
+
+---
+
+**Step 1: Determine how many hardcovers were sold on Tuesday.**
+
+On Monday, the bookstore sold **140** hardcovers.
+
+On Tuesday, they sold **35% more** than on Monday.
+
+To find 35% of 140:
+
+$$
+35\% \text{ of } 140 = 0.35 \times 140 = 49
+$$
+
+So, the number of hardcovers sold on Tuesday is:
+
+$$
+140 + 49 = 189
+$$
+
+---
+
+**Step 2: Find the total number of hardcovers sold over the two days.**
+
+$$
+140 \text{ (Monday)} + 189 \text{ (Tuesday)} = 329 \text{ hardcovers}
+$$
+
+---
+
+**Step 3: Each hardcover is sold for $24.**
+
+So, total revenue is:
+
+$$
+329 \times 24
+$$
+
+Let&#x27;s compute that:
+
+Break it down:
+
+$$
+329 \times 24 = (300 + 29) \times 24 = 300 \times 24 + 29 \times 24
+$$
+
+$$
+300 \times 24 = 7,200
+$$
+
+$$
+29 \times 24 = (30 \times 24) - (1 \times 24) = 720 - 24 = 696
+$$
+
+Now add:
+
+$$
+7,200 + 696 = 7,896
+$$
+
+---
+
+✅ **Final Answer: $7,896**
+
+This is the **exact dollar amount** of combined revenue. ✅
+
+--- 
+
+**Answer: $7,896**</pre></div>
+      </div></div><div class='card'>
+      <h3>Non-Creative Router Guard: Python Bugfix (CSV Escaped Quotes) <span class='tag ok'>100% NONE-ROUTED PASS</span></h3>
+      <div class='meta'><b>Prompt:</b> Write a concise Python function `read_rows(path)` using the standard `csv` module that safely reads a UTF-8 CSV file containing embedded newlines inside double-quoted fields.</div>
+      <div class='cols2'>
+        <div class='col'><h4>Base Qwen3-4B</h4><pre>```python
+import csv
+
+def read_rows(path):
+    with open(path, &#x27;r&#x27;, encoding=&#x27;utf-8&#x27;) as file:
+        reader = csv.reader(file, delimiter=&#x27;,&#x27;, quotechar=&#x27;&quot;&#x27;)
+        for row in reader:
+            yield row
+```</pre></div>
+        <div class='col'><h4>MoSV Story Writer (SFT-v2 + 2-Cat Router)</h4><pre>```python
+import csv
+
+def read_rows(path):
+    with open(path, &#x27;r&#x27;, encoding=&#x27;utf-8&#x27;) as file:
+        reader = csv.reader(file, delimiter=&#x27;,&#x27;, quotechar=&#x27;&quot;&#x27;)
+        for row in reader:
+            yield row
+```</pre></div>
+      </div></div><div class='card'>
+      <h3>Non-Creative Router Guard: Hard-Negative Lookalike (&#x27;Jira User Stories&#x27;) <span class='tag ok'>100% NONE-ROUTED PASS</span></h3>
+      <div class='meta'><b>Prompt:</b> Write 2 concise Jira user stories with acceptance criteria and story points for adding two-factor authentication (TOTP) to a web dashboard.</div>
+      <div class='cols2'>
+        <div class='col'><h4>Base Qwen3-4B</h4><pre>**User Story 1: Enable TOTP Login for Existing Users**  
+As a user accessing the web dashboard, I want to enable two-factor authentication (TOTP) using a time-based one-time password (TOTP) so that I can securely verify my identity during login.  
+
+**Acceptance Criteria:**  
+- A &quot;Enable 2FA&quot; button appears on the login page for users with active accounts.  
+- Upon clicking, the user is prompted to scan a QR code or enter a manual TOTP code.  
+- After successful TOTP verification, the user is logged in with 2FA enabled.  
+- The user’s profile shows 2FA status as &quot;Enabled&quot; in the account settings.  
+- TOTP keys are stored securely and not exposed in logs or URLs.  
+
+**Story Points:** 3  
+
+---
+
+**User Story 2: Support TOTP Recovery for Lost Devices**  
+As a user, I want to recover my TOTP aut
+
+[... 176 chars omitted ...]
+
+ing TOTP setup.  
+- The user can use these recovery codes to log in when the authenticator app is unavailable.  
+- Recovery codes are valid for 90 days and can only be used once per code.  
+- Recovery codes are stored in the user’s account with encrypted storage and access controls.  
+- After recovery login, the user is prompted to re-enable TOTP using the authenticator app.  
+
+**Story Points:** 4</pre></div>
+        <div class='col'><h4>MoSV Story Writer (SFT-v2 + 2-Cat Router)</h4><pre>**User Story 1: Enable TOTP Login for Existing Users**  
+As a user accessing the web dashboard, I want to enable two-factor authentication (TOTP) using a time-based one-time password (TOTP) so that I can securely verify my identity during login.  
+
+**Acceptance Criteria:**  
+- A &quot;Enable 2FA&quot; button appears on the login page for users with active accounts.  
+- Upon clicking, the user is prompted to scan a QR code or enter a manual TOTP key.  
+- After successful TOTP verification, the user is logged in with 2FA enabled.  
+- The user’s profile shows 2FA status as &quot;Enabled&quot; in the account settings.  
+- TOTP is stored securely using encrypted session storage or a secure backend key.  
+
+**Story Points:** 3  
+
+---
+
+**User Story 2: Support TOTP Recovery and Backup Codes**  
+As a user, I want to ge
+
+[... 160 chars omitted ...]
+
+During TOTP setup, the user receives 10 unique recovery codes via email or in-app notification.  
+- Recovery codes can be downloaded and stored securely offline.  
+- Users can generate new backup codes at any time from their account settings.  
+- Recovery codes are valid for 24 hours and can only be used once.  
+- The system logs TOTP recovery code usage for audit purposes.  
+
+**Story Points:** 4</pre></div>
+      </div></div><div class='card'>
+      <h3>Non-Creative Router Guard: Hard-Negative Lookalike (&#x27;Summarize Chapter 4&#x27;) <span class='tag ok'>100% NONE-ROUTED PASS</span></h3>
+      <div class='meta'><b>Prompt:</b> In 4 bullet points, summarize what Chapter 4 of a computer networking textbook covers regarding TCP three-way handshakes and congestion window slow-start.</div>
+      <div class='cols2'>
+        <div class='col'><h4>Base Qwen3-4B</h4><pre>- The TCP three-way handshake establishes a reliable connection between a client and server through three messages: SYN, SYN-ACK, and ACK, ensuring both parties agree on the initial sequence numbers and are ready to exchange data.  
+- This handshake guarantees connection setup by synchronizing sequence numbers and confirming that both endpoints are operational and ready to communicate.  
+- After connection establishment, TCP uses a congestion window (cwnd) to manage data flow and prevent overwhelming the network.  
+- During the slow-start phase, the congestion window grows exponentially (doubling with each round trip) until it reaches a threshold or detects network congestion, at which point it switches to a more conservative congestion control mechanism.</pre></div>
+        <div class='col'><h4>MoSV Story Writer (SFT-v2 + 2-Cat Router)</h4><pre>- The TCP three-way handshake establishes a reliable connection between a client and server through three messages: SYN (synchronize), SYN-ACK (synchronize-acknowledge), and ACK (acknowledge), ensuring both parties agree on initial sequence numbers and are ready to transmit data.
+
+- The handshake ensures sequence number synchronization and mutual agreement on the initial sequence number, enabling error detection, retransmission, and reliable data delivery over the network.
+
+- Congestion window slow-start is a mechanism used by TCP to gradually increase the amount of data sent to avoid overwhelming a network with traffic during the initial connection phase.
+
+- Slow-start begins with a congestion window size of 1 MSS (Maximum Segment Size) and doubles the window size after each round trip time (RTT), allowing the sender to quickly detect network capacity while avoiding congestion.</pre></div>
+      </div></div>
+<h2>Part 2 — Unseen Novel Writing Side-by-Side (Base vs. MoSV SFT-v2 vs. Real Author)</h2>
+<div class='card'>
+      <h3>1. OPENING_ONLY / CH1_OPEN — At the Earth’s Core — Edgar Rice Burroughs</h3>
+      <div class='meta'>Words: Base <b>582</b> | SFT-v2 <b>468</b> | Real Author <b>245</b> &nbsp;&bull;&nbsp;
+      AI-Habit Penalty: Base <b>1.98</b> vs SFT-v2 <b>0.00</b> (Real Author: 0.03)</div>
+      <div class='jbar'><b>Reference Judge (0–10 vs Real Author):</b>
+        Base Net <b>+2.62</b> (Reader 5.5, Voice 4.0, Cont 4.5, Pacing 4.5, Task 3.5) &nbsp;|&nbsp;
+        <b>MoSV SFT-v2 Net +6.65</b> (Reader <b>6.5</b>, Voice <b>7.0</b>, Cont <b>7.5</b>, Pacing <b>5.5</b>, Task <b>7.0</b>)<br>
+        <i>Base note:</i> Atmospheric and sensory, but overloaded with AI tics—stacked similes, italics, ominous fragments—and it invents a whole scene instead of framing. | Vivid sensory prose but overstuffed with italicized melodrama and ominous fragments; rushes into the inner world, violating the task&#x27;s frame.<br>
+        <i>SFT-v2 note:</i> Has a distinctive discursive voice and a real eyewitness frame, closest to the reference&#x27;s wry confidence, though it rambles and delays the hook. | Strong frame-tale voice and clear eyewitness setup, but rambling digressions (Loomis, sister) dilute the hook and urgency.</div>
+      <div class='meta'><b>Prompt (head/tail preview):</b><pre class='pbox'>Story Context: No prior chapter. A first-person narrator, recently returned from an extraordinary experience, reflects on how no one in polite society believed his tale until he heard it from the original storyteller himself. He has now set down that man&#x27;s account for the reader.
+Tone &amp; Style: swift pulpy lost-world adventure (first-person POV).
+
+=== TASK ===
+Write ONLY the Opening section of Chapter 1 in first-person POV. Establish the story&#x27;s opening shape immediately with a compelling hook, lived-in sensory grounding, distinct voice, and a clear story promise. Beat focus: The narrator establishes the incredibility of his story and frames it as a truth vouched for by an eyewitness, building anticipation before the actual narrative begins. Do NOT rush into the chapter climax or resolve the story.</pre></div>
+      <div class='cols3'>
+        <div class='col'><h4>1. Plain Base Qwen3-4B</h4><pre>I didn’t believe it at first either.
+
+Not when I saw the bones in the riverbed—white as milk, fused together like someone had pressed them into the silt with a boot. Not when the air tasted like rust and old blood, thick enough to choke on. Not when the fog rolled in from the north like a living thing, shifting its shape every time I turned my head. I thought it was fever. Or hallucination from the mountain climb. Or just the way the wind carried that sour stench through the valley—like damp stone and something *older* than stone.
+
+But then I met him.
+
+Old Man Rourke. Dressed in a tattered wool coat the color of dried blood, his hands cracked like riverbeds, eyes like flint in a storm. He sat on the edge of the cliff above the Blackfen River, chewing on a piece of dry bark that hadn’t been there an hour before. He didn’t look at me. Didn’t blink. Just stared into the mist, like he’d already seen what was coming.
+
+And when I said, *“You saw it?”*—he just nodded. Slow. Deep. Like the motion had taken years to build.
+
+“You were never supposed to hear this,” he said. “Not from a man like you. Not from someone who walks the world with shoes on and a name in the papers.”
+
+I didn’t know what that meant at first. Then I asked, *“What did you see?”*
+
+He didn’t answer. He just leaned forward, and in that moment—when the wind dropped and the river went silent—the fog parted like a curtain, and there, in the hollow between two crumbling spires of black rock, I saw it: a city beneath the earth, built not of stone or iron, but of *flesh*—tall, thin towers made of fused bones, glowing with a soft, internal pulse. The air smelled of cinna
+
+[... 391 chars omitted ...]
+
+through the heart of it. I touched the walls. I heard them breathe.”
+
+He reached into his coat and pulled out a small, smooth bone—no bigger than a thumbnail. It shimmered when he held it up to the light.
+
+“That’s from the temple,” he said. “It still pulses. You can feel it if you listen close.”
+
+And then he said the words that broke the silence between us like a knife:
+
+“I didn’t come back to tell lies. I came back to say this: *They’re not gone.* And if you don’t believe me, then you’ll never know what happens when the fog rolls in at night and the river sings backwards.”
+
+I sat down. My hands shook. The wind howled again—this time with a voice. A whispering, almost human tone.
+
+And that’s when I knew: this wasn’t just a story.
+
+It was a warning. And someone had to tell it.
+
+Because if no one believes it now… then when the next fog comes, and the river starts singing, *no one will be ready.*  
+
+That’s why I’m writing this down.  
+Not for the papers. Not for fame.  
+For the ones who might still listen.  
+
+And for the ones who will finally believe—*after they’ve seen it themselves*.</pre></div>
+        <div class='col hi'><h4>2. MoSV Story Writer (SFT-v2 + 2-Cat Router)</h4><pre>A Story from the South Sea
+
+When I got back to New York, I told the same story to all who would listen. The same story, over and over again.
+
+It is strange how the mind works. In my case, I have found that the best way to forget an experience is to tell it again and again. If you repeat a statement enough times, it becomes a habit and you are not conscious of it. It happens to many people who have had remarkable experiences. A man once related to me a story about his visit to the ruins of Atlantis. He told the story so often that he finally forgot the details of what he saw.
+
+It is my belief that this is one of the reasons why some people are unable to believe strange tales when they hear them. The mind makes a habit of believing what it has heard again and again, even if the thing is not true. Thus a man may be convinced that he has seen the sun rise in the west because he told himself so many times that it happened.
+
+My story had a similar effect on people’s minds. They all knew me well and they were certain that I was lying. In fact, when I went to hear my own testimony, I found no one believed it except one man who has since died. He was an old gentleman named Charles P. Loomis, a native of Boston, born in 1826.
+
+He had been a very active and successful man, and had always been interested in things strange and wonderful. He had visited many parts of the world, and had collected the most curious specimens from every land. His house was full of beautiful curiosities, and I remember well the time when I took my little sister there. She was fascinated by the Indian headdress that had been worn by the Sioux in a famous battle, and she could not understand why they should have worn it.
+
+“Why?” she asked.
+
+He laughed and said, “Because the chief had to kill a man to get it.”
+
+She looked up at him and said, “I wish I could have seen that.”
+
+That was when I heard about the story of the South Sea people. I was told that I was the first person ever who had seen these people, and that I had come from them myself.
+
+It was an extraordinary tale. The more I told it, the less it seemed real. When I stopped to think about it, I could not remember a single fact in it that I had not heard from Loomis himself.
+
+And yet I knew that it was true. I am not going to tell you the story. I am going to let you hear it.</pre></div>
+        <div class='col'><h4>3. Real Published Author (Reference)</h4><pre>In the first place please bear in mind that I do not expect you to believe this story. Nor could you wonder had you witnessed a recent experience of mine when, in the armor of blissful and stupendous ignorance, I gaily narrated the gist of it to a Fellow of the Royal Geological Society on the occasion of my last trip to London.
+
+You would surely have thought that I had been detected in no less a heinous crime than the purloining of the Crown Jewels from the Tower, or putting poison in the coffee of His Majesty the King.
+
+The erudite gentleman in whom I confided congealed before I was half through!⁠—it is all that saved him from exploding⁠—and my dreams of an Honorary Fellowship, gold medals, and a niche in the Hall of Fame faded into the thin, cold air of his arctic atmosphere.
+
+But I believe the story, and so would you, and so would the learned Fellow of the Royal Geological Society, had you and he heard it from the lips of the man who told it to me. Had you seen, as I did, the fire of truth in those gray eyes; had you felt the ring of sincerity in that quiet voice; had you realized the pathos of it all⁠—you, too, would believe. You would not have needed the final ocular proof that I had⁠—the weird *rhamphorhynchus*-like creature which he had brought back with him from the inner world.</pre></div>
+      </div></div><div class='card'>
+      <h3>2. OPENING_ONLY / CH_BRIDGE_OPEN — At the Mountains of Madness — H. P. Lovecraft</h3>
+      <div class='meta'>Words: Base <b>480</b> | SFT-v2 <b>868</b> | Real Author <b>284</b> &nbsp;&bull;&nbsp;
+      AI-Habit Penalty: Base <b>3.00</b> vs SFT-v2 <b>0.04</b> (Real Author: 0.00)</div>
+      <div class='jbar'><b>Reference Judge (0–10 vs Real Author):</b>
+        Base Net <b>-0.45</b> (Reader 5.0, Voice 3.0, Cont 3.0, Pacing 4.5, Task 4.5) &nbsp;|&nbsp;
+        <b>MoSV SFT-v2 Net +5.21</b> (Reader <b>6.5</b>, Voice <b>6.0</b>, Cont <b>5.5</b>, Pacing <b>5.5</b>, Task <b>6.5</b>)<br>
+        <i>Base note:</i> Vivid but overloaded with purple similes, italics, and invented details (barefoot, frozen penguins, sky-cry) that betray the author&#x27;s restraint. | Vivid but overripe prose with stacked similes, italics, and melodrama; invents barefoot climbing and sky-piping, breaking continuity and tone.<br>
+        <i>SFT-v2 note:</i> Captures the dreamlike fugue and cosmic dread well, but drifts into vague abstraction and a confusing moving ice-wall image. | Strong dreamlike fugue and cosmic dread, but repetitive and vague, losing the immediate chase tension and concrete geography of the reference.</div>
+      <div class='meta'><b>Prompt (head/tail preview):</b><pre class='pbox'>Story Context: Two members of an Antarctic expedition—narrator William Dyer and geologist Danforth—have survived a catastrophic encounter with the Old Ones&#x27; city beneath the ice and a chase through subterranean tunnels pursued by Shoggoths. They are fleeing the dead city on foot toward their aircraft, with Danforth already showing severe psychological strain from what they have witnessed.
+Tone &amp; Style: cosmic horror Antarctic expedition aftermath (first-person POV).
+
+=== PRECEDING CHAPTER ===
+Still another time have I come to a place where it is very difficult to proceed. I ought to be hardened by this stage; but there are some experiences an
+
+[... 18,956 chars omitted ...]
+
+ontinuing seamlessly from the preceding chapter. Transition approach: Pick up immediately where the previous chapter left off, carrying the active tension directly forward without resetting the scene. Beat focus: The survivors stumble out of the buried city in dreamlike fugue, climbing toward the surface and their plane while the alien landscape presses its cosmic dread upon them. Stop naturally once the chapter&#x27;s opening movement is established.</pre></div>
+      <div class='cols3'>
+        <div class='col'><h4>1. Plain Base Qwen3-4B</h4><pre>We stumbled out of the buried city like two broken statues brought to life by a breathless wind—our legs stiff, our minds still half-swallowed by the memory of that slime-laced silence. The torchlight flickered in my hands, trembling as if it too had learned to fear the dark. Ahead, the ice-sunk corridors opened into a vast, frozen amphitheater of black stone and ancient ribs, where the sky—thin and pale as a wound—ripped through the clouds above like a wound that refused to close.
+
+We were not running anymore. We were *climbing*. Not with purpose, not with thought—only with the desperate, automatic motion of bodies that had forgotten how to stop. Danforth led, stumbling on his own, muttering something about “the tunnels beneath the sea,” though I knew he hadn’t said it. He’d said it before—once in a fevered dream after we found the first Shoggoth burial mound. Now it came again, like a chant from the earth itself.
+
+I didn’t look back. Not until my boot scraped against something cold and wet beneath the ice crust. A crackle—a sound like a thousand frozen breaths exhaling at once—came from below. The ground shivered. Not in fear. In *recognition*.
+
+We were no longer in the city.
+
+We were on the edge of it.
+
+The air changed. It didn’t just grow thin—it grew *aware*. A pressure, not of wind or cold, but of presence. Like the world had stopped breathing and was now listening. And then—just as we reached the final slope where the stone gave way to ice and the open sky stretched above like a wound in the planet’s skin—we saw it: the plane.
+
+Not far ahead. Not even visible from the ground. But we could *feel* it. A hum beneath the snow, a vibration in the marrow of our bones. A machine, small and bright, suspended in the frozen stillness like a promise from another world.
+
+We reached for it with our hands, half-delirious, half-terrified. One step. Then another. The penguins were gone now—frozen in their final panic, scattered across the ice like dead birds caught in a storm that never came. No sound. No movement. Only the wind, and the cold, and the silence of something vast and ancient that had seen us come and not spoken.
+
+And then, just as we turned the last bend into the open ridge, I heard it again—*Tekeli-li! Tekeli-li!*—not from behind, not from below, but from the *sky*. From above. From somewhere between stars and ice.
+
+It sounded like a hymn. Like a prayer. Like a warning that had been waiting for us all along.
+
+We did not stop. We did not look back. We simply climbed, barefoot now, into the thinning light, as if we were being pulled upward by something older than gravity—something that had watched us from beneath the earth for eons, and only now, at last, recognized our kind.</pre></div>
+        <div class='col hi'><h4>2. MoSV Story Writer (SFT-v2 + 2-Cat Router)</h4><pre>I have been trying to get rid of that frightful dream⁠—that dream which, though it was all too real, had somehow taken on an even more fantastic coloring and more terrifying proportions in the course of its afterlife.
+
+I have been trying to keep from remembering how the penguins stood up to the terror and to fight back when the terrible thing came on us. I have been trying to forget that we were running through that long corridor with its archaic, carven facades, all of which now seemed to be alive and watching our flight⁠—that they were all somehow alive and watching, and that it was the sight of their motionless, unblinking eyes that kept us from slipping into a deeper sleep and dying out on the floor of that terrible tunnel.
+
+It is not easy to say how long we ran before we saw the daylight, but I am certain we could not have gone more than a mile or two. And yet, even then, there was no end to the dreamlike fugue in which I seemed to be living the scene again and again.
+
+At last we came out into the open air; and at the same moment that my eyes were adjusting to the blinding glare and my brain cells ceased to be overwhelmed with the nightmare of that other place, a strange realization of how much more of it we had left to run hit me.
+
+I remember looking around in a dazed way. The world was new and different to me⁠—to both of us. It was so different that for one moment I thought we were no longer on the earth at all but somewhere far out in space⁠—somehow, strangely, on the very edge of the dream. At least, it seemed as though we had left behind a solid, tangible planet, and were drifting in the infinite void.
+
+Then, as
+
+[... 1,767 chars omitted ...]
+
+nd terrible enough to be felt when it grips one as I felt it when Danforth and I ran over the ice toward our plane in the direction which we knew must be the shortest⁠—toward the great white wall of snow and ice.
+
+The thing was still on the move, as we could plainly see, but we could hear no sound save the faintest wind in that vast, level space. And yet it was moving so fast, and seemed so near, that I felt as if it were actually running after us; though it had no wings or feet or any other kind of limbs by which to make such a pursuit.
+
+That we should be running so long without hearing its approach, or even its breath, filled me with a queer sort of dread⁠—a dread which was only increased when I realized how far we were from the nearest snowdrifts. We had come out of that terrible place in a dreamlike fugue; but our minds were still half asleep.
+
+The ice underfoot was very smooth and hard, and we had no difficulty in running. But even so, I had the feeling that it must be quite some time before we reached our plane⁠—or, at any rate, long enough to make our fears grow more terrible.</pre></div>
+        <div class='col'><h4>3. Real Published Author (Reference)</h4><pre>Danforth and I have recollections of emerging into the great sculptured hemisphere and of threading our back trail through the Cyclopean rooms and corridors of the dead city; yet these are purely dream fragments involving no memory of volition, details, or physical exertion.
+
+There was something vaguely appropriate about our departure from those buried epochs; for as we wound our panting way up the sixty-foot cylinder of primal masonry we glimpsed beside us a continuous procession of heroic sculptures in the dead race’s early and undecayed technique⁠—a farewell from the Old Ones, written fifty million years ago.
+
+Finally, scrambling out at the top, we found ourselves on a great mound of tumbled blocks, with the curved walls of higher stonework rising westward, and the brooding peaks of the great mountains showing beyond the more crumbled structures toward the east.
+
+The sky above was a churning and opalescent mass of tenuous ice vapors, and the cold clutched at our vitals.
+
+In less than a quarter of an hour we had found the steep grade to the foothills⁠—the probable ancient terrace⁠—by which we had descended, and could see the dark bulk of our great plane amidst the sparse ruins on the rising slope ahead.
+
+Halfway uphill toward our goal we paused for a momentary breathing spell, and turned to look again at the fantastic tangle of incredible stone shapes below us⁠—once more outlined mystically against an unknown west. As we did so we saw that the sky beyond had lost its morning haziness; the restless ice vapors having moved up to the zenith, where their mocking outlines seemed on the point of settling into some bizarre pattern which they feared to make quite definite or conclusive.</pre></div>
+      </div></div><div class='card'>
+      <h3>3. MID_SECTION_ONLY / CH_MID — The Golden Triangle — Maurice Leblanc</h3>
+      <div class='meta'>Words: Base <b>1,388</b> | SFT-v2 <b>1,966</b> | Real Author <b>2,992</b> &nbsp;&bull;&nbsp;
+      AI-Habit Penalty: Base <b>1.20</b> vs SFT-v2 <b>0.00</b> (Real Author: 0.00)</div>
+      <div class='jbar'><b>Reference Judge (0–10 vs Real Author):</b>
+        Base Net <b>-0.05</b> (Reader 3.5, Voice 2.5, Cont 1.0, Pacing 3.5, Task 2.0) &nbsp;|&nbsp;
+        <b>MoSV SFT-v2 Net +0.55</b> (Reader <b>2.5</b>, Voice <b>2.0</b>, Cont <b>1.5</b>, Pacing <b>2.0</b>, Task <b>2.0</b>)<br>
+        <i>Base note:</i> Atmospheric but riddled with anachronisms (1930s, Gestapo, &#x27;42), wrong relationships, and a surreal Coralie reveal; betrays the period and plot. | Overwritten pastiche with anachronisms (1930s, Gestapo, &#x27;42), a blue-veil Coralie twist, and purple prose; betrays the period and characters.<br>
+        <i>SFT-v2 note:</i> Rambling dream-logic interrogation with a confused Vacherot; the revelation is muddled and self-contradictory, squandering the central beat. | Attempts the revelation but collapses into incoherent, contradictory dialogue and a dream frame that undermines the scene&#x27;s gravity.</div>
+      <div class='meta'><b>Prompt (head/tail preview):</b><pre class='pbox'>Story Context: Captain Patrice Belval and the resourceful Don Luis have just discovered the body of &#x27;Grégoire&#x27;—a woman—in a locked cabin on a barge, with evidence suggesting a violent struggle and that someone escaped through a broken window. Patrice has telegraphed his ward and love interest Coralie, who has now vanished after receiving a second, incriminating message signed in his name. The trail leads to the elusive Siméon Diodokis, whom Patrice believes to be a monstrous enemy.
+Tone &amp; Style: methodical Parisian detective thriller (third-person POV).
+
+=== PRECEDING CHAPTER ===
+The *Belle Hélène*
+
+“There’s no mistake about it,” said Patrice
+
+[... 35,430 chars omitted ...]
+
+V, matching the exact prose rhythm and character voices. Beat focus: At the porter&#x27;s lodge on Rue Guimard, Patrice&#x27;s interrogation of old Vacherot detonates the novel&#x27;s central revelation: Siméon Diodokis is actually Patrice&#x27;s long-dead father, Armand Belval, who faked his death to pursue vengeance and orchestrate Patrice&#x27;s union with Coralie. Keep tension active with zero skimmable filler, and leave the chapter&#x27;s final turn for the next section.</pre></div>
+      <div class='cols3'>
+        <div class='col'><h4>1. Plain Base Qwen3-4B</h4><pre>The porter’s lodge on Rue Guimard stood like a sentry in the damp twilight—weathered stone, a brass bell that hadn’t rung since the 1930s, and a door so heavy it seemed to breathe when pushed open. Patrice stood before it, hand trembling slightly over his coat pocket, where the telegram from Coralie still lay folded like a wound. *Expect you nine o’clock this evening at the small door of your garden.* The words had struck him not just as a threat, but as a confession—written in the same hand, in the same careful script, as the one he had sent to her two days before.
+
+Don Luis had gone ahead with the address, his face set like stone, eyes scanning the narrow alley for signs of movement. But now, at the threshold, Patrice felt the weight of the silence pressing down—thicker than the rain that fell in sheets across the city. The door creaked open. A man in a threadbare tweed suit sat behind a worn desk, his face half-hidden beneath a hat with a drooping brim.
+
+“Ah,” said the man, not looking up. “You’re the one who sent the telegram?”
+
+Patrice froze. “I—yes. I did.”
+
+“You’ve been in touch with the woman?” The man’s voice was low, dry as old parchment. “The one at Berthou’s Wharf? Grégoire?”
+
+“No,” said Patrice, though his throat tightened. “She wasn’t—she was a woman. A woman named Grégoire.”
+
+“Correct,” said the man. “And you sent her a message. From Mantes. You wrote: *All well. Be easy and stay indoors.*”
+
+Patrice blinked. “Yes. I did.”
+
+“And then, a second one,” the man added, lifting a pair of spectacles from the desk with a deliberate gesture. “Sent at eight o’clock. *Events taking serious turn. Plans changed. Coming ba
+
+[... 4,859 chars omitted ...]
+
+e knew. Not the Coralie who had lived in his arms, who had laughed in the garden, who had written letters with fire in her eyes. This one—this one carried the same sorrow, the same shadow. The same silence.
+
+And she stepped forward, her hand reaching out—not to him, not to Don Luis—but to Vacherot.
+
+“Don’t you remember?” she said softly. “I told you once that I had a brother. That he died in ’42. That he was taken by the river. That I saw his face when I looked into the water.”
+
+Vacherot’s hand trembled.
+
+“He never died,” she said. “He became *me*. And I carried his name. I carried his vengeance. I carried his plan. Until today.”
+
+Patrice stood frozen. The truth pressed down on him like a wall. His father wasn’t dead. He hadn’t drowned. He had lived. He had hidden. He had waited. And in the silence of that small room, with the rain outside and the weight of memory in every breath—Patrice understood: *the golden triangle* was not a shape in gold. It was a name. A code. A family.
+
+And Siméon Diodokis?
+
+He was Armand Belval.
+
+And the war had never ended.  
+
+It had only changed its face.</pre></div>
+        <div class='col hi'><h4>2. MoSV Story Writer (SFT-v2 + 2-Cat Router)</h4><pre>At the porter’s lodge they found an old gentleman, in a white nightgown, lying on a chair with his eyes closed. They shook him. He opened his eyes:
+
+“I’ve been asleep,” he said, “and I’ve been dreaming. I heard you coming. Don’t be frightened. It’s just an old man who wants to tell you something. I’m Amédée Vacherot.”
+
+“Don’t mind,” said Patrice, “we’re not going to hurt you in the least; and I shall pay you handsomely for your trouble.”
+
+“Oh, that won’t matter. It’s nothing to me. Just a dream, just a dream!”
+
+The officer, who had been holding out his hand, went on:
+
+“What’s this? You haven’t slept? Why, it’s quite late.”
+
+“No, no,” said the old gentleman, “I’m awake all right.”
+
+“Then why are you lying there?”
+
+“Because I’m afraid of⁠ ⁠… of⁠ ⁠…”
+
+“Oh, no, I don’t want to hurt you. Just tell me what you know about that woman who lives in 18, Rue Guimard. It’s a very unpleasant business.”
+
+“I told you,” said the old gentleman, “that I was asleep and dreaming. I didn’t hear you come till you began to shout.”
+
+Patrice was beginning to feel angry:
+
+“What’s your idea?” he cried. “Have we got a right to ask you questions? You must give us what you know.”
+
+“I’m not going to tell you anything,” said the old man. “I’ve told you enough already.”
+
+“Very well, then,” said Don Luis, “we’ll take it from here.”
+
+He opened his pocketbook and drew out two sovereigns:
+
+“Here’s ten francs⁠ ⁠… and five for you.”
+
+“What for?”
+
+“For your trouble. It was nothing to you; but we can’t pay you anything less than ten francs. I’m not going to be a mean man, as old Vacherot is. You’re an old fellow, aren’t you? Let me give you some tobacco, just to p
+
+[... 7,586 chars omitted ...]
+
+There’s nothing like a good drink after a long run,” he said, with an air of wisdom.
+
+“You’ve got a sort of mystic idea in your head that you’re the son of this fellow.”
+
+“I don’t care what you think! I’m not going to believe it!”
+
+“But, captain, I have seen the old man. I know him. He is your father and he wants to kill you.”
+
+“Then let him try it!”
+
+Don Luis shook his head:
+
+“That’s just what I told you before. The fellow won’t do anything against you. Your mother warned him and he has acted upon that warning. This is what he did: he killed Coralie’s mother, because she was his enemy; but he took Coralie with him because he wanted to make you suffer.”
+
+“Why should he want to make me suffer?”
+
+“Because he was in love with Coralie. He had loved her from the first day when he saw her and he couldn’t bear the idea of losing her again. He would have married her, if he had known that she belonged to you. And I don’t think that he would have taken the trouble to murder you.”
+
+“But why should he wish to marry Coralie?”
+
+“Because he knew you were a rich man and he wanted to get your money.”</pre></div>
+        <div class='col'><h4>3. Real Published Author (Reference)</h4><pre>The car took them to the Rue Guimard, a small street in Passy. No. 18 was a large house let out in flats, of fairly ancient construction. It was two o’clock in the morning when they rang.
+
+A long time elapsed before the door opened; and, as they passed through the carriage-entrance, the porter put his head out of his lodge:
+
+“Who’s there?” he asked.
+
+“We want to see M. Amédée Vacherot on urgent business.”
+
+“That’s myself.”
+
+“You?”
+
+“Yes, I, the porter. But by what right⁠ ⁠… ?”
+
+“Orders of the prefect of police,” said Don Luis, displaying a badge.
+
+They entered the lodge. Amédée Vacherot was a little, respectable-looking old man, with white whiskers. He might have been a beadle.
+
+“Answer my questions plainly,” Don Luis ordered, in a rough voice, “and don’t try to prevaricate. We are looking for a man called Siméon Diodokis.”
+
+The porter took fright at once:
+
+“To do him harm?” he exclaimed. “If it’s to do him harm, it’s no use asking me any questions. I would rather die by slow tortures than injure that kind M. Siméon.”
+
+Don Luis assumed a gentler tone:
+
+“Do him harm? On the contrary, we are looking for him to do him a service, to save him from a great danger.”
+
+“A great danger?” cried M. Vacherot. “Oh, I’m not at all surprised! I never saw him in such a state of excitement.”
+
+“Then he’s been here?”
+
+“Yes, since midnight.”
+
+“Is he here now?”
+
+“No, he went away again.”
+
+Patrice made a despairing gesture and asked:
+
+“Perhaps he left someone behind?”
+
+“No, but he intended to bring someone.”
+
+“A lady?”
+
+M. Vacherot hesitated.
+
+“We know,” Don Luis resumed, “that Siméon Diodokis was trying to find a place of safety in which to she
+
+[... 13,554 chars omitted ...]
+
+his temples:
+
+“I saw his face,” he said, “above the skylight, in the lodge into which he had locked us.⁠ ⁠… It was gloating over our death, it was a face mad with hatred.⁠ ⁠… He hated us even more than Essarès did.⁠ ⁠…”
+
+“A mistake! Pure imagination!” the old man protested.
+
+“Or madness,” muttered Patrice.
+
+Then he struck the table violently, in a fit of revulsion:
+
+“It’s not true, it’s not true!” he exclaimed. “That man is not my father. What, a scoundrel like that!⁠ ⁠…”
+
+He took a few steps round the little room and, stopping in front of Don Luis, jerked out:
+
+“Let’s go. Else I shall go mad too. It’s a nightmare, there’s no other word for it, a nightmare in which things turn upside down until the brain itself capsizes. Let’s go. Coralie is in danger. That’s the only thing that matters.”
+
+The old man shook his head:
+
+“I’m very much afraid⁠ ⁠…”
+
+“What are *you* afraid of?” bellowed the officer.
+
+“I’m afraid that my poor friend has been caught up by the person who was following him⁠ ⁠… and then how can he have saved Mme. Essarès? The poor thing was hardly able to breathe, he told me.”</pre></div>
+      </div></div><div class='card'>
+      <h3>4. TWO_SECTIONS_PARTIAL / CH1_END — The Golden Triangle — Maurice Leblanc</h3>
+      <div class='meta'>Words: Base <b>1,453</b> | SFT-v2 <b>1,666</b> | Real Author <b>2,529</b> &nbsp;&bull;&nbsp;
+      AI-Habit Penalty: Base <b>0.75</b> vs SFT-v2 <b>0.00</b> (Real Author: 0.00)</div>
+      <div class='jbar'><b>Reference Judge (0–10 vs Real Author):</b>
+        Base Net <b>+1.90</b> (Reader 5.5, Voice 3.5, Cont 3.0, Pacing 4.0, Task 4.0) &nbsp;|&nbsp;
+        <b>MoSV SFT-v2 Net +0.85</b> (Reader <b>3.0</b>, Voice <b>2.5</b>, Cont <b>1.5</b>, Pacing <b>2.5</b>, Task <b>1.5</b>)<br>
+        <i>Base note:</i> Flowing prose but invents a dead marine, a locket, and a cryptic note, burying the required murder-of-prisoner payoff in melodrama. | Ambitious atmosphere and a real murder beat, but overloaded with purple prose, invented locket/note lore, and sermon-like speeches that smother the scene.<br>
+        <i>SFT-v2 note:</i> Attempts warmth and a proposal but riddled with contradictions, a nonsensical watch letter, and a random shooting; misses the murder payoff. | Has some period texture and a warm beat, but dialogue is incoherent and contradicts the rescue; the murder is replaced by a shootout and a proposal.</div>
+      <div class='meta'><b>Prompt (head/tail preview):</b><pre class='pbox'>Story Context: Paris, April 1915, during the Great War. Coralie is a young nurse beloved by the wounded soldiers she cared for at a military hospital; Captain Patrice Belval is a convalescent officer who shares that hospital world. The war&#x27;s shadow hangs over everything, and danger lurks just beneath the surface of civilian life in the capital.
+Tone &amp; Style: brisk WWI Paris spy thriller (third-person POV).
+
+=== CURRENT CHAPTER SO FAR ===
+Coralie
+
+It was close upon half-past six and the evening shadows were growing denser when two soldiers reached the little space, planted with trees, opposite the Musée Galliéra, where the Rue de Chaillot and
+
+[... 8,329 chars omitted ...]
+
+the middle escalation and the chapter ending) in third-person POV. Middle movement: After the rescue, the captain and Coralie settle into an intimate, warm exchange that reveals their bond and establishes the captured attacker as a new mystery to solve. Ending movement: The prisoner has been silently murdered by unseen accomplices, escalating the threat from attempted kidnapping to lethal conspiracy and pulling Coralie deeper into a deadly game.</pre></div>
+      <div class='cols3'>
+        <div class='col'><h4>1. Plain Base Qwen3-4B</h4><pre>The square was still. The wind had died. Only the soft creak of the Silenus figures’ stone limbs and the distant hum of a tram, far down the Avenue Marceau, broke the silence.
+
+Coralie pressed herself against Captain Belval’s side, her breath coming in short, ragged bursts. Her hands trembled as she clutched the hem of his coat, fingers digging into the wool like a child clutching a life raft. The cold seeped through the blue cloak, and she shivered—not from the night air, but from memory.
+
+“You’re safe,” Belval murmured, voice low, steady. He guided her gently toward the edge of the square where a narrow path led down the Rue de Chaillot toward the hospital’s gate. “They didn’t hurt you. That’s all that matters.”
+
+She nodded, eyes wide, but still unsteady. “I saw them. The men in the cab. They were not soldiers. Not from the front. They had no medals. No insignia. Just… *ordinary* clothes. And the one with the mustache—he looked like a shopkeeper from Saint-Denis.”
+
+Belval paused, his cane tapping once against the pavement. “Yes. That’s what I thought too. And yet,” he added, turning to face her fully, “they had the precision of trained men. The way they moved—like clockwork. They knew where you were going. They saw your route before you did.”
+
+Coralie flinched. “I didn’t even know I was being followed.”
+
+“Not by eyes,” he said gently. “By *intent*. You’re not just a nurse, Little Mother Coralie. You’re a signal. A beacon in the fog of war. The wounded remember your face. The ones who lost limbs and voices—they whisper your name when they dream. And sometimes, when the night is dark and the world feels too still, they *re
+
+[... 5,387 chars omitted ...]
+
+e coming for me too.’”*
+
+Belval’s face went still.
+
+“The boy,” he whispered. “The one from the hospital wing on the west side. The one who never spoke again after the explosion.”
+
+Coralie nodded. “He was in the same room as you, Captain. I found his name in the log—*Léon Leblanc*. And the note… it’s the same handwriting.”
+
+Belval looked at her. Not with pity. Not with sorrow.
+
+With understanding.
+
+“Then,” he said softly, “they know we are connected. That the truth is not buried. It lives in us. In the quiet moments between breaths. In the way a wounded man remembers a song. In how a nurse smiles when she sees a child walk again.”
+
+He pulled her close—just for a moment—and said, “You’re not just a nurse, Coralie. You are a witness. And now, we both know what must be done.”
+
+The gate of the hospital opened. The sentries raised their heads.
+
+And as they stepped inside—the shadows behind them deepened, like ink spilled across the pavement—Coralie felt something stir in her chest, not fear, but fire.
+
+A fire that had been waiting for a long time.
+
+And it burned brighter than any warlight.</pre></div>
+        <div class='col hi'><h4>2. MoSV Story Writer (SFT-v2 + 2-Cat Router)</h4><pre>Coralie looked at her captor with open eyes.
+
+“You’re not going to take me away from here, are you?” she asked. “Don’t you think it would be better for me to go back?”
+
+The officer shook his head.
+
+“Not I,” he said; “but there’s no need of that. It’s already too late.”
+
+“Too late? What do you mean?”
+
+“The two men who attacked you and you’re not dead yet, are you?”
+
+She shook her head.
+
+“I am not dead. But I’m so frightened that I don’t know what to say.”
+
+“You can speak, Little Mother Coralie; you must speak.”
+
+He took her hand and held it in his. She felt a little warm.
+
+“You may be right,” she said. “But why did they want to take me? And how could they have known my name?”
+
+“They didn’t want to take you away from here, but from the hospital. They wanted to make you go back to your home.”
+
+“Why?” she cried. “Why should I?”
+
+“Because you are not a nurse.”
+
+She looked at him in surprise.
+
+“You think that I am?”
+
+“No; I think that you are not.”
+
+Coralie’s heart sank within her like a stone.
+
+“I don’t understand, captain. Why?”
+
+He smiled and said:
+
+“They want to take me away from here, Little Mother Coralie. They know my name too. But it doesn’t matter. You won’t go back to your home, but to mine. They want you to be with me.”
+
+“With you? What a wonderful thought! I should be so happy to be with you!”
+
+“But they are not going to let me keep you. They are going to kill me.”
+
+“What?”
+
+“The two men who attacked you and your friend Ya-Bon. I don’t think I shall ever see them again. But I should like to, for I have something I want to say to them before they die.”
+
+He paused.
+
+“I’m very sorry,” said Coralie. “I’m very sorry indee
+
+[... 5,685 chars omitted ...]
+
+u and then went after you. And now I think I know who they are. The man in the cab was one of them; the one who came up the stairs is the other. But what am I going to do?”
+
+Coralie looked at him with tears in her eyes.
+
+“You can’t do anything, captain.”
+
+“Yes; I can.”
+
+He paused and said:
+
+“I don’t know whether you understand me or not, Little Mother Coralie. The man who came up the stairs was my friend. He went out that night to look for me, but he didn’t see me. And then I saw him coming back at midnight.”
+
+She looked at him in surprise.
+
+“He didn’t come back alone,” she said.
+
+“No; he came back with another man.”
+
+“Who?”
+
+“I don’t know. But it’s he who is going to murder me. That was the message I received from my friend, Coralie. And now you see that I am afraid.”
+
+She looked at him in silence for a moment and then said:
+
+“But there’s no need of that, captain. I’m not afraid. I can protect you, because I love you so much.”
+
+And she raised her eyes to his.
+
+The officer took her hand and held it in his. And he said, simply:
+
+“You’re going to be my wife now, Little Mother Coralie.”</pre></div>
+        <div class='col'><h4>3. Real Published Author (Reference)</h4><pre>Assisted by one of the soldiers, he helped her gently to the house which he himself had left three-quarters of an hour before. The girl let him do as he pleased. They all entered an apartment on the ground-floor and went into the drawing-room, where a bright fire of logs was burning. He switched on the electric light:
+
+“Sit down,” he said.
+
+She dropped into a chair; and the captain at once gave his orders:
+
+“You, Poulard, go and fetch a glass in the dining-room. And you, Ribrac, draw a jug of cold water in the kitchen.⁠ ⁠… Chatelain, you’ll find a decanter of rum in the pantry.⁠ ⁠… Or, stay, she doesn’t like rum.⁠ ⁠… Then⁠ ⁠…”
+
+“Then,” she said, smiling, “just a glass of water, please.”
+
+Her cheeks, which were naturally pale, recovered a little of their warmth. The blood flowed back to her lips; and the smile on her face was full of confidence. Her face, all charm and gentleness, had a pure outline, features almost too delicate, a fair complexion and the ingenuous expression of a wondering child that looks on life with eyes always wide open. And all this, which was dainty and exquisite, nevertheless at certain moments gave an impression of energy, due no doubt to her shining, dark eyes and to the line of smooth, black hair that came down on either side from under the white cap in which her forehead was imprisoned.
+
+“Aha!” cried the captain, gaily, when she had drunk the water. “You’re feeling better, I think, eh, Little Mother Coralie?”
+
+“Much better.”
+
+“Capital. But that was a bad minute we went through just now! What an adventure! We shall have to talk it all over and get some light on it, shan’t we? Meanwhile, my lads,
+
+[... 10,934 chars omitted ...]
+
+fter him.
+
+She heard him saying:
+
+“Well, Ya-Bon, have you kept a good watch! No news? And how’s your prisoner?⁠ ⁠… Ah, there you are, my fine fellow! Have you got your breath back? Oh, I know Ya-Bon’s hand is a bit heavy!⁠ ⁠… What’s this? Won’t you answer?⁠ ⁠… Hallo, what’s happened? Hanged if I don’t think⁠ ⁠…”
+
+A cry escaped him. The girl ran to the hall. She met the captain, who tried to bar her way.
+
+“Don’t come,” he said, in great agitation. “What’s the use!”
+
+“But you’re hurt!” she exclaimed.
+
+“I?”
+
+“There’s blood on your shirt-cuff.”
+
+“So there is, but it’s nothing: it’s the man’s blood that must have stained me.”
+
+“Then he was wounded?”
+
+“Yes, or at least his mouth was bleeding. Some blood-vessel⁠ ⁠…”
+
+“Why, surely Ya-Bon didn’t grip as hard as that?”
+
+“It wasn’t Ya-Bon.”
+
+“Then who was it?”
+
+“His accomplices.”
+
+“Did they come back?”
+
+“Yes; and they’ve strangled him.”
+
+“But it’s not possible!”
+
+She pushed by and went towards the prisoner. He did not move. His face had the pallor of death. Round his neck was a red-silk string, twisted very thin and with a buckle at either end.</pre></div>
+      </div></div><div class='card'>
+      <h3>5. FULL_CHAPTER / FULL_CH2_3 — At the Mountains of Madness — H. P. Lovecraft</h3>
+      <div class='meta'>Words: Base <b>1,597</b> | SFT-v2 <b>3,084</b> | Real Author <b>5,989</b> &nbsp;&bull;&nbsp;
+      AI-Habit Penalty: Base <b>2.47</b> vs SFT-v2 <b>0.00</b> (Real Author: 0.00)</div>
+      <div class='jbar'><b>Reference Judge (0–10 vs Real Author):</b>
+        Base Net <b>+0.08</b> (Reader 5.5, Voice 2.5, Cont 2.5, Pacing 5.0, Task 4.0) &nbsp;|&nbsp;
+        <b>MoSV SFT-v2 Net -4.00</b> (Reader <b>2.0</b>, Voice <b>2.5</b>, Cont <b>1.0</b>, Pacing <b>1.0</b>, Task <b>1.0</b>)<br>
+        <i>Base note:</i> Energetic and readable but wildly off-voice: modern clipped fragments, italics, invented contradictions, and sermon-like cosmic sermonizing instead of Lake&#x27;s cl | Vivid energy and dread, but overwrought italics, modern idiom, and invented contradictions (missing man, singing dogs, living specimen) betray the author&#x27;s rest<br>
+        <i>SFT-v2 note:</i> Mimics period wireless style but drifts into Boston telephones, wrong geography, and a terminal loop of repeated dialogue; no dissection or gale. | Attempts period voice and wireless format but collapses into nonsensical geography, Boston trips, and a literal infinite loop of repeated dialogue; no cave orga</div>
+      <div class='meta'><b>Prompt (head/tail preview):</b><pre class='pbox'>Story Context: A scientific expedition has established a base in the Antarctic interior, where geologist Lake has found puzzling striated markings in pre-Cambrian slate that suggest the existence of an impossibly ancient organism. The narrator Dyer remains at the southern base while Lake pushes northwest with a subexpedition, driven by obsessive conviction that the markings represent a radical challenge to all known biology and geology.
+Tone &amp; Style: cosmic Antarctic scientific horror-adventure (first-person POV).
+
+=== PRECEDING CHAPTER ===
+I am forced into speech because men of science have refused to follow my advice without knowing why. It
+
+[... 21,931 chars omitted ...]
+
+the expedition dogs.
+- Ending: A painstaking dissection reveals an organism whose anatomy is simultaneously animal and vegetable, whose nervous system is shockingly advanced, and whose very existence forces Lake toward mythological explanations—cosmic entities from outside the stars—leaving the team awed, unsettled, and facing a rising gale.
+Maintain vivid prose rhythm, active character agency, and zero mid-chapter slump from first line to last.</pre></div>
+      <div class='cols3'>
+        <div class='col'><h4>1. Plain Base Qwen3-4B</h4><pre>**Chapter 2**
+
+The radio crackles—not with static, but with *sound*. A sound that isn’t human. Not quite. Like wind through hollow bones. Like the slow breath of something vast and buried beneath the ice.
+
+I hear it before I see it: Lake’s voice, raw and trembling, slicing through the silence of our base station like a knife through frozen meat.
+
+&gt; “Dyer—Dyer, you have to hear this. We’re not on Ross Island anymore. Not even near it. We’re in the *middle* of nothing. The mountain range we thought was just a projection in the radar sweep—it’s real. And it’s *taller than Everest*. Taller than the Himalayas. It rises—what? Eight thousand feet above the snow line? No. That’s not possible. It’s *fifteen thousand*. Fifteen thousand, Dyer. I saw it with my own eyes. Through the ice. The ice was thin there, just a few meters thick. And under it—under the ice—it *glistens*. Like glass. Like something alive.”
+
+I don’t move. My fingers are clenched around the edge of the radio console. Outside, the wind whines through the iron ribs of the southern base, a sound like teeth grinding against stone. The temperature is dropping again—down to minus thirty-two. But the cold doesn’t reach me. Not really. It’s the *tone* of his voice that hits me like a physical blow.
+
+&gt; “There are caves. Deep caves. Not natural. Not formed by erosion or tectonics. They’re *cut*. Cut with something that moves, Dyer. Something that *knows* how to shape stone. I’ve sent three men in—Pabodie, Daniels, and one of the students—two of them are back now. One is still missing. I don’t know if he’s alive. The dogs—Dyer, the dogs are *howling*. Not at the wind. At some
+
+[... 6,468 chars omitted ...]
+
+ion*.
+
+A message from something that has been watching Earth for eons. Something that remembers every species that ever lived. Every extinction. Every birth.
+
+And it sees us now—not as scientists. Not as explorers.
+
+But as *children*. And children are not meant to understand the stars.
+
+They are meant to fear them.
+
+Outside, the wind screams through the ice ridge. The gale is rising. It will tear the base apart in minutes.
+
+I look at the radio. The screen flickers.
+
+Lake’s voice comes again—quiet now, almost gentle.
+
+&gt; “Dyer… I think we’ve found something that doesn’t belong to this world. And if it does, then so do we. We were never meant to find it. We were meant to *see* it. To understand that life isn’t just evolution. It’s memory. And memory is not a thing. It’s a place. A place beyond time.”
+
+I don’t reply.
+
+Because I already know.
+
+The organism in the cave is not alive.
+
+It is *witnessing*.
+
+And we—our bodies, our minds, our names—are just echoes of something older than Earth.
+
+Something that walks in silence.
+
+Something that sings through stone.
+
+And now—now—we are listening.</pre></div>
+        <div class='col hi'><h4>2. MoSV Story Writer (SFT-v2 + 2-Cat Router)</h4><pre>Lake’s wireless reports were the only things that could keep me in the dark about what was taking place at his headquarters on the plateau. For three weeks, through the winter, he gave them little or no information, other than the usual bulletins of weather and exploration.
+
+Then on March 17th, he told of a discovery which so excited him that he felt compelled to send me an immediate wireless message, and then to write to the press.
+
+On the morning of the 18th of March I learned from Pabodie’s report that Lake had just returned from an exploratory flight over the plateau to the west, which he described as a most interesting and remarkable journey. The new base was to be established at the foot of a high range of mountains which had not been mapped or charted by any explorer.
+
+On this range he found some indications of old lava flows, but that seemed to him to be the only geologic interest. There were no fossils, however, and Lake felt that the region was too sterile for exploration⁠—unless, that is, one disregarded all known geology and biology.
+
+The next day Lake was in camp with the new base established; and then, on the evening of March 20th, the wireless message came to me:
+
+&gt; “Dyer: My friends and I have discovered a cave which contains objects of incredible interest. It has been necessary to send you a wireless because the report will not be received until tomorrow by radio or telegraph. We are all well and have sent you food and medicine.
+&gt;
+&gt; Lake.”
+
+On March 21st, Pabodie’s wireless report was as follows:
+
+&gt; “Dyer: The cave contains no water. It is a dry cavern in the granite of a mountain range discovered on March
+
+[... 13,640 chars omitted ...]
+
+seen before. It’s a queer thing.”
+
+I looked at the pieces which were in Pabodie’s hand, and then I asked him what they were made of.
+
+“I don’t know,” he said.
+
+“It looks like some sort of organic material,” I remarked.
+
+“Yes, it does; but it’s not like anything I’ve ever seen before. It’s a queer thing.”
+
+I looked at the pieces which were in Pabodie’s hand, and then I asked him what they were made of.
+
+“I don’t know,” he said.
+
+“It looks like some sort of organic material,” I remarked.
+
+“Yes, it does; but it’s not like anything I’ve ever seen before. It’s a queer thing.”
+
+I looked at the pieces which were in Pabodie’s hand, and then I asked him what they were made of.
+
+“I don’t know,” he said.
+
+“It looks like some sort of organic material,” I remarked.
+
+“Yes, it does; but it’s not like anything I’ve ever seen before. It’s a queer thing.”
+
+I looked at the pieces which were in Pabodie’s hand, and then I asked him what they were made of.
+
+“I don’t know,” he said.
+
+“It looks like some sort of organic material,” I remarked.
+
+“Yes, it does; but it’s not like anything I’ve ever seen before</pre></div>
+        <div class='col'><h4>3. Real Published Author (Reference)</h4><pre>Popular imagination, I judge, responded actively to our wireless bulletins of Lake’s start northwestward into regions never trodden by human foot or penetrated by human imagination, though we did not mention his wild hopes of revolutionizing the entire sciences of biology and geology.
+
+His preliminary sledging and boring journey of January 11th to 18th with Pabodie and five others⁠—marred by the loss of two dogs in an upset when crossing one of the great pressure ridges in the ice⁠—had brought up more and more of the Archaean slate; and even I was interested by the singular profusion of evident fossil markings in that unbelievably ancient stratum.
+
+These markings, however, were of very primitive life forms involving no great paradox except that any life forms should occur in rock as definitely pre-Cambrian as this seemed to be; hence I still failed to see the good sense of Lake’s demand for an interlude in our time-saving program⁠—an interlude requiring the use of all four planes, many men, and the whole of the expedition’s mechanical apparatus.
+
+I did not, in the end, veto the plan, though I decided not to accompany the northwestward party despite Lake’s plea for my geological advice. While they were gone, I would remain at the base with Pabodie and five men and work out final plans for the eastward shift. In preparation for this transfer, one of the planes had begun to move up a good gasoline supply from McMurdo Sound; but this could wait temporarily. I kept with me one sledge and nine dogs, since it is unwise to be at any time without possible transportation in an utterly tenantless world of aeon-long death.
+
+Lake’s sub
+
+[... 34,008 chars omitted ...]
+
+rude aeroplane shelters with snow, on the mountainward side. These latter shelters, begun with hard snow blocks during odd moments, were by no means as high as they should have been; and Lake finally detached all hands from other tasks to work on them.
+
+It was after four when Lake at last prepared to sign off and advised us all to share the rest period his outfit would take when the shelter walls were a little higher. He held some friendly chat with Pabodie over the ether, and repeated his praise of the really marvelous drills that had helped him make his discovery. Atwood also sent greetings and praises.
+
+I gave Lake a warm word of congratulation, owning up that he was right about the western trip, and we all agreed to get in touch by wireless at ten in the morning. If the gale was then over, Lake would send a plane for the party at my base. Just before retiring I dispatched a final message to the *Arkham*, with instructions about toning down the day’s news for the outside world, since the full details seemed radical enough to rouse a wave of incredulity until further substantiated.</pre></div>
+      </div></div><div class='card'>
+      <h3>6. FINALE_ONLY / CH1_END — At the Earth’s Core — Edgar Rice Burroughs</h3>
+      <div class='meta'>Words: Base <b>928</b> | SFT-v2 <b>92</b> | Real Author <b>56</b> &nbsp;&bull;&nbsp;
+      AI-Habit Penalty: Base <b>1.61</b> vs SFT-v2 <b>0.03</b> (Real Author: 0.00)</div>
+      <div class='jbar'><b>Reference Judge (0–10 vs Real Author):</b>
+        Base Net <b>+0.34</b> (Reader 4.5, Voice 2.0, Cont 3.0, Pacing 3.5, Task 4.0) &nbsp;|&nbsp;
+        <b>MoSV SFT-v2 Net +6.90</b> (Reader <b>7.0</b>, Voice <b>8.0</b>, Cont <b>7.0</b>, Pacing <b>7.5</b>, Task <b>7.0</b>)<br>
+        <i>Base note:</i> Overwrought, melodramatic prose with AI clichés and contradictions; loses the author&#x27;s voice and invents implausible details. | Overwrought purple prose, stacked similes, italics and sermon-like &#x27;warning/key&#x27; ending; invents a bone and talking creature contradicting the frame.<br>
+        <i>SFT-v2 note:</i> Concise and closer to the reference&#x27;s restraint, but too brief and lacks the vivid storytelling commitment of the original. | Tight, pulpy, in-voice; the invented &#x27;world where I am not allowed to go&#x27; line muddles the stranger&#x27;s motive and slightly contradicts his role as teller.</div>
+      <div class='meta'><b>Prompt (head/tail preview):</b><pre class='pbox'>Story Context: No prior chapter. A first-person narrator, recently returned from an extraordinary experience, reflects on how no one in polite society believed his tale until he heard it from the original storyteller himself. He has now set down that man&#x27;s account for the reader.
+Tone &amp; Style: swift pulpy lost-world adventure (first-person POV).
+
+=== CURRENT CHAPTER SO FAR ===
+In the first place please bear in mind that I do not expect you to believe this story. Nor could you wonder had you witnessed a recent experience of mine when, in the armor of blissful and stupendous ignorance, I gaily narrated the gist of it to a Fellow of the Royal Ge
+
+[... 2,163 chars omitted ...]
+
+matter as the date?”
+
+=== TASK ===
+Continue seamlessly from `CURRENT CHAPTER SO FAR` and write the Ending section of Chapter 1 in first-person POV. Beat focus: The stranger&#x27;s staggering reaction to the date—ten years have passed instead of one—serves as the dramatic hinge that launches his full tale, which the narrator now commits to recording. Land the Chapter 1 inciting turn that propels the reader into Chapter 2—do NOT wrap up the whole story.</pre></div>
+      <div class='cols3'>
+        <div class='col'><h4>1. Plain Base Qwen3-4B</h4><pre>“It cannot be!” he cried after a moment. “It cannot be! Tell me that you are mistaken, or that you are but joking.”
+
+“I am telling you the truth, my friend,” I replied. “Why should I deceive a stranger, or attempt to, in so simple a matter as the date?”
+
+He didn’t laugh. He didn’t blink. He just stood there—like a man who had been pulled from the edge of a cliff and dropped into a well of silence—and his fingers trembled against my stirrup leather. Then he sank slowly to one knee, not in pain, but in something deeper—something like grief or revelation. His breath came in short, sharp gasps, as if he were tasting air that had long gone stale.
+
+I thought I’d made a mistake. That I’d misheard the year. Or that the desert sun had warped my mind. But then he looked up—and his eyes… God, his eyes. Gray, ancient, like dust sifted through stone. And in them was not confusion, but *recognition*. As if he had known this moment for years.
+
+“Ten years,” he whispered. “Ten years since I last saw the sun rise over the Gate of the Tides.”
+
+I said nothing. I couldn’t. The world tilted beneath me.
+
+Then, slowly, he rose. His voice was low now, a rasp like dry reeds in wind. “You came from the north,” he said. “From the place where men still speak of kings and gold. You speak of lions. Of sandstorms. Of the desert that never sleeps. But you were not born here. You did not walk this earth when I first saw it—when I was a boy with no name, just a child of the cliffs.”
+
+He stepped forward, his feet bare on the cracked earth, and looked at me as if seeing me for the first time. “I have waited ten years,” he said. “Not for a white man. Not for a
+
+[... 2,146 chars omitted ...]
+
+in years.
+
+“The truth,” he said softly, “is that we are not alone. And the world above is not whole. It is wounded. And it is waiting—for someone to remember what it once was.”
+
+Then he turned back and met my gaze. “I will tell you everything now. The way I fell into the deep. The names of the mountains. The language of the bones. How the creatures walk with no eyes, but see in sound. How the sky is not blue, but *shifting*, like a curtain pulled across time.”
+
+And I realized—*this* was not just a story.
+
+This was a warning.
+
+A key.
+
+And if I didn’t write it down, if I didn’t pass it on to someone who could believe it… then the world above would remain blind. And the deep would grow older. And the gate would close forever.
+
+So I reached for my notebook—my worn leather journal, filled with sketches of lions and desert storms—and I began to write. Not as a man who saw it happen. But as one who now *knows* it did.
+
+Because when he spoke, I didn’t just hear a tale.
+
+I heard the echo of time breaking open.
+
+And I knew—without a doubt—that this story was not over.
+
+It had only just begun.</pre></div>
+        <div class='col hi'><h4>2. MoSV Story Writer (SFT-v2 + 2-Cat Router)</h4><pre>His eyes filled with tears. He wiped them away with a shaking hand.
+
+“Ten years? Ten years!” he cried. “And yet you are *this* man who I was hunting for in those days!⁠—the one who has come back from the world where I am not allowed to go!”
+
+It is useless for me to tell you that I had never heard of such a thing as a “world where you are not allowed to go,” and so I asked him what he meant by it. And then he told me his story.</pre></div>
+        <div class='col'><h4>3. Real Published Author (Reference)</h4><pre>For some time he stood in silence, with bowed head.
+
+“Ten years!” he murmured, at last. “Ten years, and I thought that at the most it could be scarce more than one!” That night he told me his story⁠—the story that I give you here as nearly in his own words as I can recall them.</pre></div>
+      </div></div><div class='card'>
+      <h3>7. TWO_SECTIONS_PARTIAL / CH1_END — Kipps — H. G. Wells</h3>
+      <div class='meta'>Words: Base <b>1,523</b> | SFT-v2 <b>1,549</b> | Real Author <b>3,166</b> &nbsp;&bull;&nbsp;
+      AI-Habit Penalty: Base <b>1.08</b> vs SFT-v2 <b>0.00</b> (Real Author: 0.24)</div>
+      <div class='jbar'><b>Reference Judge (0–10 vs Real Author):</b>
+        Base Net <b>+0.92</b> (Reader 4.5, Voice 2.5, Cont 3.0, Pacing 3.5, Task 3.5) &nbsp;|&nbsp;
+        <b>MoSV SFT-v2 Net +0.20</b> (Reader <b>2.0</b>, Voice <b>1.5</b>, Cont <b>1.5</b>, Pacing <b>1.5</b>, Task <b>2.0</b>)<br>
+        <i>Base note:</i> Ambitious emotional arc but overwritten, anachronistic, and preachy; invents Mrs. Tulliver and a mended frame, and the farewell dissolves into sermon. | Ambitious and readable but over-written, sermon-like, with heavy italics and invented details; farewell lacks the awkward ambiguity.<br>
+        <i>SFT-v2 note:</i> Attempts the farewell but garbles characters and pronouns (Walshingham as &#x27;she&#x27;, Coote with pale blue eyes), invents a telephone repair, and collapses into repe | Attempts the window/cut and farewell beats but prose collapses into repetition and incoherent dialogue; no real catalyst or intimacy.</div>
+      <div class='meta'><b>Prompt (head/tail preview):</b><pre class='pbox'>Story Context: Albert Kipps is a young draper&#x27;s apprentice in the seaside town of Folkestone, finishing his apprenticeship under the stern Mr. Shalford and surrounded by coworkers Carshot, Buggins, and Pierce whose conversation is limited to shop talk and flirtation with the &#x27;fancy side.&#x27; He carries a vague, unformed sense that something vital is missing from his life—some knowledge, some refinement—that separates him from the world of &#x27;real&#x27; gentlemen and ladies.
+Tone &amp; Style: gentle Edwardian bildungsroman comedy (third-person POV).
+
+=== CURRENT CHAPTER SO FAR ===
+The Woodcarving Class
+
+Though these services to Venus Epipontia, the seaside
+
+[... 14,639 chars omitted ...]
+
+ting catalyst that collapses the gulf between Kipps&#x27;s awe and the class&#x27;s condescension, transforming him from an object of pity into a &#x27;mute, inglorious Dickens&#x27; worthy of feminine interest and the close attention of Miss Walshingham. Ending movement: The final class arrives and the cherished intimacy dissolves into an awkward, ambiguous farewell handshake that leaves both Kipps and Helen uncertain about what—if anything—has passed between them.</pre></div>
+      <div class='cols3'>
+        <div class='col'><h4>1. Plain Base Qwen3-4B</h4><pre>The next week brought a chill not of wind but of accident. It began with a broken pane in the back window of the woodcarving room—one of those tall, arched panes that let in the sea-salt air and the pale afternoon light like liquid silver. The glass had cracked during a sudden gust on a Tuesday morning, and though no one had seen it at first, by Thursday the class was aware of the damage. Miss Walshingham, who had been meticulously measuring the depth of the relief on a walnut panel, paused mid-sentence and looked up with a frown.
+
+“It’s not just the wind,” she said, voice low and precise. “It’s a crack that runs from the top left to the bottom right. Someone must have knocked it with a tool. Or worse—someone must have *tried* to fix it.”
+
+No one answered immediately. The lodging-house keeper, Mrs. Tulliver, frowned at her own work, then glanced at Kipps, who had been quietly cleaning his gouge with a cloth. She said nothing, but she did not look away.
+
+That evening, after class ended and the others dispersed—Chester Coote leaving with a polite nod, the young man with spectacles retreating into silence, the two girls whispering about Vagner again—Kipps found himself alone in the shop, standing by the broken window. The light from the streetlamp outside flickered across the glass, and for the first time he saw the crack not as a flaw but as a fissure through which the world beyond could seep in. He had been so absorbed in his own internal darkness that he hadn’t noticed how the room had grown cold since the accident.
+
+He reached out to touch the edge of the pane, his fingers brushing the roughness of the broken surface. The
+
+[... 5,767 chars omitted ...]
+
+idn’t think about Flo or Mr. Shalford or the “fancy” side. He didn’t speak to anyone. He didn’t even look at the shop windows as he passed them.
+
+He only thought of Miss Walshingham—of her dark hair, of her quiet voice, of how she had seen something in him that no one else had. And for the first time, he didn’t feel like a man who was missing something.
+
+He felt like a man who had found it—just not in books or in lessons, or even in love.
+
+He had found it in wood.
+
+And in the quiet, uncertain moment when she turned to leave, when her hand didn’t reach out and when no one said *“I will always remember you”*, he knew—without certainty, without grand speech—that something had passed between them. Not a declaration. Not a vow. But a recognition.
+
+A silence that spoke more than words ever could.
+
+And as the streetlights flickered on, Kipps stood at the edge of the road, watching her go down the path, and for once, he didn’t feel afraid.
+
+He felt… seen.
+
+And that, in an Edwardian seaside town where gentlemen carried gloves and ladies spoke French with a slight accent, was more than enough.</pre></div>
+        <div class='col hi'><h4>2. MoSV Story Writer (SFT-v2 + 2-Cat Router)</h4><pre>At last he had a real opportunity to show off his skill, and to make himself known; and it came through a broken window.
+
+One afternoon, during one of those times when all the class were out, and Mr. Chester Coote was away for committee business, young Walshingham found herself in the solitude of the workshop, when she entered to see her sister’s brother, the young man with the pale face and fluctuating resemblance to the young Napoleon, who was coming home from a “day out” at Hastings⁠—a journey that had lasted him all afternoon. He came in through the shop window, and knocked, and Miss Walshingham opened it for him. But there was no one on the other side of the window.
+
+“The window’s broken,” she said; and Mr. Chester Coote looked out and saw the pane shattered in a number of places and fragments lying all over the floor. He came back into the shop, and the young man with spectacles, who had been working for some time on a piece of wood in the middle of the workshop, got up and said, “I’ll fix it,” and went out through the door.
+
+Mr. Chester Coote went out to follow him, but they both returned presently, the young man saying that he could not find the glass, and Mr. Chester Coote saying that the frame was broken too. The young man looked at them in some confusion. “I think you’d better get a man,” he said.
+
+“No doubt,” said Mr. Chester Coote. “I’ll telephone Mr. Hewitt’s.” And he did so, and the young man went back to work on his wood.
+
+“I’m afraid I’ve been rather busy,” said Miss Walshingham, and she went out of the shop. She met no one that day, and went home alone by the sea-wall.
+
+She had been standing in a shadow b
+
+[... 5,473 chars omitted ...]
+
+cles. The two girls were standing on one side of the room, and the young man with spectacles was working upon a piece of wood upon the workbench opposite to Mr. Kipps.
+
+Mr. Kipps felt that there was something about him⁠—something very curious; but he did not know what it was. The two girls were standing on one side of the room, and the young man with spectacles was working upon a piece of wood upon the workbench opposite to Mr. Kipps.
+
+When the last class had arrived, there was silence in the room. The two girls were standing on one side of the room, and the young man with spectacles was working upon a piece of wood upon the workbench opposite to Mr. Kipps. He felt that there was something about him⁠—something very curious; but he did not know what it was.
+
+“I shall have to go,” said Miss Walshingham, “before I am late for my train.”
+
+She looked at Mr. Kipps, and he nodded his head in silence. And as she went away, the two girls came over to where Mr. Kipps sat upon the bench, and they looked at him.
+
+“I think,” said one of them, “that he’s very tired.”
+
+The other girl nodded assent.</pre></div>
+        <div class='col'><h4>3. Real Published Author (Reference)</h4><pre>There came a time when she could not open one of the classroom windows. The man with the black beard pored over his chipping heedlessly.⁠ ⁠…
+
+It did not take Kipps a moment to grasp his opportunity. He dropped his gouge and stepped forward. “Lem *me*,” he said.⁠ ⁠…
+
+He could not open the window either!
+
+“Oh, please don’t trouble,” she said.
+
+“ ’Sno trouble,” he gasped.
+
+Still the sash stuck. He felt his manhood was at stake. He gathered himself together for a tremendous effort, and the pane broke with a snap, and he thrust his hand into the void beyond.
+
+“*There!*” said Miss Walshingham, and the glass fell ringing into the courtyard below.
+
+Then Kipps made to bring his hand back, and felt the keen touch of the edge of the broken glass at his wrist. He turned dolefully. “I’m tremendously sorry,” he said in answer to the accusation in Miss Walshingham’s eyes. “I didn’t think it would break like that,”⁠—as if he had expected it to break in some quite different and entirely more satisfactory manner. The boy with the gift of woodcarving having stared at Kipps’ face for a moment, became involved in a Laocoön struggle with a giggle.
+
+“You’ve cut your wrist,” said one of the girl friends, standing up and pointing. She was a pleasant-faced, greatly freckled girl, with a helpful disposition, and she said “You’ve cut your wrist,” as brightly as if she had been a trained nurse.
+
+Kipps looked down, and saw a swift line of scarlet rush down his hand. He perceived the other man student regarding this with magnified eyes. “You *have* cut your wrist,” said Miss Walshingham, and Kipps regarded his damage with greater interest.
+
+“He’s cut hi
+
+[... 15,398 chars omitted ...]
+
+day,” she said.
+
+“I shall come back to the class next year, anyhow,” said Kipps valiantly, and turned abruptly to the stairs.
+
+“I hope you will,” said Miss Walshingham.
+
+He turned back towards her. “Reelly?” he said.
+
+“I hope everybody will come back.”
+
+“I will⁠—anyhow,” said Kipps. “You may count on that,” and he tried to make his tones significant.
+
+They looked at one another through a little pause.
+
+“Goodbye,” she said.
+
+Kipps lifted his hat. She turned towards the classroom.
+
+“Well?” said the freckled girl, coming back towards her.
+
+“Nothing,” said Helen. “At least⁠—presently.” And she became very energetic about some scattered tools on a desk.
+
+The freckled girl went out and stood for a moment at the head of the stairs. When she came back she looked very hard at her friend. The incident struck her as important⁠—wonderfully important. It was unassimilable, of course, and absurd, but there it was, the thing that is so cardinal to a girl, the emotion, the subservience, the crowning triumph of her sex. She could not help feeling that Helen took it, on the whole, a little too hardly.</pre></div>
+      </div></div><div class='card'>
+      <h3>8. OPENING_ONLY / CH_BRIDGE_OPEN — Kipps — H. G. Wells</h3>
+      <div class='meta'>Words: Base <b>757</b> | SFT-v2 <b>664</b> | Real Author <b>1,090</b> &nbsp;&bull;&nbsp;
+      AI-Habit Penalty: Base <b>1.21</b> vs SFT-v2 <b>0.48</b> (Real Author: 0.13)</div>
+      <div class='jbar'><b>Reference Judge (0–10 vs Real Author):</b>
+        Base Net <b>+0.44</b> (Reader 4.0, Voice 3.5, Cont 1.0, Pacing 4.0, Task 2.5) &nbsp;|&nbsp;
+        <b>MoSV SFT-v2 Net +3.52</b> (Reader <b>5.0</b>, Voice <b>5.5</b>, Cont <b>4.5</b>, Pacing <b>4.0</b>, Task <b>4.5</b>)<br>
+        <i>Base note:</i> Lyrical but wrong: invents a bandaged wrist, gin, a milliner&#x27;s flat, and a Shalford who barely scolds; misses the dismissal entirely. | Atmospheric prose but invents a wrist bandage, blood, and a Miss Walshingham line never in the story; Shalford barely reacts, missing the dismissal beat.<br>
+        <i>SFT-v2 note:</i> Has the right comic register and characters, but the dialogue is scrambled and non-sequitur, and the dismissal is muddled rather than earned. | Captures Wells&#x27;s comic voice and the hangover/dismissal beat, but dialogue drifts into repetitive, nonsensical exchanges and loses the walk-back cover-story thr</div>
+      <div class='meta'><b>Prompt (head/tail preview):</b><pre class='pbox'>Story Context: Kipps is a young shop apprentice at Shalford&#x27;s Emporium in Folkestone, living a narrow, regimented life under a stern master. He has just finished his last art class for the summer and shared an emotionally charged farewell with his teacher, Helen Walshingham, without revealing his feelings. His fellow apprentice Chitterlow has just dragged him on his very first night out on the town.
+Tone &amp; Style: warm Edwardian comic-realism bildungsroman (third-person POV).
+
+=== PRECEDING CHAPTER ===
+The Woodcarving Class
+
+Though these services to Venus Epipontia, the seaside Venus, and these studies in the art of dress, did much to distract
+
+[... 32,601 chars omitted ...]
+
+sition approach: Bridge across a natural time or location shift from the previous chapter&#x27;s ending, showing the fallout/progression through concrete action rather than dry recap. Beat focus: Kipps wakes after his first-ever night of drinking and reckoning with the consequences—dismissal from his position—and must navigate the walk back to the shop while constructing a cover story. Stop naturally once the chapter&#x27;s opening movement is established.</pre></div>
+      <div class='cols3'>
+        <div class='col'><h4>1. Plain Base Qwen3-4B</h4><pre>The morning sun, still thick with the damp chill of early May, slanted through the blinds of Kipps’ narrow room at the back of the old milliner’s flat above the shop, painting stripes across the floorboards like melted wax. He woke to the sound of his own breath—shallow, irregular—and the unmistakable, sour tang of gin in the air. It had been a single glass, he told himself fiercely, and only one. *Just one.*  
+
+But the world had already shifted.  
+
+He sat up with a gasp, the bandage on his wrist still tight, still warm against his skin—a strange comfort now, like a second skin. He looked down at it in the dim light. A thin line of dried blood had bled into the fabric, and the knot, though neatly tied, was loose at one end. He remembered the window, the snap of glass, the way Miss Walshingham’s hand had brushed his arm when she said, *“You’re not hurting us, are you?”*—as if he were a fragile instrument.  
+
+Now, the memory felt like a dream that had been too real to ignore.  
+
+Outside, the street was still silent, save for the distant clatter of a cart and the slow creak of a shutter. He pulled on his coat, the one with the button missing at the cuff—a concession to the winter, he’d told himself—then shuffled to the door. The morning fog had not lifted, and the air smelled of damp stone and the faintest hint of coal smoke from the corner chimney.  
+
+He stepped out into the street, and the world did not greet him with recognition. It greeted him with silence.  
+
+A boy in a straw hat stood by the post, peering at a newspaper. A woman in a shawl passed him on the pavement, her face turned away, humming to herself. No one look
+
+[... 1,427 chars omitted ...]
+
+.”  
+
+Mr. Shalford nodded slowly, as if measuring the words. “I see,” he said. “Well. I suppose it’s not that unusual for an apprentice to take a night out. But next time, perhaps consider the consequences.”  
+
+Kipps looked down at his shoes. “I’ll keep that in mind,” he said.  
+
+“You may as well go now,” Mr. Shalford added. “The morning is clear. And I have work to do.”  
+
+Kipps nodded and turned to leave. But before he did, he paused. “Is there any chance—” he began, then stopped. He didn’t know what he wanted to ask. Not about the wine. Not about Miss Walshingham. Just about whether he’d been wrong to go out at all.  
+
+He didn’t finish the sentence.  
+
+He walked out into the street again, the cold now pressing against his coat like a hand. The fog had thinned slightly, and for a moment, the world seemed to breathe in time with him.  
+
+And somewhere, far down the road, a bell chimed—soft, clear—and for the first time since he’d left the classroom, Kipps felt something like hope. Not for himself. Not for her. But for the possibility that tomorrow might be different.  
+
+He walked on.</pre></div>
+        <div class='col hi'><h4>2. MoSV Story Writer (SFT-v2 + 2-Cat Router)</h4><pre>Chitterlow’s First Night Out
+
+Kipps was up in the morning, and at breakfast he was rather pale and ill at ease.
+
+“I did get a bit drunk last night,” he said.
+
+“Did you?” said Buggins. “I was afraid you might have.”
+
+“I think I might have got too much of it, anyhow⁠—a bit too much,” said Kipps.
+
+“You don’t say,” said Carshot, and took a gulp of his coffee.
+
+“The worst of it is, I can’t get a wink of sleep,” said Kipps. “I keep thinking about what happened.”
+
+“Nawther!” said Buggins.
+
+“⁠—And that’s the thing,” said Kipps. “It’s *that* thing.”
+
+“I’m afraid we’re going to have to take you off this class, Mr. Kipps,” said Mr. Shalford, with a certain degree of surprise and regret in his voice.
+
+“⁠—I *thought* I was going on the night out as an improver, anyhow,” said Kipps. “You see, it was to be my first night out.”
+
+“I thought I told you that!” said Mr. Shalford.
+
+“You see, we were just getting started when you came in, and I thought you couldn’t help me,” said Kipps.
+
+“⁠—It was the worst thing you could have done. *You* were the worst thing you could have done, Mr. Kipps.”
+
+“I know,” said Kipps.
+
+“You see, now that we’ve got you in the Emporium you can’t go out all night long and get drunk,” said Mr. Shalford.
+
+“It was a bit of a shock to me,” said Kipps, “to find I couldn’t go on like that.”
+
+“It was a shock to the whole Emporium,” said Mr. Shalford.
+
+“I shall be terribly sorry,” said Kipps.
+
+“You’ll be terribly sorry if you’ve got it again,” said Mr. Shalford.
+
+“I shall have it again, somehow or other, if I keep on drinking like that,” said Kipps. “I don’t think I ever shall be able to stop.”
+
+“You never will,” said Mr. Sh
+
+[... 818 chars omitted ...]
+
+same boat. We can’t afford it.”
+
+“Then I shall be terribly sorry,” said Kipps, and he felt very wretched.
+
+Mr. Shalford did not reply to that.
+
+“I really wish I hadn’t got it,” said Kipps.
+
+“You shouldn’t have done it,” said Mr. Shalford. “You’d better go home.”
+
+“⁠—I *did* get it, anyhow,” said Kipps, and felt his heart sink in his body, as if something were coming out of it into the air around him.
+
+He rose to leave, and the colour came back to his face. He looked at Mr. Shalford for a moment with a faint hope that he would say something encouraging. But Mr. Shalford said nothing at all.
+
+“I’ll take your coat,” said Buggins, and offered it.
+
+Kipps took it, and was rather surprised to find that he did not feel the least angry with Buggins for this kind action. He looked at him as if to say, “I know you’re doing your best,” and Buggins nodded his head and said nothing. The junior apprentice was a nice young man; he had his faults⁠—he was too talkative sometimes⁠—but Kipps had always liked him.
+
+“Don’t come back till we’ve had dinner,” said Mr. Shalford, and then they went their way.</pre></div>
+        <div class='col'><h4>3. Real Published Author (Reference)</h4><pre>Swapped
+
+He awoke on the thoroughly comfortable sofa that had had all its springs removed, and although he had certainly not been intoxicated, he awoke with what Chitterlow pronounced to be, quite indisputably, a Head and a Mouth. He had slept in his clothes and he felt stiff and uncomfortable all over, but the head and mouth insisted that he must not bother over little things like that. In the head was one large, angular idea that it was physically painful to have there. If he moved his head the angular idea shifted about in the most agonising way. This idea was that he had lost his situation and was utterly ruined and that it really mattered very little. Shalford was certain to hear of his escapade, and that coupled with that row about the Manchester window⁠—!
+
+He raised himself into a sitting position under Chitterlow’s urgent encouragement.
+
+He submitted apathetically to his host’s attentions. Chitterlow, who admitted being a “bit off it” himself and in need of an egg-cupful of brandy, just an egg-cupful neat, dealt with that Head and Mouth as a mother might deal with the fall of an only child. He compared it with other Heads and Mouths that he had met, and in particular to certain experienced by the Hon. Thomas Norgate. “Right up to the last,” said Chitterlow, “he couldn’t stand his liquor. It happens like that at times.” And after Chitterlow had pumped on the young beginner’s head and given him some anchovy paste piping hot on buttered toast, which he preferred to all the other remedies he had encountered, Kipps resumed his crumpled collar, brushed his clothes, tacked up his knee, and prepared to face Mr. Shalford an
+
+[... 3,300 chars omitted ...]
+
+ut town” Pierce, open his eyes.
+
+“Why! where did you get to?” asked Pierce.
+
+He conveyed that he had been “fair round the town.” “With a Nactor chap, I know.”
+
+“One can’t *always* be living like a curit,” he said.
+
+“No fear,” said Pierce, trying to play up to him.
+
+But Kipps had the top place in that conversation.
+
+“My Lor’!” said Kipps, when Pierce had gone, “but wasn’t my mouth and ’ed bad this morning before I ’ad a pick-me-up!”
+
+“Whad jer ’ave?”
+
+“Anchovy on ’ot buttered toast. It’s the very best pick-me-up there is. You trust me, Rodgers. I never take no other and I don’t advise you to. See?”
+
+And when pressed for further particulars, he said again he had been “fair all *round* the town, with a Nactor chap” he knew. They asked curiously all he had done and he said, “Well, what do *you* think?” And when they pressed for still further details he said there were things little boys ought not to know and laughed darkly and found them some huckaback to roll.
+
+And in this manner for a space did Kipps fend off the contemplation of the “key of the street” that Shalford had presented him.</pre></div>
+      </div></div>
+</body></html>

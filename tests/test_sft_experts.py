@@ -9,7 +9,6 @@ import torch
 import torch.nn as nn
 import torch.nn.functional as F
 
-from mosv import eval_novel_v5
 from mosv.experts_qwen3 import Steer
 from mosv.sft_experts import (
     BatchPrefetcher,
@@ -162,42 +161,3 @@ def test_init_weights_and_keep_last_steps_pruning(tmp_path: Path):
     for lyr in s_src.layers:
         for k in ("gate", "up", "down"):
             assert torch.equal(s_dst.experts[lyr][k], s_src.experts[lyr][k])
-
-
-def test_eval_novel_v5_enforces_vulkan_q8_kv_and_non_thinking_sampling(tmp_path: Path):
-    """F-18 guard: hy_v3 long-context generation must use Vulkan + q8_0 KV and Qwen3 non-thinking sampling."""
-    s = eval_novel_v5.QWEN3_NON_THINKING_STORY_SAMPLING
-    assert s["temperature"] == 0.75
-    assert s["repeat_penalty"] == 1.05
-    assert s["min_p"] == 0.05
-    assert s["dry_multiplier"] == 0.8
-
-    calls = []
-
-    class _DummyProc:
-        def terminate(self):
-            pass
-
-        def wait(self):
-            pass
-
-    def _fake_start(gguf, card, port, slot_ctx, slots, kv, extra, backend):
-        calls.append((card, kv, backend, slot_ctx))
-        return _DummyProc()
-
-    def _fake_answer(item, port, max_new, sampling, seed, thinking, guide):
-        return {"answer": "ok", "tokens": 12, "finish": "stop"}
-
-    prompts = [{"id": "p1", "prompt": "Write ch 1", "max_new": 2000}, {"id": "p2", "prompt": "Write ch 2", "max_new": 2000}]
-    with mock.patch.object(eval_novel_v5.llama, "start", side_effect=_fake_start), mock.patch.object(
-        eval_novel_v5.llama, "answer", side_effect=_fake_answer
-    ):
-        got = eval_novel_v5.generate_long(tmp_path / "dummy.gguf", prompts, "{}")
-
-    assert len(got) == 2
-    assert len(calls) == 2
-    for card, kv, backend, slot_ctx in calls:
-        assert card.startswith("Vulkan")
-        assert kv == "q8_0"
-        assert backend == "vulkan"
-        assert slot_ctx == 26624
