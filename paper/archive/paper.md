@@ -1,3 +1,9 @@
+﻿> [!CAUTION]
+> **REDACTED BY AUTHOR (2026-12-14)**
+>
+> This earlier paper version has been **redacted by the author** and is superseded by the latest verified practice, architecture, and measurements in [paper/mosv.md](../mosv.md) (Universal MoSV Steering Envelope Law, runtime 8.0% flat calibration, AMD ROCm + NVIDIA CUDA training stack, and MoSV-Story-Writer-SFT-v5-Env8-Q8_0.gguf). Do not cite or reproduce hyperparameters from this archived draft.
+
+---
 # Teaching a small model how to work, not what to know
 
 > **History.** This page describes an earlier stage of the project. Files it names that are not on `main` are at the git tag

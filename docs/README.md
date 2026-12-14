@@ -4,14 +4,17 @@
 
 | Doc | For |
 |---|---|
-| **[QUICKSTART.md](QUICKSTART.md)** | make your own MoSV model: 11 steps, from the setup to the gate, the training, the router tune and the test, with a small example to run first |
-| **[ROUTER_PIPELINE.md](ROUTER_PIPELINE.md)** | train a router on a lot of labeled data (worked example: MoSV-Qwen3-4B-Coder); the order to use now; the router tune and what it measured |
-| **[V4_CREATIVE_PIPELINE.md](V4_CREATIVE_PIPELINE.md)** | 4-category token-span creative router (`none`, `dialogue`, `first_person`, `third_person_narrative`), Soft Top-2 (`SOFTMAX`) error-recovery gating, 2-GPU zero-spill on-policy GRPO (`mosv/grpo.py`), and 3-seed × 3-pass EQ-Bench Creative Writing v3 evaluation (`mosv/eqbench_eval.py`) |
-| **[SFT_EXPERTS_2REPLICA.md](SFT_EXPERTS_2REPLICA.md)** | Zero-offload 2-Replica Windows ROCm long-horizon (`26,624`-token) MoSV Experts SFT (`mosv/sft_experts.py`): streaming `128`-token CE, C++ `F.rms_norm` + `enable_gqa=True` SDPA, disk-backed token streaming (`~1.5 GiB` RAM/worker), LPT cost balancing, and `46 ms` `SharedMemory` symmetric AdamW (`F-17`) |
-| [LOCKED_FIXES.md](LOCKED_FIXES.md) | mistakes made, what fixed each, and the test or guard that stops it from coming back |
-| [../paper/mosv.md](../paper/mosv.md) | the paper: the method end to end, results and limits |
-| [../results/README.md](../results/README.md) | the measured numbers, one file per run or test, and which doc cites each |
-| [../release/README.md](../release/README.md) | the model cards: results, limits and how to run each released model |
+| **[RECIPE_SFT_V5_ENV8.md](RECIPE_SFT_V5_ENV8.md)** | **Current production recipe:** `MoSV-Story-Writer-SFT-v5-Env8-Q8_0.gguf` (`6×256`, `[14,17,21,29,32,34]`, flat `8.0%` runtime envelope, Colab A100 + LM Studio settings) |
+| **[STEERING_ENVELOPE_LAW.md](STEERING_ENVELOPE_LAW.md)** | **Universal MoSV Steering Envelope Law:** why `||down||_F` caps alone fail, hard runtime `project_envelope_()` projection, and the `0% → 10%` sweep peaking at `8.0%` flat (`78.2` vs `53.8` Base) |
+| **[../colab/README.md](../colab/README.md)** | **NVIDIA CUDA / Colab Stack:** A100 Liger-Kernel + FlashAttention-2 Qwen3-4B trainer (`mosv/sft_qwen3_cuda.py`) & Blackwell G4 NVFP4 Qwen4-35B-A3B trainer (`mosv/sft_qwen4.py`) |
+| **[SFT_EXPERTS_2REPLICA.md](SFT_EXPERTS_2REPLICA.md)** | **AMD ROCm Windows Stack:** Zero-offload 2-Replica long-horizon (`26,624`-token) MoSV Experts SFT (`mosv/sft_experts.py`, `TORCH_BLAS_PREFER_HIPBLASLT=1`) |
+| **[QUICKSTART.md](QUICKSTART.md)** | Make your own MoSV model: 11 steps, from setup to gate, training, router tune, and test |
+| **[ROUTER_PIPELINE.md](ROUTER_PIPELINE.md)** | Train a router on large labeled data (worked example: MoSV-Qwen3-4B-Coder) |
+| **[V4_CREATIVE_PIPELINE.md](V4_CREATIVE_PIPELINE.md)** | 4-category token-span creative router (`none`, `dialogue`, `first_person`, `third_person_narrative`), Soft Top-2 gating, and on-policy GRPO |
+| [LOCKED_FIXES.md](LOCKED_FIXES.md) | Mistakes made, what fixed each, and the test or guard that stops it from coming back |
+| [../paper/mosv.md](../paper/mosv.md) | **Latest authoritative paper** (archived earlier versions in `paper/archive/` are marked **REDACTED BY AUTHOR**) |
+| [../results/README.md](../results/README.md) | Measured numbers, one file per run or test, and which doc cites each |
+| [../release/README.md](../release/README.md) | Model cards: results, limits, and how to run each released model |
 
 History: [history/](history/README.md). How the earlier models were made, true when written. Those pages name code
 that is no longer on `main`.
