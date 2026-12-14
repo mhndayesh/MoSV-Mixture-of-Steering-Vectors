@@ -1,0 +1,69 @@
+{
+ "env": {
+  "torch": "2.14.1+cu130",
+  "cuda": "13.0",
+  "device": "NVIDIA L4",
+  "capability": [
+   8,
+   9
+  ],
+  "arch_list": [
+   "sm_75",
+   "sm_80",
+   "sm_86",
+   "sm_90",
+   "sm_100",
+   "sm_120"
+  ],
+  "vram_gib": 22.0,
+  "host_ram_gib": 53.0,
+  "disk_free_gib": 235.6,
+  "triton": "3.8.0",
+  "transformers": "5.24.1",
+  "fla": "MISSING ModuleNotFoundError",
+  "liger_kernel": "MISSING ModuleNotFoundError",
+  "cut_cross_entropy": "MISSING ModuleNotFoundError",
+  "kernels": "MISSING ModuleNotFoundError",
+  "causal_conv1d": "MISSING ModuleNotFoundError",
+  "bf16_matmul_tflops": 63.9
+ },
+ "seconds": {
+  "env": 4.0,
+  "kernels": 25.5
+ },
+ "kernels": {
+  "have_triton": true,
+  "fwd_rel_err_vs_torch": 0.00688,
+  "dx_rel_err_vs_torch": 0.00658,
+  "correct": true,
+  "experts_speed": {
+   "2048": {
+    "nvfp4_triton_ms": 17.36,
+    "bf16_grouped_mm_ms": 23.4,
+    "nvfp4_tflops_equiv": 17.8
+   },
+   "8192": {
+    "nvfp4_triton_ms": 61.87,
+    "bf16_grouped_mm_ms": 45.99,
+    "nvfp4_tflops_equiv": 20.0
+   },
+   "16384": {
+    "nvfp4_triton_ms": 120.43,
+    "bf16_grouped_mm_ms": 81.65,
+    "nvfp4_tflops_equiv": 20.5
+   }
+  },
+  "expert_weight_gib": {
+   "nvfp4": 0.425,
+   "bf16": 1.5
+  },
+  "cross_entropy_T8192": {
+   "liger": "unavailable",
+   "cce": "unavailable",
+   "chunked": {
+    "ms": 641.4,
+    "extra_peak_gib": 5.72
+   }
+  }
+ }
+}

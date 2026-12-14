@@ -4,6 +4,23 @@ Every change lands here as it is made — what, and why. Newest first.
 
 ---
 
+## 2026-12-13 (night) — Colab G4 / Qwen4-35B-A3B NVFP4 stack: W4A16 trainable experts, Qwen4 loader, self-settling, Linux-safe trainer
+
+- **`mosv/nvfp4.py` (new):** frozen NVFP4 MoE experts that train. Triton W4A16 grouped GEMMs (NVFP4 unpacked to bf16 in registers, fp32 accumulate) for the forward and the input-gradient (no dW: base frozen; same packed weights both ways; nothing saved for backward), host-sync-free routing/schedule, torch reference path. ModelOpt layout verified against `Qwen/Qwen4-35B-A3B` BF16 (layer 12, experts 0/37): 8.4–8.6 % rel. error with low-nibble-first, 141 % otherwise.
+- **`mosv/qwen4.py` (new):** loads `RadixArk/Qwen4-35B-A3B-NVFP4` text-only (meta init, shard streaming to GPU, experts → `NVFP4Experts`, 20B-param PLE n-gram table kept as FP8 bytes, vision/MTP skipped, all base params frozen).
+- **`mosv/sft_qwen4.py` (new):** single-GPU Linux trainer: fused linear-CE (Liger → CCE → exact chunked), checkpointing only above `--ckpt-above` and only on grad-carrying layers, token-budget steps, fused AdamW, Drive sync, resume.
+- **`mosv/self_settle.py` (new):** self-settling layer discovery (gates on all layers + L1, importance = g·‖down‖) + per-layer router audit (story / none / hard-negative) + spaced top-K (default 6 × 256) → `settled.json`.
+- **`mosv/sft_experts.py`:** imports on Linux (Windows Job Object / `taskkill` / WDDM caps / ROCm env only where they apply), hidden size read from the model instead of hardcoded 2560, optional pre-built tokenizer for the token cache.
+- **`colab/` (new):** `setup_g4.sh`, `probe_g4.py` (kernel correctness + speed, fused CE, real-model e2e), `README.md`.
+- **Tests:** `tests/test_nvfp4.py`, `tests/test_qwen4_tiny.py` (tiny random qwen4_moe written in the RadixArk layout: loader reproduces logits, MoSV gradients match, no graph before the first expert layer, self-settle runs) — 10 passed on CPU. Full suite: 121 passed; the 2 failures (`gguf` missing, a tolerance in `test_tiled_frozen_mlp`) fail identically without these changes.
+- **GPU verification (`results/probe_l4.json`, Colab L4, `torch 2.14.1+cu130`, `CUDA 13.0`, `triton 3.8.0`):**
+  - Colab default image already includes `sm_120` in `torch.cuda.get_arch_list()` (`sm_75..sm_120`).
+  - `NVFP4Experts` Triton W4A16 forward + `dX` backward passed on real CUDA GPU: `fwd_rel_err = 0.00688`, `dX_rel_err = 0.00658` vs torch reference; at `T=2048` (`256 experts × 2048 × 512`, top-8), **`17.36 ms` vs `23.40 ms` BF16 `torch._grouped_mm` (`1.35×` faster at `3.6×` less VRAM)**.
+  - Added adaptive `BLOCK_M=128` scheduling for long sequences (`T >= 4096`) in `mosv/nvfp4.py` and hardened `colab/setup_g4.sh` (`HF_XET_HIGH_PERFORMANCE=1`, 120s pip timeouts / wheel-only `cut-cross-entropy` so installs never hang).
+  - L4 session stopped cleanly (`Active assignments: 0`, `3347.46` CUs remaining); ready for G4 e2e probe when G4 capacity opens.
+
+---
+
 ## 2026-12-13 — Self-Settling Experts (`--layers`), 17× RDNA4 `hipBLASLt` Unlock & Long-Context Speed Squeezes
 
 - **`mosv/sft_experts.py`:**
