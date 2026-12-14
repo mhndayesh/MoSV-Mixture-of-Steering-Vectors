@@ -50,6 +50,7 @@ class Steer:
         self.track_envelope = False
         self._envelope_penalties: list[torch.Tensor] = []
         self._last_ratios: dict[int, float] = {}
+        self._last_ratios_t: dict[int, torch.Tensor] = {}
         self.gate_cap = float(GATE_SCALE * math.sqrt(ff * width) if gate_cap is None else gate_cap)
         self.down_cap = float(DOWN_SCALE * math.sqrt(width) if down_cap is None else down_cap)
         self.gate = {l: torch.zeros(len(classes), width, device=device) for l in self.layers}
@@ -121,19 +122,43 @@ class Steer:
                 with torch.no_grad():
                     base_norm = output.detach().float().norm(dim=-1).clamp_min(1e-6)
                     ratio = scaled.detach().float().norm(dim=-1) / base_norm
-                    self._last_ratios[layer] = float(ratio.mean().item())
+                    # Keep on GPU to avoid cudaStreamSynchronize stalls during forward; materialized once per step.
+                    self._last_ratios_t[layer] = ratio.mean()
             return output + scaled
         return add_expert
 
+    def sync_envelope_ratios(self) -> dict[int, float]:
+        """Materialize GPU-tracked ratios to CPU floats once per optimizer step (zero stalls during forward)."""
+        for l, t in self._last_ratios_t.items():
+            self._last_ratios[l] = float(t.item())
+        self._last_ratios_t.clear()
+        return self._last_ratios
+
     @torch.no_grad()
     def project_envelope_(self, max_ratio: float | None = None) -> None:
-        """Hard runtime projection: if measured `||expert(x)|| / ||mlp(x)||` > `max_ratio`, scale `down` directly."""
+        """Hard runtime projection: if measured `||expert(x)|| / ||mlp(x)||` > `max_ratio`, scale `up` & `down` equally by sqrt."""
+        self.sync_envelope_ratios()
         limit = self.max_mlp_ratio if max_ratio is None else float(max_ratio)
         if limit <= 0.0:
             return
         for l, r in self._last_ratios.items():
             if r > limit:
-                self.experts[l]["down"].mul_(limit / max(r, 1e-6))
+                s = math.sqrt(limit / max(r, 1e-6))
+                self.experts[l]["up"].mul_(s)
+                self.experts[l]["down"].mul_(s)
+
+    @torch.no_grad()
+    def rebalance_(self) -> None:
+        """Lossless SwiGLU gauge rebalance: equalize `||up||_F == ||down||_F` per expert so fp16/Q4 export never underflows `down`."""
+        for e in self.experts.values():
+            u, d = e["up"], e["down"]
+            for k in range(u.shape[0]):
+                un = float(u[k].float().norm())
+                dn = float(d[k].float().norm())
+                if un > 1e-12 and dn > 1e-12:
+                    s = math.sqrt(dn / un)
+                    u[k].mul_(s)
+                    d[k].div_(s)
 
     def pop_envelope_loss(self) -> torch.Tensor | None:
         """Return mean differentiable squared hinge penalty for `||expert(x)|| / ||mlp(x)|| > max_mlp_ratio` and clear buffer."""
@@ -147,6 +172,7 @@ class Steer:
         self._envelope_penalties.clear()
 
     def mean_envelope_ratio(self) -> float:
+        self.sync_envelope_ratios()
         if not self._last_ratios:
             return 0.0
         return float(sum(self._last_ratios.values()) / len(self._last_ratios))
@@ -219,7 +245,9 @@ class Steer:
             scales[int(l)] = round(float(s), 4)
             if inplace:
                 k = max(0, min(expert_idx - 1, self.experts[l]["down"].shape[0] - 1))
-                self.experts[l]["down"][k].mul_(s)
+                sq = math.sqrt(s)
+                self.experts[l]["up"][k].mul_(sq)
+                self.experts[l]["down"][k].mul_(sq)
         after = self.measure_envelope(model, input_ids_list, expert_idx=expert_idx) if inplace else before
         return {"target_ratio": target_ratio, "max_p95_ratio": max_p95_ratio, "scales": scales, "before": before, "after": after}
 

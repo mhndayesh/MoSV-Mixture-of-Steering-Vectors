@@ -51,6 +51,13 @@ def shifted_labels(ids: torch.Tensor, prompt_len: int) -> torch.Tensor:
     return lab
 
 
+def shifted_from_token_labels(tok_labels: torch.Tensor) -> torch.Tensor:
+    """Convert unshifted per-token labels (-100 on prompt, token_id on assistant) to next-token shifted labels."""
+    lab = torch.full_like(tok_labels, -100)
+    lab[:-1] = tok_labels[1:]
+    return lab
+
+
 def forward_hidden(model, ids: torch.Tensor) -> torch.Tensor:
     """[T] token ids -> [T, H] final hidden state (after the hyper-connection mixer, before lm_head)."""
     out = model.model(input_ids=ids.unsqueeze(0), use_cache=False)
@@ -63,6 +70,11 @@ class CrossEntropy:
     def __init__(self, mode: str = "auto", chunk: int = 2048):
         self.chunk = chunk
         self.mode = self._pick(mode)
+        self._liger_fn = None
+        if self.mode == "liger":
+            from liger_kernel.transformers import LigerFusedLinearCrossEntropyLoss
+
+            self._liger_fn = LigerFusedLinearCrossEntropyLoss(reduction="sum")
 
     @staticmethod
     def _pick(mode: str) -> str:
@@ -85,9 +97,7 @@ class CrossEntropy:
             return 0.0, 0
         y = labels[idx]
         if self.mode == "liger":
-            from liger_kernel.transformers import LigerFusedLinearCrossEntropyLoss
-
-            loss = LigerFusedLinearCrossEntropyLoss(reduction="sum")(weight, hidden[idx], y)
+            loss = self._liger_fn(weight, hidden[idx], y)
             loss.backward()
             return float(loss.detach()), n
         if self.mode == "cce":
@@ -112,7 +122,7 @@ class CrossEntropy:
 
     @staticmethod
     @torch.no_grad()
-    def evaluate(hidden: torch.Tensor, weight: torch.Tensor, labels: torch.Tensor, chunk: int = 4096) -> tuple[float, int]:
+    def evaluate(hidden: torch.Tensor, weight: torch.Tensor, labels: torch.Tensor, chunk: int = 2048) -> tuple[float, int]:
         idx = (labels != -100).nonzero().squeeze(-1)
         total = torch.zeros((), device=hidden.device, dtype=torch.float32)
         for s in range(0, int(idx.numel()), chunk):
@@ -143,10 +153,109 @@ def speed_flags() -> None:
 # Data
 # ---------------------------------------------------------------------------
 
-def token_cache(paths, model_dir, tok, cache_dir: Path, tag: str, max_tokens: int, max_examples: int = 0, seed: int = 42):
-    from mosv.sft_experts import build_or_load_disk_cache
+def _apply_chat(tok, msgs: list[dict], add_gen: bool) -> list[int]:
+    try:
+        out = tok.apply_chat_template(msgs, tokenize=True, add_generation_prompt=add_gen, enable_thinking=False)
+    except TypeError:
+        out = tok.apply_chat_template(msgs, tokenize=True, add_generation_prompt=add_gen)
+    if hasattr(out, "input_ids"):
+        out = out["input_ids"]
+    elif isinstance(out, dict):
+        out = out["input_ids"]
+    return list(out)
 
-    return build_or_load_disk_cache([Path(p) for p in paths], str(model_dir), cache_dir, tag, max_tokens, max_examples, seed, tok=tok)
+
+def encode_row_exact(tok, row: dict, max_tokens: int) -> tuple[list[int], list[int]] | None:
+    """Encode either multi-turn `messages` or single-turn `prompt`/`reference` into (ids, unshifted_labels)."""
+    if "messages" in row and isinstance(row["messages"], list):
+        msgs = [m for m in row["messages"] if m.get("role") and m.get("content")]
+        if len(msgs) < 2:
+            return None
+        full_ids = _apply_chat(tok, msgs, add_gen=False)
+        labels = [-100] * len(full_ids)
+        for i, m in enumerate(msgs):
+            if m["role"] == "assistant":
+                start = len(_apply_chat(tok, msgs[:i], add_gen=True))
+                end = len(_apply_chat(tok, msgs[: i + 1], add_gen=False))
+                for t in range(start, min(end, len(full_ids))):
+                    labels[t] = full_ids[t]
+    else:
+        prompt = str(row.get("prompt") or "").strip()
+        ans = str(row.get("reference") or row.get("answer") or row.get("response") or row.get("output") or "").strip()
+        if not prompt or not ans:
+            return None
+        msgs = [{"role": "user", "content": prompt}, {"role": "assistant", "content": ans}]
+        start = len(_apply_chat(tok, msgs[:1], add_gen=True))
+        full_ids = _apply_chat(tok, msgs, add_gen=False)
+        labels = [-100] * len(full_ids)
+        for t in range(start, len(full_ids)):
+            labels[t] = full_ids[t]
+
+    if len(full_ids) > max_tokens:
+        full_ids = full_ids[:max_tokens]
+        labels = labels[:max_tokens]
+    n_tgt = sum(1 for y in labels if y != -100)
+    if n_tgt < 16:
+        return None
+    return full_ids, labels
+
+
+class Qwen4TokenDataset:
+    """Disk-cached (ids, unshifted_labels) dataset supporting both multi-turn novels and single-turn stories."""
+
+    def __init__(self, items: list[tuple[torch.Tensor, torch.Tensor, int]]):
+        self.items = items  # (ids_1d_int32, labels_1d_int32, n_target_tokens)
+
+    def __len__(self) -> int:
+        return len(self.items)
+
+    def target_len(self, i: int) -> int:
+        return self.items[i][2]
+
+    def total_target_tokens(self) -> int:
+        return sum(x[2] for x in self.items)
+
+    def max_seq_len(self) -> int:
+        return max((int(x[0].numel()) for x in self.items), default=0)
+
+    def get_item(self, i: int) -> tuple[torch.Tensor, torch.Tensor, int, int]:
+        ids, lbl, tlen = self.items[i]
+        return ids.long(), lbl.long(), int(ids.numel()), tlen
+
+
+def token_cache(paths, model_dir, tok, cache_dir: Path, tag: str, max_tokens: int, max_examples: int = 0, seed: int = 42):
+    import hashlib
+
+    cache_dir.mkdir(parents=True, exist_ok=True)
+    sig_parts = [str(model_dir), str(max_tokens), str(max_examples), str(seed), "mt_v1"]
+    for p in paths:
+        pp = Path(p)
+        sig_parts.append(f"{pp.resolve()}:{pp.stat().st_size}:{int(pp.stat().st_mtime)}")
+    sig = hashlib.sha1("|".join(sig_parts).encode()).hexdigest()[:12]
+    cpath = cache_dir / f"{tag}_{sig}.pt"
+    if cpath.exists():
+        return Qwen4TokenDataset(torch.load(cpath, map_location="cpu", weights_only=False))
+
+    raw_rows = []
+    for p in paths:
+        with Path(p).open("r", encoding="utf-8") as f:
+            for line in f:
+                if line.strip():
+                    raw_rows.append(json.loads(line))
+    if max_examples and len(raw_rows) > max_examples:
+        random.Random(seed).shuffle(raw_rows)
+        raw_rows = raw_rows[:max_examples]
+
+    items: list[tuple[torch.Tensor, torch.Tensor, int]] = []
+    for r in raw_rows:
+        enc = encode_row_exact(tok, r, max_tokens)
+        if enc is None:
+            continue
+        ids, lbl = enc
+        tlen = sum(1 for y in lbl if y != -100)
+        items.append((torch.tensor(ids, dtype=torch.int32), torch.tensor(lbl, dtype=torch.int32), tlen))
+    torch.save(items, cpath)
+    return Qwen4TokenDataset(items)
 
 
 def token_budget_steps(ds, order: list[int], tokens_per_step: int) -> list[list[int]]:
@@ -213,6 +322,7 @@ def main() -> None:
     ap.add_argument("--ple-device", default="cuda", help="cuda (fast, +20 GB VRAM) or cpu")
     ap.add_argument("--attn", default="sdpa")
     ap.add_argument("--compile", action="store_true", help="torch.compile each decoder layer (experimental)")
+    ap.add_argument("--max-mlp-ratio", type=float, default=0.08, help="hard runtime ||Expert|| / ||Base MoE|| cap (0=off)")
     ap.add_argument("--eval-every", type=int, default=50)
     ap.add_argument("--save-every", type=int, default=50)
     ap.add_argument("--keep-last-steps", type=int, default=2)
@@ -223,7 +333,7 @@ def main() -> None:
     args = ap.parse_args()
 
     from mosv.qwen4 import load_qwen4, resolve
-    from mosv.sft_experts import BatchPrefetcher, load_expert_weights_, save_checkpoint
+    from mosv.sft_experts import load_expert_weights_, save_checkpoint
 
     speed_flags()
     device = "cuda"
@@ -241,11 +351,15 @@ def main() -> None:
     layers = parse_layers(args)
     first = min(layers)
     width = int(model.config.hidden_size)
-    steer = Steer(classes=args.classes.split(","), width=width, device=device, ff=args.ff, layers=layers, seed=args.seed, force_expert=1)
+    steer = Steer(
+        classes=args.classes.split(","), width=width, device=device, ff=args.ff, layers=layers,
+        seed=args.seed, force_expert=1, max_mlp_ratio=args.max_mlp_ratio,
+    )
+    steer.track_envelope = args.max_mlp_ratio > 0.0
     steer.attach(model)
     params = steer.parameters()
     print(f"[sft4] experts on layers {list(layers)} ({[model.config.layer_types[l] for l in layers]}), ff={args.ff}, "
-          f"{sum(p.numel() for p in params) / 1e6:.2f}M trainable params", flush=True)
+          f"max_mlp_ratio={args.max_mlp_ratio}, {sum(p.numel() for p in params) / 1e6:.2f}M trainable params", flush=True)
     opt = torch.optim.AdamW(params, lr=args.lr, weight_decay=args.weight_decay, betas=(0.9, 0.95), fused=True)
     enable_checkpointing_support(model)
     if args.compile:
@@ -280,14 +394,18 @@ def main() -> None:
         if eval_ds is None:
             return float("nan")
         set_checkpointing(model, first, False)
+        prev_track = steer.track_envelope
+        steer.track_envelope = False
         tl, tn = 0.0, 0
         with torch.no_grad():
             for i in range(len(eval_ds)):
-                ids_cpu, _, slen, tlen = eval_ds.get_tensors(i)
-                ids = ids_cpu[0].to(device)
+                ids_cpu, lbl_cpu, _, _ = eval_ds.get_item(i)
+                ids = ids_cpu.to(device)
+                lab = shifted_from_token_labels(lbl_cpu.to(device))
                 h = forward_hidden(model, ids)
-                l, n = CrossEntropy.evaluate(h, model.lm_head.weight, shifted_labels(ids, slen - tlen))
+                l, n = CrossEntropy.evaluate(h, model.lm_head.weight, lab)
                 tl, tn = tl + l, tn + n
+        steer.track_envelope = prev_track
         v = tl / max(tn, 1)
         print(f"[sft4] EVAL step={step} loss={v:.4f} ppl={math.exp(min(v, 20)):.2f}", flush=True)
         return v
@@ -298,57 +416,60 @@ def main() -> None:
     if start_step == 0 and eval_ds is not None:
         best_eval = run_eval(0)
     t_run = time.perf_counter()
-    pf = BatchPrefetcher(train_ds, [b for _, b in todo], prefetch_batches=2)
-    try:
-        while (items := pf.next_batch()) is not None:
-            epoch = todo[step - start_step][0]
-            t0 = time.perf_counter()
-            torch.cuda.reset_peak_memory_stats()
-            opt.zero_grad(set_to_none=True)
-            loss_sum, tok_sum, seq_tok = 0.0, 0, 0
-            for ids_cpu, _, slen, tlen in items:
-                ids = ids_cpu[0].to(device, non_blocking=True)
-                set_checkpointing(model, first, slen > args.ckpt_above)
-                h = forward_hidden(model, ids)
-                l, n = ce.backward(h, model.lm_head.weight, shifted_labels(ids, slen - tlen))
-                loss_sum, tok_sum, seq_tok = loss_sum + l, tok_sum + n, seq_tok + slen
-                del h, ids
-            for p in params:
-                if p.grad is not None:
-                    p.grad.div_(max(tok_sum, 1))
-            gnorm = float(torch.nn.utils.clip_grad_norm_(params, args.grad_clip))
-            lr = lr_at(step)
-            for g in opt.param_groups:
-                g["lr"] = lr
-            opt.step()
-            steer.clamp_norms_()
-            step += 1
-            torch.cuda.synchronize()
-            dt = time.perf_counter() - t0
-            rec = {"step": step, "epoch": epoch + 1, "loss": round(loss_sum / max(tok_sum, 1), 4), "lr": round(lr, 8),
-                   "grad_norm": round(gnorm, 4), "examples": len(items), "target_tok": tok_sum, "seq_tok": seq_tok,
-                   "tgt_tok_s": round(tok_sum / dt, 1), "seq_tok_s": round(seq_tok / dt, 1), "sec": round(dt, 2),
-                   "vram_gb": round(torch.cuda.max_memory_allocated() / 2**30, 2)}
-            with log_path.open("a", encoding="utf-8") as lf:
-                lf.write(json.dumps(rec) + "\n")
-            print(f"[sft4] step {step}/{total_steps} loss={rec['loss']:.4f} {rec['seq_tok_s']:.0f} seq tok/s "
-                  f"({rec['tgt_tok_s']:.0f} tgt) {dt:.1f}s vram={rec['vram_gb']} GiB", flush=True)
-            if args.eval_every and step % args.eval_every == 0:
-                ev = run_eval(step)
-                if not math.isnan(ev) and ev < best_eval:
-                    best_eval = ev
-                    save_checkpoint(out_dir / "steer_sft_best.pt", steer, opt, step, epoch + 1, best_eval, rec)
-            if args.save_every and step % args.save_every == 0:
-                ck = out_dir / f"steer_sft_step_{step:05d}.pt"
-                save_checkpoint(ck, steer, opt, step, epoch + 1, best_eval, rec, keep_last_steps=args.keep_last_steps)
-                background_copy([ck, out_dir / "steer_sft_best.pt", log_path], sync)
-            if step >= total_steps:
-                break
-    finally:
-        pf.close()
+    for epoch, batch_indices in todo:
+        t0 = time.perf_counter()
+        torch.cuda.reset_peak_memory_stats()
+        opt.zero_grad(set_to_none=True)
+        loss_sum, tok_sum, seq_tok = 0.0, 0, 0
+        for idx in batch_indices:
+            ids_cpu, lbl_cpu, slen, _ = train_ds.get_item(idx)
+            ids = ids_cpu.to(device, non_blocking=True)
+            lab = shifted_from_token_labels(lbl_cpu.to(device, non_blocking=True))
+            set_checkpointing(model, first, slen > args.ckpt_above)
+            h = forward_hidden(model, ids)
+            l, n = ce.backward(h, model.lm_head.weight, lab)
+            loss_sum, tok_sum, seq_tok = loss_sum + l, tok_sum + n, seq_tok + slen
+            del h, ids, lab
+        for p in params:
+            if p.grad is not None:
+                p.grad.div_(max(tok_sum, 1))
+        gnorm = float(torch.nn.utils.clip_grad_norm_(params, args.grad_clip))
+        lr = lr_at(step)
+        for g in opt.param_groups:
+            g["lr"] = lr
+        opt.step()
+        steer.clamp_norms_()
+        if args.max_mlp_ratio > 0.0:
+            steer.project_envelope_()
+        step += 1
+        torch.cuda.synchronize()
+        dt = time.perf_counter() - t0
+        env_mean = steer.mean_envelope_ratio()
+        env_layers = {str(k): round(v, 4) for k, v in sorted(steer._last_ratios.items())}
+        rec = {"step": step, "epoch": epoch + 1, "loss": round(loss_sum / max(tok_sum, 1), 4), "lr": round(lr, 8),
+               "grad_norm": round(gnorm, 4), "examples": len(batch_indices), "target_tok": tok_sum, "seq_tok": seq_tok,
+               "tgt_tok_s": round(tok_sum / dt, 1), "seq_tok_s": round(seq_tok / dt, 1), "sec": round(dt, 2),
+               "vram_gb": round(torch.cuda.max_memory_allocated() / 2**30, 2),
+               "env_ratio": round(env_mean, 4), "env_layers": env_layers}
+        with log_path.open("a", encoding="utf-8") as lf:
+            lf.write(json.dumps(rec) + "\n")
+        print(f"[sft4] step {step}/{total_steps} loss={rec['loss']:.4f} env={env_mean*100:.1f}% "
+              f"{rec['seq_tok_s']:.0f} seq tok/s ({rec['tgt_tok_s']:.0f} tgt) {dt:.1f}s vram={rec['vram_gb']} GiB", flush=True)
+        if args.eval_every and step % args.eval_every == 0:
+            ev = run_eval(step)
+            if not math.isnan(ev) and ev < best_eval:
+                best_eval = ev
+                save_checkpoint(out_dir / "steer_sft_best.pt", steer, opt, step, epoch + 1, best_eval, rec)
+        if args.save_every and step % args.save_every == 0:
+            ck = out_dir / f"steer_sft_step_{step:05d}.pt"
+            save_checkpoint(ck, steer, opt, step, epoch + 1, best_eval, rec, keep_last_steps=args.keep_last_steps)
+            background_copy([ck, out_dir / "steer_sft_best.pt", log_path], sync)
+        if step >= total_steps:
+            break
 
     final_ev = run_eval(step)
-    save_checkpoint(out_dir / "steer_sft_final.pt", steer, opt, step, args.epochs, min(best_eval, final_ev), {"final_eval": final_ev, "layers": list(layers)})
+    save_checkpoint(out_dir / "steer_sft_final.pt", steer, opt, step, args.epochs, min(best_eval, final_ev),
+                    {"final_eval": final_ev, "layers": list(layers), "ff": args.ff, "max_mlp_ratio": args.max_mlp_ratio})
     background_copy([out_dir / "steer_sft_final.pt", out_dir / "steer_sft_best.pt", log_path], sync)
     print(f"[sft4] DONE {step} steps in {(time.perf_counter() - t_run) / 60:.1f} min, final eval {final_ev:.4f}", flush=True)
 

@@ -36,6 +36,9 @@ Tested on the exact same `SFT-v4-R3` checkpoint across a 4-turn novel-writing pr
    - **Export Calibration (`Steer.measure_envelope()` & `Steer.calibrate_envelope()` + `gguf_qwen3.scale_moe_layers()`):** Measures true per-layer runtime ratios on calibration prompts before GGUF export and locks every layer evenly to the target percentage.
 2. **Pre-LM-Head Cosine Trust-Region Anchor & Streaming KL (`mosv/sft_experts.py`, `mosv/sft_qwen3_cuda.py`):** Preserves Base Instruct identity during training (`--anchor-beta 0.50` on A100 / `--kl-beta 0.05` locally).
 3. **Standard GGUF Compatibility:** Runs natively in `llama.cpp` `hy_v3` GGUF with zero runtime prompt-masking hacks.
+4. **SwiGLU Gauge-Balanced Projection (`sqrt(scale)` on both `up` and `down`, 2026-12-15 Qwen4-35B-A3B Audit):**
+   - Scaling *only* `down` inside `Steer.project_envelope_()` / `calibrate_envelope()` while `AdamW` keeps pushing `up` toward `gate_cap` creates a massive `up/down` scale imbalance (measured `||up|| = 15.23` vs `||down|| = 0.002` at `L37` on Qwen4-35B-A3B), which causes late-step gradient imbalance (`grad_norm 0.28 → 11.86`, early eval plateau) and drops `max|down|` below `fp16` normal range (`6.1e-5`).
+   - **Permanent Fix (`mosv/experts_qwen3.py`):** `project_envelope_()` and `calibrate_envelope()` now scale **both `up` and `down` by `sqrt(scale)`**, and `Steer.rebalance_()` losslessly equalizes `||up||_F == ||down||_F` (`s = sqrt(||down|| / ||up||)`, `f32_diff = 2e-7`, cutting `L37` `fp16` error `5.4×` from `0.29% → 0.054%`).
 
 ---
 

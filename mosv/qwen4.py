@@ -61,11 +61,29 @@ def load_tokenizer(path: str | Path):
     """Qwen4 ships a tiktoken tokenizer plus an HF-compatible copy in tokenizer-compat/; try the plain one first."""
     from transformers import AutoTokenizer
 
+    p = Path(path)
     errors = []
     for kw in ({}, {"trust_remote_code": True}):
         for sub in ("", "tokenizer-compat"):
             try:
-                return AutoTokenizer.from_pretrained(str(Path(path) / sub) if sub else str(path), **kw)
+                tok = AutoTokenizer.from_pretrained(str(p / sub) if sub else str(p), **kw)
+                if not getattr(tok, "chat_template", None):
+                    for cand in (p / "chat_template.jinja", p / "tokenizer-compat" / "chat_template.jinja"):
+                        if cand.exists():
+                            tok.chat_template = cand.read_text(encoding="utf-8")
+                            break
+                if not getattr(tok, "chat_template", None):
+                    try:
+                        from huggingface_hub import hf_hub_download
+
+                        tpl = hf_hub_download("Qwen/Qwen4-35B-A3B", "chat_template.jinja")
+                        tok.chat_template = Path(tpl).read_text(encoding="utf-8")
+                    except Exception:  # noqa: BLE001
+                        tok.chat_template = (
+                            "{% for m in messages %}<|im_start|>{{ m['role'] }}\n{{ m['content'] }}<|im_end|>\n"
+                            "{% endfor %}{% if add_generation_prompt %}<|im_start|>assistant\n{% endif %}"
+                        )
+                return tok
             except Exception as exc:  # noqa: BLE001
                 errors.append(f"{sub or '.'} {kw}: {type(exc).__name__}: {exc}"[:200])
     raise RuntimeError("could not load the Qwen4 tokenizer:\n" + "\n".join(errors))

@@ -263,25 +263,25 @@ class GroupedNVFP4Weight:
         return unpack_nvfp4(self.w[e], self.s[e], self.s2[e], dtype)
 
 
-def _launch_fwd(x, gw: GroupedNVFP4Weight, sched, ends):
+def _launch_fwd(x, gw: GroupedNVFP4Weight, sched, ends_i32):
     block_e, row0, max_blocks, bm = sched
     y = torch.empty(x.shape[0], gw.N, device=x.device, dtype=x.dtype)
     if x.shape[0] == 0:
         return y
     grid = lambda meta: (max_blocks, triton.cdiv(gw.N, meta["BLOCK_N"]))  # noqa: E731
-    _fwd_kernel[grid](x, gw.w, gw.s, gw.s2, y, block_e, row0, ends.to(torch.int32),
+    _fwd_kernel[grid](x, gw.w, gw.s, gw.s2, y, block_e, row0, ends_i32,
                       gw.N, gw.K, bm,
                       x.stride(0), y.stride(0), gw.w.stride(0), gw.w.stride(1), gw.s.stride(0), gw.s.stride(1), gw.s2.stride(0))
     return y
 
 
-def _launch_dgrad(dy, gw: GroupedNVFP4Weight, sched, ends):
+def _launch_dgrad(dy, gw: GroupedNVFP4Weight, sched, ends_i32):
     block_e, row0, max_blocks, bm = sched
     dx = torch.empty(dy.shape[0], gw.K, device=dy.device, dtype=dy.dtype)
     if dy.shape[0] == 0:
         return dx
     grid = lambda meta: (max_blocks, triton.cdiv(gw.K, meta["BLOCK_K"]))  # noqa: E731
-    _dgrad_kernel[grid](dy, gw.w, gw.s, gw.s2, dx, block_e, row0, ends.to(torch.int32),
+    _dgrad_kernel[grid](dy, gw.w, gw.s, gw.s2, dx, block_e, row0, ends_i32,
                         gw.N, gw.K, bm,
                         dy.stride(0), dx.stride(0), gw.w.stride(0), gw.w.stride(1), gw.s.stride(0), gw.s.stride(1), gw.s2.stride(0))
     return dx
@@ -374,13 +374,14 @@ class NVFP4Experts(nn.Module):
         if self.impl == "triton":
             bm = pick_sched_bm(x.shape[0], self.num_experts)
             sched = (*schedule(counts, starts, x.shape[0], bm=bm), bm)
-            h = _GroupedLinearTriton.apply(x, gu, sched, ends)
+            ends_i32 = ends.to(torch.int32)
+            h = _GroupedLinearTriton.apply(x, gu, sched, ends_i32)
         else:
             h = _grouped_linear_torch(x, gu, starts, ends)
         g, u = h.split(self.inter, dim=-1)
         a = self.act(g) * u
         if self.impl == "triton":
-            y = _GroupedLinearTriton.apply(a, dn, sched, ends)
+            y = _GroupedLinearTriton.apply(a, dn, sched, ends_i32)
         else:
             y = _grouped_linear_torch(a, dn, starts, ends)
         y = y * w_sorted.unsqueeze(-1).to(y.dtype)

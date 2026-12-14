@@ -200,6 +200,12 @@ def _jsonl_pairs(path: str, limit: int, seed: int) -> list[tuple[str, str]]:
         for line in f:
             if line.strip():
                 r = json.loads(line)
+                if "messages" in r and isinstance(r["messages"], list) and len(r["messages"]) >= 2:
+                    u = next((m.get("content", "") for m in r["messages"] if m.get("role") == "user"), "")
+                    a = next((m.get("content", "") for m in r["messages"] if m.get("role") == "assistant"), "")
+                    if u and a:
+                        rows.append((u, a))
+                        continue
                 ans = r.get("reference") or r.get("answer") or r.get("response") or r.get("output")
                 if r.get("prompt") and ans:
                     rows.append((r["prompt"], ans))

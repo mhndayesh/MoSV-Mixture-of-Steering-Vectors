@@ -267,3 +267,14 @@ Habit scores, told / trained:
 | Fix | Always serve `hy_v3` MoSV GGUFs on **`Vulkan` `llama-server` (`C:/llm/tq-vulkan/build/bin/llama-server.exe`) with `kv="q8_0"`** (or `q8_0`/`f16` KV in LM Studio) and standard Qwen3 non-thinking story sampling (`temperature=0.75, top_k=20, top_p=0.85, min_p=0.05, repeat_penalty=1.05, presence_penalty=0.2, dry_multiplier=0.8`) at `dial = 1.0`, with `os.environ.setdefault("MOSV_MODEL", "qwen4b")` so `TARGET.stop` is `<\|im_end\|>` rather than Gemma's `<end_of_turn>`. Enforced directly in `mosv/eval_novel_v5.py`. |
 | Proof | Switching to `Vulkan + q8_0` KV + non-thinking + `DRY=0.8` eliminated loops (`0 / 8` loops across Base, Round-1 `SFT-v2`, and Round-2 `SFT-v3`), and Round-2 `SFT-v3` beat **both Base (`5W / 3L`, `+1.45` vs `+1.16` Net Reward) and Round-1 `SFT-v2` (`5W / 3L`, `+1.45` vs `+1.31`)**, cutting AI-prose habits by **`-93 %` (`0.10` vs `1.41` Base, and half of Round 1's `0.22`)** while lifting Voice (`3.12 -> 3.62 -> 3.81`) and Continuity (`2.81 -> 2.88 -> 3.25`) (`results/samples/sft_v3_vs_v2_vs_base_comparison.json`). |
 | Guard | `tests/test_sft_experts.py::test_eval_novel_v5_enforces_vulkan_q8_kv_and_non_thinking_sampling` |
+
+## F-19 SwiGLU `up/down` scale collapse under `down`-only envelope projection (`Qwen4-35B-A3B`)
+
+| | |
+|---|---|
+| Status | **Locked** (2026-12-15) |
+| Symptom | Internal audit of `Qwen4-35B-A3B` Run 4 (`steer_qwen4_routed_env8.pt`) showed `||up|| = 15.23` vs `||down|| = 0.002` (`max|down| = 1e-5`, below `fp16` normal floor `6.1e-5`) at `L37`, and `grad_norm` drifting from `0.28 → 11.86` with `eval_loss` plateauing after step 25 (`2.2152 → 2.2127`). |
+| Cause | `Steer.project_envelope_()` and `calibrate_envelope()` only multiplied `down` by `target / ratio`, while `AdamW` kept pushing `up` toward `gate_cap`, creating a `7,500×` SwiGLU gauge imbalance (`HUGE_up × TINY_down = 8%`). |
+| Fix | (a) Scale **both `up` and `down` by `sqrt(scale)`** inside `Steer.project_envelope_()` and `calibrate_envelope()` (`mosv/experts_qwen3.py`). (b) Added lossless `Steer.rebalance_()` (`s = sqrt(||down|| / ||up||)`, `up *= s`, `down /= s`) to equalize `||up|| == ||down||` before any `fp16` / `Q4_K` GGUF export. (c) Eliminated per-layer `.item()` CUDA sync stalls in `Steer._hook` via `sync_envelope_ratios()`. |
+| Proof | On the trained `Qwen4-35B-A3B` checkpoint (`L14..L37`), `rebalance_()` preserved exact float32 output (`rel_diff = 2.1e-7`), raised `L37 max|down|` by `90×` (`0.00001 → 0.00091`), and cut `fp16` relative error `5.4×` (`0.29% → 0.054%`). |
+| Guard | `tests/test_experts_qwen3.py::SteerTest::test_project_envelope_and_rebalance_preserve_output_and_balance_norms` |

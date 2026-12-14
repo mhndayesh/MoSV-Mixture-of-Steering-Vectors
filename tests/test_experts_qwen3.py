@@ -80,6 +80,34 @@ class TestSteer(unittest.TestCase):
         gguf_extra = (torch.nn.functional.silu(x.float() @ g_exp.T) * (x.float() @ u_exp.T)) @ d_exp.T
         self.assertTrue(torch.allclose(hook_extra, gguf_extra, atol=2e-2, rtol=2e-2))
 
+    def test_project_envelope_and_rebalance_preserve_output_and_balance_norms(self):
+        import torch
+        from mosv.experts_qwen3 import Steer
+
+        steer = Steer(["none", "story"], width=16, device="cpu", ff=8, layers=(9,), seed=1, force_expert=1, max_mlp_ratio=0.08)
+        with torch.no_grad():
+            steer.experts[9]["up"].mul_(50.0)
+            steer.experts[9]["down"].normal_(0, 1e-4)
+        x = torch.randn(8, 16)
+        g = steer.experts[9]["gate"][0].detach()
+        u0 = steer.experts[9]["up"][0].detach().clone()
+        d0 = steer.experts[9]["down"][0].detach().clone()
+        y_before = (torch.nn.functional.silu(x @ g.T) * (x @ u0.T)) @ d0.T
+
+        steer.rebalance_()
+        u1 = steer.experts[9]["up"][0].detach()
+        d1 = steer.experts[9]["down"][0].detach()
+        y_after = (torch.nn.functional.silu(x @ g.T) * (x @ u1.T)) @ d1.T
+        self.assertAlmostEqual(float(u1.norm()), float(d1.norm()), places=5)
+        self.assertTrue(torch.allclose(y_before, y_after, atol=1e-6, rtol=1e-5))
+
+        # project_envelope_ must scale both up and down equally by sqrt(limit / r)
+        steer._last_ratios[9] = 0.32
+        u_pre, d_pre = float(u1.norm()), float(d1.norm())
+        steer.project_envelope_(max_ratio=0.08)
+        self.assertAlmostEqual(float(steer.experts[9]["up"][0].norm()) / u_pre, 0.5, places=5)
+        self.assertAlmostEqual(float(steer.experts[9]["down"][0].norm()) / d_pre, 0.5, places=5)
+
 
 if __name__ == "__main__":
     unittest.main()
