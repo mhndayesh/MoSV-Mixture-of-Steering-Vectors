@@ -33,3 +33,14 @@ python -m mosv.sft_qwen4 --data train.jsonl --eval-data eval.jsonl --out-dir /co
 
 Tests (CPU, no GPU needed): `pytest tests/test_nvfp4.py tests/test_qwen4_tiny.py` — a tiny random qwen4_moe model is
 written in the RadixArk layout and the loader must reproduce its logits and MoSV gradients.
+
+
+---
+
+## Next-Run CUDA Speedup Checklist (A100 / G4 Qwen3-4B & Multi-Expert Runs)
+Learned from our `SFT-v5` A100-80GB run (`~6,000–7,400 tgt tok/s` with full `151,936`-vocab KL):
+1. **Liger-Kernel (`pip install liger-kernel`):** Drop-in Triton fusion for Qwen3 RoPE, RMSNorm, SwiGLU, and `FusedLinearCrossEntropy` (zero compile warmup; removes ~540 eager kernel launches/micro-batch).
+2. **`torch.compile(dynamic=True)` with power-of-2 bucket padding (`512, 1024, 2048, 4096, 8192`):** Eliminates shape-recompilation stalls while adding ~1.3–1.5× throughput on long multi-expert runs.
+3. **Hidden-State Anchor (`||h_steered - h_base||²`) instead of full `151,936`-vocab KL:** Saves the entire second `151k`-vocab LM-head matmul + `fp32` `log_softmax` pass (~40% of step time) while keeping Base Instruct's hidden representation anchored.
+4. **Always use pure FlashAttention-2 (`attn_mask=None, is_causal=True, enable_gqa=True`) with right-padding + `labels=-100`:** Never pass a 4D float attention mask to SDPA (which silently disables FlashAttention).
+5. **Universal `10–15%` MLP Steering Envelope (`DOWN_SCALE = 0.06`):** Required for all future experts (story, code, math, etc.) to preserve Base instruction identity and prevent multi-turn copy loops.
