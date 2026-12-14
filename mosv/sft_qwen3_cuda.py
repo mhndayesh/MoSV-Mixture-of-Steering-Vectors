@@ -78,14 +78,18 @@ def install_flash_cuda_kernels(model) -> None:
         attn.forward = _flash_attn
 
 
-def load_or_cache_jsonl(paths: list[Path], tok, max_tokens: int, cache_path: Path) -> list[tuple[list[int], int]]:
+def load_or_cache_jsonl(paths: list[Path], tok, max_tokens: int, cache_path: Path) -> list[tuple[torch.Tensor, int]]:
     sig_src = "|".join(f"{p.resolve()}:{p.stat().st_size}:{max_tokens}" for p in paths)
     sig = hashlib.sha1(sig_src.encode()).hexdigest()[:12]
     cfile = cache_path.with_name(f"{cache_path.stem}_{sig}.pt")
     if cfile.exists():
-        return torch.load(cfile, map_location="cpu", weights_only=False)
+        raw = torch.load(cfile, map_location="cpu", weights_only=False)
+        return [
+            (x if isinstance(x, torch.Tensor) else torch.tensor(x, dtype=torch.long), int(plen))
+            for x, plen in raw
+        ]
 
-    items: list[tuple[list[int], int]] = []
+    items: list[tuple[torch.Tensor, int]] = []
     for p in paths:
         with p.open("r", encoding="utf-8") as f:
             for line in f:
@@ -112,14 +116,14 @@ def load_or_cache_jsonl(paths: list[Path], tok, max_tokens: int, cache_path: Pat
                     full = full[:max_tokens]
                 if len(full) <= len(p_ids) + 4:
                     continue
-                items.append((full, len(p_ids)))
+                items.append((torch.tensor(full, dtype=torch.long), len(p_ids)))
     cfile.parent.mkdir(parents=True, exist_ok=True)
     torch.save(items, cfile)
     return items
 
 
 def build_length_bucketed_steps(
-    items: list[tuple[list[int], int]],
+    items: list[tuple[torch.Tensor, int]],
     batch_size: int,
     seed: int,
 ) -> list[list[int]]:
@@ -130,7 +134,7 @@ def build_length_bucketed_steps(
     steps: list[list[int]] = []
     for m0 in range(0, len(order), mega_sz):
         chunk = order[m0 : m0 + mega_sz]
-        chunk.sort(key=lambda i: len(items[i][0]), reverse=True)
+        chunk.sort(key=lambda i: int(items[i][0].numel()), reverse=True)
         for b0 in range(0, len(chunk), batch_size):
             steps.append(chunk[b0 : b0 + batch_size])
     rng.shuffle(steps)
@@ -139,18 +143,18 @@ def build_length_bucketed_steps(
 
 def make_micro_batches(
     idxs: list[int],
-    items: list[tuple[list[int], int]],
-    max_mb_tokens: int = 16384,
+    items: list[tuple[torch.Tensor, int]],
+    max_mb_tokens: int = 28672,
     max_mb_size: int = 8,
 ) -> list[list[int]]:
-    """Pack length-sorted step indices into dynamic micro-batches with minimal right-padding."""
-    ordered = sorted(idxs, key=lambda i: len(items[i][0]), reverse=True)
+    """Pack length-sorted step indices into dynamic micro-batches up to 28k tokens on 80GB A100."""
+    ordered = sorted(idxs, key=lambda i: int(items[i][0].numel()), reverse=True)
     mbs: list[list[int]] = []
     cur: list[int] = []
     cur_max = 0
     for i in ordered:
-        L = len(items[i][0])
-        if L > 8192:
+        L = int(items[i][0].numel())
+        if L > 14336:
             if cur:
                 mbs.append(cur)
                 cur, cur_max = [], 0
@@ -170,22 +174,22 @@ def make_micro_batches(
 
 def collate_mb(
     mb_idxs: list[int],
-    items: list[tuple[list[int], int]],
+    items: list[tuple[torch.Tensor, int]],
     pad_id: int,
     device: str,
 ) -> tuple[torch.Tensor, torch.Tensor]:
-    """Right-pad to Tensor Core multiple of 8. Labels on prompt & pad positions are -100."""
+    """Fast tensor-to-pinned-tensor right-padding (zero Python list->Tensor conversion in training loop)."""
     B = len(mb_idxs)
-    max_len = max(len(items[i][0]) for i in mb_idxs)
+    max_len = max(int(items[i][0].numel()) for i in mb_idxs)
     if B > 1:
         max_len = ((max_len + 7) // 8) * 8
-    ids = torch.full((B, max_len), pad_id, dtype=torch.long)
-    lbl = torch.full((B, max_len), -100, dtype=torch.long)
+    ids = torch.full((B, max_len), pad_id, dtype=torch.long, pin_memory=True)
+    lbl = torch.full((B, max_len), -100, dtype=torch.long, pin_memory=True)
     for b, idx in enumerate(mb_idxs):
-        full, plen = items[idx]
-        L = len(full)
-        ids[b, :L] = torch.tensor(full, dtype=torch.long)
-        lbl[b, plen:L] = torch.tensor(full[plen:L], dtype=torch.long)
+        full_t, plen = items[idx]
+        L = int(full_t.numel())
+        ids[b, :L].copy_(full_t)
+        lbl[b, plen:L].copy_(full_t[plen:L])
     return ids.to(device, non_blocking=True), lbl.to(device, non_blocking=True)
 
 
@@ -262,15 +266,18 @@ def streaming_batched_ce_kl_backward(
         hc = h_shift[idx].detach().requires_grad_(True)
         yc = y_shift[idx]
         logits = F.linear(hc, lm_head_w).float()
-        ce = F.cross_entropy(logits, yc, reduction="sum")
-        ce_total += float(ce.detach().item())
         if b_shift is not None:
+            # Single log_softmax pass reused for BOTH NLL (CE) and exact reverse-KL (eliminates duplicate 151k-vocab log_softmax!)
+            steer_logp = F.log_softmax(logits, dim=-1)
+            ce = -steer_logp.gather(1, yc.unsqueeze(1)).sum()
+            ce_total += float(ce.detach().item())
             with torch.no_grad():
                 base_logp = F.log_softmax(F.linear(b_shift[idx], lm_head_w).float(), dim=-1)
-            steer_logp = F.log_softmax(logits, dim=-1)
             kl = F.kl_div(base_logp, steer_logp, log_target=True, reduction="sum")
             loss = ce + float(kl_beta) * kl
         else:
+            ce = F.cross_entropy(logits, yc, reduction="sum")
+            ce_total += float(ce.detach().item())
             loss = ce
         loss.backward()
         d_h[idx] = hc.grad
@@ -315,9 +322,9 @@ def main() -> None:
     ap.add_argument("--layers", type=str, default="14,17,21,29,32,34")
     ap.add_argument("--epochs", type=int, default=1)
     ap.add_argument("--batch-size", type=int, default=16)
-    ap.add_argument("--max-mb-tokens", type=int, default=16384)
+    ap.add_argument("--max-mb-tokens", type=int, default=28672)
     ap.add_argument("--max-mb-size", type=int, default=8)
-    ap.add_argument("--ckpt-above", type=int, default=14336)
+    ap.add_argument("--ckpt-above", type=int, default=28672)
     ap.add_argument("--lr", type=float, default=2e-4)
     ap.add_argument("--min-lr-ratio", type=float, default=0.1)
     ap.add_argument("--warmup-steps", type=int, default=25)
@@ -328,6 +335,7 @@ def main() -> None:
     ap.add_argument("--chunk-size", type=int, default=2048)
     ap.add_argument("--max-tokens", type=int, default=20480)
     ap.add_argument("--eval-every", type=int, default=100)
+    ap.add_argument("--resume", type=str, default="")
     ap.add_argument("--seed", type=int, default=42)
     args = ap.parse_args()
 
@@ -349,7 +357,7 @@ def main() -> None:
 
     train_items = load_or_cache_jsonl([Path(p) for p in args.data], tok, args.max_tokens, cache_dir / "train.pt")
     eval_items = load_or_cache_jsonl([Path(args.eval_data)], tok, args.max_tokens, cache_dir / "eval.pt") if args.eval_data else []
-    tot_tgt = sum(len(full) - plen for full, plen in train_items)
+    tot_tgt = sum(int(full.numel()) - plen for full, plen in train_items)
     print(f"[cuda-flash-sft] loaded {len(train_items):,} train ({tot_tgt/1e6:.2f}M tgt tok), {len(eval_items)} eval in {time.time()-t0:.1f}s", flush=True)
 
     model = AutoModelForCausalLM.from_pretrained(
@@ -408,13 +416,24 @@ def main() -> None:
         print(f"[cuda-flash-sft] EVAL step={step_idx:4d} | eval_loss={val:.4f} | ppl={math.exp(min(val, 20)):.2f}", flush=True)
         return val
 
-    best_eval = run_eval(0)
-    step = 0
+    start_step = 0
+    best_eval = float("inf")
+    if args.resume and Path(args.resume).exists():
+        rckpt = torch.load(args.resume, map_location="cpu", weights_only=False)
+        steer.load(rckpt)
+        start_step = int(rckpt.get("step", 0))
+        best_eval = float(rckpt.get("best_eval", float("inf")))
+        print(f"[cuda-flash-sft] resumed from {args.resume} at step={start_step}, best_eval={best_eval:.4f}", flush=True)
+    else:
+        best_eval = run_eval(0)
+    step = start_step
     t_train = time.time()
 
     for epoch in range(args.epochs):
         step_batches = build_length_bucketed_steps(train_items, args.batch_size, args.seed + epoch)
-        for batch_idxs in step_batches:
+        for b_idx, batch_idxs in enumerate(step_batches):
+            if b_idx < start_step:
+                continue
             st0 = time.perf_counter()
             opt.zero_grad(set_to_none=True)
             mbs = make_micro_batches(batch_idxs, train_items, args.max_mb_tokens, args.max_mb_size)
@@ -445,7 +464,7 @@ def main() -> None:
             mean_loss = loss_sum * inv_t
             if step <= 5 or step % 15 == 0 or step == total_steps:
                 vram = torch.cuda.max_memory_allocated(0) / (1024 ** 3)
-                eta_m = (time.time() - t_train) / step * (total_steps - step) / 60.0
+                eta_m = (time.time() - t_train) / max(1, step - start_step) * (total_steps - step) / 60.0
                 print(
                     f"[cuda-flash-sft] step {step:4d}/{total_steps} | loss={mean_loss:.4f} (ppl={math.exp(min(mean_loss,20)):.2f}) "
                     f"| {tok_sum/max(dt,1e-3):6.0f} tgt tok/s | {dt:.2f}s (mbs={len(mbs)}) | VRAM={vram:.1f} GiB | ETA {eta_m:.1f}m",
