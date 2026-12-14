@@ -683,6 +683,21 @@ class SharedGradReducer:
             "peer_n": p_n,
         }
 
+    def sync_layer_ratios(self, ratios: dict[int, float], layers: tuple[int, ...]) -> dict[int, float]:
+        """Exchange per-layer runtime envelope ratios between replicas and return bit-identical elementwise max."""
+        n = len(layers)
+        mine = [float(ratios.get(l, 0.0)) for l in layers]
+        fmt = f"<{n}d"
+        pkt = struct.pack(fmt, *mine)
+        if self.rank == 0:
+            got = self._recv_exact(8 * n)
+            self.sock.sendall(pkt)
+        else:
+            self.sock.sendall(pkt)
+            got = self._recv_exact(8 * n)
+        peer = struct.unpack(fmt, got)
+        return {l: max(a, b) for l, a, b in zip(layers, mine, peer)}
+
     def verify_weight_parity(self, step_id: int, params: list[torch.Tensor]) -> float:
         """Verify both replicas hold bit-identical expert weights."""
         my_meta, my_grads = self._views(self.rank)
@@ -917,9 +932,7 @@ def run_worker(args) -> None:
                         ids_t = ids_cpu.to(device, non_blocking=True)
                         lbl_t = lbl_cpu.to(device, non_blocking=True)
                         use_kl = getattr(args, "kl_beta", 0.0) > 0.0
-                        env_beta = float(getattr(args, "envelope_beta", 0.0))
-                        steer.clear_envelope_loss()
-                        steer.track_envelope = env_beta > 0.0 and steer.max_mlp_ratio > 0.0
+                        steer.track_envelope = steer.max_mlp_ratio > 0.0
                         if use_kl:
                             h, h_base = forward_qwen3_steered(
                                 model, ids_t, first_layer, train_mode=True, steer=steer, need_base=True
@@ -928,11 +941,6 @@ def run_worker(args) -> None:
                             h = forward_qwen3_steered(model, ids_t, first_layer, train_mode=True)
                             h_base = None
                         steer.track_envelope = False
-                        env_loss = steer.pop_envelope_loss()
-                        if env_loss is not None and env_beta > 0.0:
-                            n_valid = int((lbl_t[:, 1:] != -100).sum().item())
-                            if n_valid > 0:
-                                (env_beta * float(n_valid) * env_loss).backward(retain_graph=True)
                         l_val, n_tok = streaming_lm_head_ce_backward(
                             h, model.lm_head.weight, lbl_t,
                             chunk_size=args.chunk_size,
@@ -941,7 +949,7 @@ def run_worker(args) -> None:
                         )
                         loss_sum += l_val
                         tok_sum += n_tok
-                        del ids_t, lbl_t, h, h_base, env_loss
+                        del ids_t, lbl_t, h, h_base
                         if slen > 10000:
                             torch.cuda.empty_cache()
                     torch.cuda.synchronize()
@@ -978,6 +986,8 @@ def run_worker(args) -> None:
                     opt.zero_grad(set_to_none=True)
                     steer.clamp_norms_()
                     if getattr(args, "max_mlp_ratio", 0.0) > 0.0:
+                        if reducer is not None:
+                            steer._last_ratios = reducer.sync_layer_ratios(steer._last_ratios, steer.layers)
                         steer.project_envelope_(args.max_mlp_ratio)
                     step = next_step
 
@@ -1212,8 +1222,8 @@ def main() -> None:
     ap.add_argument("--seed", type=int, default=42)
     ap.add_argument("--kl-beta", type=float, default=0.0, help="Optional KL(p_steered || p_base) anchor weight (recommended 0.05 to preserve Base instruct identity)")
     ap.add_argument("--down-scale", type=float, default=0.0, help="Optional override for Steer DOWN_SCALE (0 = use experts_qwen3.DOWN_SCALE default 0.06)")
-    ap.add_argument("--max-mlp-ratio", type=float, default=0.12, help="Runtime ||Expert(x)|| / ||Base MLP(x)|| envelope ceiling")
-    ap.add_argument("--envelope-beta", type=float, default=2.0, help="Squared-hinge penalty weight when ||Expert(x)|| / ||Base MLP(x)|| > max-mlp-ratio")
+    ap.add_argument("--max-mlp-ratio", type=float, default=0.08, help="Runtime ||Expert(x)|| / ||Base MLP(x)|| envelope ceiling enforced via post-step project_envelope_()")
+    ap.add_argument("--envelope-beta", type=float, default=0.0, help="Deprecated no-op kept for CLI backwards compatibility (envelope is enforced via hard post-step project_envelope_())")
 
     # Internal worker flags
     ap.add_argument("--worker", action="store_true")

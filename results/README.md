@@ -18,6 +18,13 @@ final files (`test_after_router_tune.gguf`) are published under new names, same 
 `MoSV-Qwen3-4B-Q8_0.gguf` (tested as `all7d_steer_tuned.gguf`) and `MoSV-Gemma-4-12B-QAT-Q4_0.gguf` (tested as
 `g_all7b_steer_tuned.gguf`).
 
+## Latest Verified Milestone: `MoSV-Story-Writer-SFT-v5-Env8` (2026-12-14)
+
+| File | Model | What it holds | Cited by |
+|---|---|---|---|
+| `sft_v5_envelope_sweep.json` | `MoSV-Story-Writer-SFT-v5-Env8` (`Qwen3-4B-Instruct-2507`, `6×256` on `[14,17,21,29,32,34]`) | Exact `0% → 10%` flat runtime `\|\|Expert\|\| / \|\|Base MLP\|\|` sweep on 3 prompts / 7 turns (`0–100` objective rubric): peaks at **`8.0%` flat (`78.2` vs `53.8` Base, `9 → 2` slop, `2/7 → 5/7` dialogue, `c4=0.016, r4=0.005`)** | `README.md`, `paper/mosv.md`, `docs/RECIPE_SFT_V5_ENV8.md`, `docs/STEERING_ENVELOPE_LAW.md`, `release/MoSV-Qwen3-4B-Writing/README.md` |
+| `sft_v6_envelope_sweep.json` | `SFT-v6` Full-Novel Multi-Turn (`Qwen3-4B-Instruct-2507`, 58 train / 4 eval complete novels up to `72k` tokens) | Exact `1% → 10%` flat runtime envelope sweep on the same 3-prompt / 7-turn rubric: peaks at **`8.0%` flat (`74.3`, `3` slop, `6/7` dialogue)** | `README.md`, `paper/mosv.md`, `docs/STEERING_ENVELOPE_LAW.md` |
+
 ## Current models
 
 Trained and tested 2026-12-02 with the current method, seven topics each, the same 286 test prompts. Published

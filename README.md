@@ -1,6 +1,6 @@
 # MoSV: Mixture of Steering Vectors
 
-**Token-routed SwiGLU steering experts (`0.23%` trainable params) for frozen LLMs — compiled natively into a single standard `llama.cpp` `hy_v3` GGUF with zero LoRA merging and zero runtime hacks.**
+**Token-routed SwiGLU steering experts (`11.80M` / `0.29%` trainable params) for frozen LLMs — compiled natively into a single standard `llama.cpp` `hy_v3` GGUF with zero LoRA merging and zero runtime hacks.**
 
 **[Latest Paper (`paper/mosv.md`)](paper/mosv.md)** · **[Verified `SFT-v5-Env8` Recipe](docs/RECIPE_SFT_V5_ENV8.md)** · **[Steering Envelope Law](docs/STEERING_ENVELOPE_LAW.md)** · **[NVIDIA CUDA / Colab Stack](colab/README.md)** · **[Quickstart](docs/QUICKSTART.md)** · **[Hugging Face Collection](https://huggingface.co/collections/mhndayesh/mosv-mixture-of-steering-vectors-models-6b0741f6d2a1ae60f85f3dbb)**
 
@@ -15,7 +15,7 @@
 ## Latest Verified Milestone: `MoSV-Story-Writer-SFT-v5-Env8-Q8_0.gguf` (2026-12-14)
 
 - **Base Model:** `Qwen/Qwen3-4B-Instruct-2507` (`4.0B` frozen) → `4.33 GB` `Q8_0` `hy_v3` GGUF
-- **Expert Layout:** Self-settled **`6 × 256`** SwiGLU story expert on layers **`[14, 17, 21, 29, 32, 34]`** (`~9.4M` active params = `0.23%` of Base) + 2-class token router (`['none', 'story']`, `top_k = 1`)
+- **Expert Layout:** Self-settled **`6 × 256`** SwiGLU story expert on layers **`[14, 17, 21, 29, 32, 34]`** (`11.80M` trainable expert params = `0.29%` of `4.022B` Base + `30.7K` router params) + 2-class token router (`['none', 'story']`, `top_k = 1`)
 - **Universal Steering Envelope Law (Key Discovery):**
   - Weight Frobenius caps alone (`DOWN_SCALE = 0.06`) do not prevent SwiGLU `gate * up * down` alignment from creeping to `25–40%` runtime perturbation (`||Expert(x)|| / ||Base MLP(x)||`), which smears multi-turn KV caches and collapses prose into dry summaries.
   - Enforcing a **hard runtime envelope projection** (`Steer.project_envelope_()`) during training and locking all 6 layers evenly to **`8.0%` flat** at export (`Steer.calibrate_envelope()`) hits the exact empirical optimum.
@@ -49,7 +49,7 @@
 | [`mosv/self_settle.py`](mosv/self_settle.py) | Automated layer placement (discovery gates + router audit + spaced top-K). |
 | [`mosv/sft_qwen4.py`](mosv/sft_qwen4.py), [`mosv/nvfp4.py`](mosv/nvfp4.py), [`colab/`](colab/README.md) | **NVIDIA Blackwell G4 (`sm_120`)** NVFP4 Triton grouped-GEMM trainer for `Qwen4-35B-A3B-NVFP4`. |
 | [`mosv/router_story_2cat.py`](mosv/router_story_2cat.py) | 2-class (`none` vs `story`) sequential in-RAM token router trainer. |
-| [`tests/`](tests/) | Unit & parity test suite (`pytest -q` — `119 passed`). |
+| [`tests/`](tests/) | Unit & parity test suite (`pytest -q` — `125 passed, 1 skipped`). |
 
 ---
 
@@ -60,22 +60,24 @@
 pip install liger-kernel
 python3 mosv/sft_qwen3_cuda.py \
   --base-model Qwen/Qwen3-4B-Instruct-2507 \
-  --data train_r2_modern_craft.jsonl deepseek_600_master_craft_rl.jsonl \
-  --eval-data eval_r2_modern_craft.jsonl \
+  --data data_review/qwen4b/sft_v4_r2_modern_craft/train_r2_modern_craft.jsonl \
+         data_review/qwen4b/story_playbooks/deepseek_600_master_craft_rl.jsonl \
+  --eval-data data_review/qwen4b/v6_novels/eval_v6_24_long_horizon.jsonl \
   --out-dir checkpoints/sft_v5 \
   --layers 14,17,21,29,32,34 --ff 256 --epochs 1 --batch-size 16 \
-  --lr 1.5e-4 --anchor-beta 0.50 --down-scale 0.06 --max-mlp-ratio 0.08
+  --lr 2e-4 --anchor-beta 0.50 --down-scale 0.06 --max-mlp-ratio 0.08
 ```
 
 ### Option B — AMD ROCm Windows Dual RX 9070 XT
 ```powershell
 $env:TORCH_BLAS_PREFER_HIPBLASLT = "1"
 python -m mosv.sft_experts \
-  --data train_r2_modern_craft.jsonl deepseek_600_master_craft_rl.jsonl \
-  --eval-data eval_r2_modern_craft.jsonl \
+  --data data_review/qwen4b/sft_v4_r2_modern_craft/train_r2_modern_craft.jsonl \
+         data_review/qwen4b/story_playbooks/deepseek_600_master_craft_rl.jsonl \
+  --eval-data data_review/qwen4b/v6_novels/eval_v6_24_long_horizon.jsonl \
   --out-dir checkpoints/sft_v5_rocm \
   --layers 14,17,21,29,32,34 --ff 256 --epochs 1 --batch-size 16 \
-  --lr 1.5e-4 --kl-beta 0.05 --down-scale 0.06 --max-mlp-ratio 0.08
+  --lr 2e-4 --kl-beta 0.05 --down-scale 0.06 --max-mlp-ratio 0.08
 ```
 
 ### Calibrate to Exact `8.0%` Flat & Export GGUF

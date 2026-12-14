@@ -4,11 +4,12 @@ Architecture (zero wasted compute, supports full 100k-token novels in 1 example)
 1. Liger-Kernel Triton fused ops (patched BEFORE model load):
    - LigerSwiGLUMLP, LigerRMSNorm, LigerRoPE, LigerFusedLinearCrossEntropyLoss
 2. Pure C++ FlashAttention-2 (attn_mask=None, is_causal=True, enable_gqa=True) with 0ms mask overhead
-3. Chunked LM-head backward + single-pass `torch.autograd.backward([h_s, env_term], ...)` so even
+3. Chunked LM-head backward + single-pass `h_s.backward(grad_h)` so even
    100,000-token full novels keep LM-head VRAM < 2 GiB with zero `retain_graph=True`
 4. Adaptive 3-tier activation checkpointing (none <= 20k, every-2nd <= 45k, full > 45k)
-5. True runtime `||Expert(x)|| / ||Base MLP(x)|| <= max_mlp_ratio` (0.12) hinge penalty inline in Steer._hook
-   (0% extra forward pass overhead) + `--init-weights` to continue from a calibrated checkpoint.
+5. Hard runtime `||Expert(x)|| / ||Base MLP(x)|| <= max_mlp_ratio` envelope projection via detached
+   ratio tracking in `Steer._hook` + post-step `Steer.project_envelope_()` (checkpoint-safe, 0% extra
+   forward pass overhead) + `--init-weights` to continue from a calibrated checkpoint.
 """
 from __future__ import annotations
 
@@ -324,8 +325,8 @@ def main() -> None:
     ap.add_argument("--weight-decay", type=float, default=0.01)
     ap.add_argument("--grad-clip", type=float, default=1.0)
     ap.add_argument("--anchor-beta", type=float, default=0.0, help="Optional pre-LM-head cosine anchor (0.0 saves 33% compute when envelope-beta > 0)")
-    ap.add_argument("--max-mlp-ratio", type=float, default=0.12, help="Runtime ||Expert(x)|| / ||Base MLP(x)|| envelope ceiling")
-    ap.add_argument("--envelope-beta", type=float, default=2.0, help="Squared-hinge penalty weight when ||Expert(x)|| / ||Base MLP(x)|| > max-mlp-ratio")
+    ap.add_argument("--max-mlp-ratio", type=float, default=0.08, help="Runtime ||Expert(x)|| / ||Base MLP(x)|| envelope ceiling enforced via post-step project_envelope_()")
+    ap.add_argument("--envelope-beta", type=float, default=0.0, help="Deprecated no-op kept for CLI backwards compatibility (envelope is enforced via hard post-step project_envelope_())")
     ap.add_argument("--down-scale", type=float, default=DOWN_SCALE)
     ap.add_argument("--max-tokens", type=int, default=100000)
     ap.add_argument("--eval-every", type=int, default=15)
@@ -443,8 +444,7 @@ def main() -> None:
             for mb in mbs:
                 ids, lbl, real_toks = collate_mb(mb, train_items, tok.pad_token_id, device)
                 seq_tok_sum += real_toks
-                steer.clear_envelope_loss()
-                steer.track_envelope = args.envelope_beta > 0.0 and args.max_mlp_ratio > 0.0
+                steer.track_envelope = args.max_mlp_ratio > 0.0
                 h, h_base = forward_steered_flash(
                     model,
                     ids,
@@ -455,13 +455,12 @@ def main() -> None:
                     half_ckpt_max=args.half_ckpt_max,
                 )
                 steer.track_envelope = False
-                env_loss = steer.pop_envelope_loss()
                 h_s = h[:, :-1, :].reshape(-1, h.shape[-1])
                 y_s = lbl[:, 1:].reshape(-1)
                 v = (y_s != -100).nonzero(as_tuple=False).squeeze(-1)
                 nt = int(v.numel())
                 if nt == 0:
-                    del ids, lbl, h, h_base, env_loss
+                    del ids, lbl, h, h_base
                     continue
 
                 # Chunked LM-head backward: bounds VRAM < 2 GiB even at T = 100,000 tokens
@@ -490,7 +489,7 @@ def main() -> None:
 
                 loss_sum += loss_val
                 tok_sum += nt
-                del ids, lbl, h, h_base, h_s, y_s, v, grad_h, b_s, env_loss
+                del ids, lbl, h, h_base, h_s, y_s, v, grad_h, b_s
 
             inv_t = 1.0 / max(1, tok_sum)
             for p in params:

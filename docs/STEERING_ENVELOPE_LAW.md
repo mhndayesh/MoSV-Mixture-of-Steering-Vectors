@@ -34,7 +34,7 @@ Tested on the exact same `SFT-v4-R3` checkpoint across a 4-turn novel-writing pr
    - **Critical Refinement (2026-12-14 `SFT-v5` Discovery):** Capping `||down||_F` alone is **not sufficient** — because SwiGLU computes `down(SiLU(gate·x) * (up·x))`, the optimizer can align `gate`, `up`, and `down` during training and still push the real runtime output ratio `||Expert(x)|| / ||Base MLP(x)||` up to `25–40%` (`L14` peak `329%`), causing school-essay summary collapse.
    - **Hard Runtime Envelope Projection (`Steer.project_envelope_()`):** Tracks live detached `||Expert(x)|| / ||Base MLP(x)||` per layer during training (`torch.no_grad()`, 100% checkpoint-safe, 0 extra forward passes) and directly projects `experts[l]["down"].mul_(max_ratio / r_l)` after every optimizer step whenever `r_l > max_mlp_ratio`.
    - **Export Calibration (`Steer.measure_envelope()` & `Steer.calibrate_envelope()` + `gguf_qwen3.scale_moe_layers()`):** Measures true per-layer runtime ratios on calibration prompts before GGUF export and locks every layer evenly to the target percentage.
-2. **Pre-LM-Head Cosine Trust-Region Anchor & Streaming KL (`mosv/sft_experts.py`, `MoSV-Colab/mosv/sft_qwen3_cuda.py`):** Preserves Base Instruct identity during training (`--anchor-beta 0.50` on A100 / `--kl-beta 0.05` locally).
+2. **Pre-LM-Head Cosine Trust-Region Anchor & Streaming KL (`mosv/sft_experts.py`, `mosv/sft_qwen3_cuda.py`):** Preserves Base Instruct identity during training (`--anchor-beta 0.50` on A100 / `--kl-beta 0.05` locally).
 3. **Standard GGUF Compatibility:** Runs natively in `llama.cpp` `hy_v3` GGUF with zero runtime prompt-masking hacks.
 
 ---

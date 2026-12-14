@@ -12,7 +12,7 @@ tags:
 
 # MoSV-Story-Writer-SFT-v5-Env8 (`Qwen3-4B-Instruct-2507`)
 
-**Token-routed `6 × 256` Mixture of Steering Vectors (`0.23%` trainable params) calibrated to an exact flat `8.0%` runtime MLP steering envelope — shipped as a single native `llama.cpp` `hy_v3` `Q8_0` GGUF (`4.33 GB`).**
+**Token-routed `6 × 256` Mixture of Steering Vectors (`11.80M` / `0.29%` trainable expert params + `30.7K` router params) calibrated to an exact flat `8.0%` runtime MLP steering envelope — shipped as a single native `llama.cpp` `hy_v3` `Q8_0` GGUF (`4.33 GB`).**
 
 - **Base Model:** `Qwen/Qwen3-4B-Instruct-2507` (100% frozen)
 - **Steer Layers:** Self-settled `[14, 17, 21, 29, 32, 34]` (`ff = 256`, `['none', 'story']`, `top_k = 1`)

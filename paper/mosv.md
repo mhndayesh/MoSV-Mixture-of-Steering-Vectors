@@ -10,7 +10,7 @@
 
 ## Abstract
 
-We present **Mixture of Steering Vectors (MoSV)**, a parameter-efficient, zero-merge, inference-native architecture that augments a frozen dense Transformer (`Qwen3-4B-Instruct-2507`, `4.0B` parameters) with lightweight, token-routed SwiGLU steering experts (`6 × 256` width across self-settled layers `[14, 17, 21, 29, 32, 34]`, **`~9.4M` trainable parameters = `0.23%`** of the base model) compiled directly into a standard `llama.cpp` `hy_v3` Mixture-of-Experts GGUF with zero runtime hacks.
+We present **Mixture of Steering Vectors (MoSV)**, a parameter-efficient, zero-merge, inference-native architecture that augments a frozen dense Transformer (`Qwen3-4B-Instruct-2507`, `4.022B` parameters) with lightweight, token-routed SwiGLU steering experts (`6 × 256` width across self-settled layers `[14, 17, 21, 29, 32, 34]`, **`11.80M` trainable expert parameters = `0.29%`** of the base model, plus `30.7K` router parameters) compiled directly into a standard `llama.cpp` `hy_v3` Mixture-of-Experts GGUF with zero runtime hacks.
 
 Through controlled multi-turn diagnostics, layer-wise norm analysis, and a systematic `0% → 10%` runtime-envelope sweep, we uncover and solve the central failure mode of additive residual steering experts — the **Universal MoSV Steering Envelope Law**:
 
@@ -32,7 +32,7 @@ Because `llama.cpp`'s `hy_v3` architecture evaluates `mlp_shared(x) + expert_k(x
 
 ### Self-Settled 6-Layer Placement (`[14, 17, 21, 29, 32, 34]`)
 Rather than manually guessing uniform layer strides, we use `mosv/self_settle.py` (discovery gates across all 36 layers + router separability audit + spaced top-K selection), yielding **`L = [14, 17, 21, 29, 32, 34]`** (`3` middle narrative-framing layers + `3` late style/diction layers) with `ff = 256`:
-- **Trainable parameters:** `6 × (256 × 2560 × 3) = 11.8M` raw (`~9.4M` effective for 1 active story expert, `0.23%` of `Qwen3-4B`).
+- **Trainable parameters:** `6 × (3 × 256 × 2560) = 11,796,480` (`11.80M` = `0.29%` of `Qwen3-4B`'s `4.022B` parameters), plus `6 × (2 × 2560) = 30,720` (`30.7K`) router parameters.
 - **Router:** 2-class linear gate (`['none', 'story']`) trained separately (`mosv/router_story_2cat.py`) so non-story prompts route to `none` with **zero perturbation** to Base capabilities.
 
 ---
@@ -81,14 +81,14 @@ When we trained `SFT-v5` (`7,600` rows, `anchor_beta = 0.50`) with `DOWN_SCALE =
 
 ### 4.1 Datasets & Runs Compared
 - **`SFT-v5` (`7,600` rows, `20.49M` seq tok / `10.34M` tgt tok, `1` epoch on A100-80GB, `41.4 min`, `~8.1 CU`):**
-  - `7,000` modern human fiction & craft rows (`train_r2_modern_craft.jsonl`) + `600` audited step-by-step craft walkthroughs & mid-story revision cases (`deepseek_600_master_craft_rl.jsonl`: `0` cutoffs, `0` loops, `0` refusals).
-  - Trained with `--anchor-beta 0.50`, `eval_loss: 3.0999 → 2.6965` (`ppl: 22.20 → 14.83`).
+  - `7,000` modern human fiction & craft rows (`train_r2_modern_craft.jsonl`, `6.87M` words: `2,500` human WritingPrompts, `1,500` human StackExchange craft, `1,000` modern sci-fi/drama, `2,000` long-horizon novel replay) + `600` audited step-by-step craft walkthroughs & mid-story revision cases (`deepseek_600_master_craft_rl.jsonl`, `1.11M` words: `0` cutoffs, `0` loops, `0` refusals).
+  - Trained with `--lr 2e-4 --anchor-beta 0.50`, evaluated on `eval_v6_24_long_horizon.jsonl`: `eval_loss: 3.0999 → 2.6965` (`ppl: 22.20 → 14.83`).
 - **`SFT-v6` (`58` train / `4` eval complete human novels, `3.10M` words, `2` epochs on A100-40GB, `47.4 min`, `8.20 CU`):**
   - Stage-2 continuation from calibrated `SFT-v5` where **1 complete novel (Chapter 1 → Final Chapter, up to `72,000` tokens) = 1 continuous multi-turn training example**, with reverse-instructed Turn-1 user premises and `100%` human prose on all assistant turns.
   - Full-novel held-out `eval_loss: 2.5969 → 2.5497` (`ppl: 13.42 → 12.80`), peak VRAM `31.8 / 39.5 GiB`, runtime envelope locked at `11.9%`.
 
 ### 4.2 Systematic `0% → 10%` Flat Runtime Envelope Sweep
-Both `SFT-v5` and `SFT-v6` were swept across exact flat per-layer runtime ratios (`0%–10%`) on a controlled 3-prompt / 7-turn objective rubric (`0–100`: `35` working-memory facts, `25` anti-slop, `20` concrete grounding + dialogue + anti-essay, `20` fluency/anti-loop):
+Both `SFT-v5` and `SFT-v6` were swept across exact flat per-layer runtime ratios (`0%–10%`) on a controlled 3-prompt / 7-turn objective rubric (`0–100`: `35` working-memory facts, `25` anti-slop, `20` concrete grounding + dialogue + anti-essay, `20` fluency/anti-loop; raw JSON in [`results/sft_v5_envelope_sweep.json`](../results/sft_v5_envelope_sweep.json) and [`results/sft_v6_envelope_sweep.json`](../results/sft_v6_envelope_sweep.json)):
 
 | Exact Runtime Strength (`\|\|Expert\|\| / \|\|Base MLP\|\|`) | **`SFT-v5` Total** (`mem` · `slop` · `dlg`) | **`SFT-v6` Total** (`mem` · `slop` · `dlg`) |
 |---:|---|---|

@@ -2,13 +2,13 @@
 
 **Date:** 2026-12-14  
 **Base Model:** `Qwen/Qwen3-4B-Instruct-2507` (`Q8_0` GGUF base, `4.33 GB` exported `hy_v3` GGUF)  
-**Architecture:** `6 × 256` MoSV SwiGLU Story Expert on self-settled layers **`[14, 17, 21, 29, 32, 34]`** (`~9.4M` trainable params, `0.23%` of Base) + 2-class linear router (`['none', 'story']`, `top_k = 1`).  
+**Architecture:** `6 × 256` MoSV SwiGLU Story Expert on self-settled layers **`[14, 17, 21, 29, 32, 34]`** (`11.80M` trainable expert params = `0.29%` of `4.022B` Base + `30.7K` router params) + 2-class linear router (`['none', 'story']`, `top_k = 1`).  
 **Final Calibration:** **Flat `8.0%` `||Expert(x)|| / ||Base MLP(x)||`** across all 6 steer layers (`L14: 8.00%`, `L17: 8.20%`, `L21: 8.57%`, `L29: 8.21%`, `L32: 8.28%`, `L34: 8.22%`, `p95 <= 29.9%`).
 
 ---
 
 ## 1. Training Dataset (`7,600` Clean Rows, `20.49M` Seq Tokens / `10.34M` Target Tokens)
-1. **`train_r2_modern_craft.jsonl` (`7,000` rows, `avg 982w`):** Modern human fiction (`modern_human_wp`, `third_person_narrative`, `first_person`, `eq70_*`) + modern narrative craft (`craft_character_dialogue`, `craft_prose`, `craft_world_continuity`).
+1. **`train_r2_modern_craft.jsonl` (`7,000` rows, `avg 981.6w`, `6.87M` words):** `2,500` `human_writingprompts` + `1,500` `human_se_craft` + `1,000` `local_modern_scifi_drama` + `2,000` `v8_novel_replay` (see `data_review/qwen4b/sft_v4_r2_modern_craft/build_stats.json`).
 2. **`deepseek_600_master_craft_rl.jsonl` (`600` rows, `avg 1,851w`, `~1.11M` words):**
    - `300` unique step-by-step walkthroughs based on 8 authoritative fiction-writing playbooks (`WRITING_PLAYBOOKS.md`).
    - `300` diverse mid-story & revision craft cases (Chapter 2, Midpoint, Dark Night, Finale, Change Character, Change World Rule, Make More Engaging, Mid-Story Directive, Dialogue Subtext Rewrite, POV Flip).
@@ -17,19 +17,20 @@
 ---
 
 ## 2. Training Stage (Colab NVIDIA A100-SXM4-80GB, `41.4 min`, `~8.1 CU` / `~$0.81`)
-Trainer: `MoSV-Colab/mosv/sft_qwen3_cuda.py` (Liger-Kernel Triton `LigerSwiGLUMLP` + `LigerRMSNorm` + `LigerRoPE` + `LigerFusedLinearCrossEntropyLoss` + pure C++ FlashAttention-2 `is_causal=True` + `AdamW(fused=True)`).
+Trainer: [`mosv/sft_qwen3_cuda.py`](../mosv/sft_qwen3_cuda.py) (Liger-Kernel Triton `LigerSwiGLUMLP` + `LigerRMSNorm` + `LigerRoPE` + `LigerFusedLinearCrossEntropyLoss` + pure C++ FlashAttention-2 `is_causal=True` + `AdamW(fused=True)`).
 
 ```bash
 python3 mosv/sft_qwen3_cuda.py \
   --base-model Qwen/Qwen3-4B-Instruct-2507 \
-  --data train_r2_modern_craft.jsonl deepseek_600_master_craft_rl.jsonl \
-  --eval-data eval_r2_modern_craft.jsonl \
+  --data data_review/qwen4b/sft_v4_r2_modern_craft/train_r2_modern_craft.jsonl \
+         data_review/qwen4b/story_playbooks/deepseek_600_master_craft_rl.jsonl \
+  --eval-data data_review/qwen4b/v6_novels/eval_v6_24_long_horizon.jsonl \
   --out-dir out_v5 \
   --layers 14,17,21,29,32,34 \
   --ff 256 \
   --epochs 1 \
   --batch-size 16 \
-  --lr 1.5e-4 \
+  --lr 2e-4 \
   --warmup-steps 25 \
   --anchor-beta 0.50 \
   --down-scale 0.06 \
