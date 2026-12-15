@@ -31,7 +31,7 @@ def build_qwen4_shexp_gguf(
     out_dir: Path,
     steer_ckpt: Path,
     out_prefix: str = "MoSV-Qwen4-35B-A3B-Story-Env8-UD-Q4_K_M",
-    shexp_gate_comp: float = 2.0,
+    shexp_gate_comp: float = 1.0,
     ggml_dir: Path = DEFAULT_GGML_DIR,
 ) -> Path:
     t0 = time.time()
@@ -170,7 +170,7 @@ def main() -> None:
     ap.add_argument("--out-dir", required=True)
     ap.add_argument("--steer-ckpt", required=True)
     ap.add_argument("--name", default="MoSV-Qwen4-35B-A3B-Story-Env8-UD-Q4_K_M")
-    ap.add_argument("--shexp-gate-comp", type=float, default=2.0)
+    ap.add_argument("--shexp-gate-comp", type=float, default=1.0)
     args = ap.parse_args()
     build_qwen4_shexp_gguf(Path(args.src), Path(args.out_dir), Path(args.steer_ckpt), args.name, args.shexp_gate_comp)
 

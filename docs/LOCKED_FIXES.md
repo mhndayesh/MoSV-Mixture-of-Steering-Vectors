@@ -278,3 +278,14 @@ Habit scores, told / trained:
 | Fix | (a) Scale **both `up` and `down` by `sqrt(scale)`** inside `Steer.project_envelope_()` and `calibrate_envelope()` (`mosv/experts_qwen3.py`). (b) Added lossless `Steer.rebalance_()` (`s = sqrt(||down|| / ||up||)`, `up *= s`, `down /= s`) to equalize `||up|| == ||down||` before any `fp16` / `Q4_K` GGUF export. (c) Eliminated per-layer `.item()` CUDA sync stalls in `Steer._hook` via `sync_envelope_ratios()`. |
 | Proof | On the trained `Qwen4-35B-A3B` checkpoint (`L14..L37`), `rebalance_()` preserved exact float32 output (`rel_diff = 2.1e-7`), raised `L37 max|down|` by `90×` (`0.00001 → 0.00091`), and cut `fp16` relative error `5.4×` (`0.29% → 0.054%`). |
 | Guard | `tests/test_experts_qwen3.py::SteerTest::test_project_envelope_and_rebalance_preserve_output_and_balance_norms` |
+
+## F-20 `llama.cpp` `qwen4exp` `expert_count != 256` corruption & LM Studio ROCm vs Vulkan speed trap
+
+| | |
+|---|---|
+| Status | **Locked** (2026-12-15) |
+| Symptom | (1) Appending a 257th or 258th routed expert (`qwen4exp.expert_count: 256 → 257/258`) produced corrupted output on both Vulkan and CPU (`-ngl 0`), even in an all-zero control test (`0` binary mismatches across all 911 original tensors). (2) Loading the new local GGUF in LM Studio ran at `28.8 tok/s` (`37k × 4` slots) vs Base's `68 tok/s` (`338k` ctx). |
+| Cause | (1) `llama.cpp` 2.86.1's `qwen4exp` routing graph requires `expert_count = 256`. (2) LM Studio defaulted the newly added local model to its **ROCm** backend (`4` slots) while Base ran on **Vulkan** (`1` slot). |
+| Fix | (a) Keep `expert_count = 256` 100% untouched and export via `mosv/gguf_qwen4_shexp.py` (`expert_shared_feed_forward_length: 512 → 768` in 8-bit `Q8_0`, `--shexp-gate-comp 1.0`, Shard 2 PLE hard-linked at `0` extra disk space). (b) Always select **Vulkan** (`Q4_0` KV + Flash Attention On) in LM Studio for `Qwen4-35B-A3B`. |
+| Proof | Live `llama-server.exe` Vulkan test at `300k` context + `Q4_0` KV: `50–66 tok/s`, `17 * 23 = 391`, and a clean ~5,100-word 3-chapter novel arc in LM Studio with zero loops (`docs/RECIPE_QWEN4_35B_ENV8.md`). |
+| Guard | `mosv/gguf_qwen4_shexp.py` (`shexp_gate_comp = 1.0` default) + `docs/RECIPE_QWEN4_35B_ENV8.md`. |
