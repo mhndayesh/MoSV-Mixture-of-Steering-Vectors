@@ -71,3 +71,36 @@ python -m mosv.gguf_qwen4_shexp \
 8. **`llama.cpp` `qwen4exp` rejects `expert_count != 256`:** Both `expert_count = 257` and `258` produced corrupted output even with **all-zero extra experts and all-zero router rows** (and 0 binary mismatches across all 911 original tensors) on both Vulkan and CPU. Keep `expert_count = 256` untouched and expand `ffn_*_shexp` (`512 → 768`, `Q8_0`) instead.
 9. **Use `--shexp-gate-comp 1.0`, not `2.0`:** `2.0` slightly over-steered (occasional sci-fi/post-apoc drift at `temp = 1.0`), whereas `1.0` stayed strictly `≤ 8.0%` and produced crisp, grounded ~5,100-word 3-chapter novels.
 10. **Check LM Studio's runtime backend (Vulkan vs ROCm):** New local GGUFs in LM Studio can default to **ROCm** (`28.8 tok/s`, `4×37k` slots) instead of **Vulkan** (`60–68 tok/s`, `338k` context). Switching to **Vulkan** immediately restores full Base speed, and `KV Cache = Q4_0` + Flash Attention works 100% cleanly on Qwen4-35B-A3B.
+11. **Always pass `-np 1` on `llama-server.exe` with `300k` context:** Omitting `-np 1` allocates `n_slots = 4 × 300k = 1.2M` KV tokens, spilling 17 GB into CPU RAM (`5.1 tok/s` instead of `56–58 tok/s`).
+
+---
+
+## 4. v2 (`allclean`, Step 250) Results, Forensic Audit & Stopping Findings
+
+To test scaling clean data + F-19 stability + 3-tier adaptive checkpointing, we built **`train_v2_allclean.jsonl`** (`5,912` rows / `26.05M` words, 100% human fiction, globally deduped, anti-slop filtered, zero 1920s pulp OCR; `78.6%` multi-chapter novel arcs + `21.4%` complete standalone stories; stored in `c:\projects\ll steering  playground\data\qwen4_35b_v2\`) and trained **`250` steps × `65,536` tok/step (`16.38M` tokens)** on A100 80 GB (`213.7 min`, `~45.6 CU`, `75.81 GiB` flat VRAM, zero OOM).
+
+### Verified v2 Metrics (`results/qwen4_35b_v2_env8_sweep.json`)
+- **Held-Out Eval (`eval16`, 16 unseen multi-chapter novels):**
+  - Base (`0.0%`): `2.4130` (`ppl 11.17`)
+  - Step 75 (`8.0%` flat): `2.2799` (`ppl 9.78`)
+  - **Step 250 (`8.0%` flat): `2.2633` (`ppl 9.61`, `-1.56 PPL` vs Base; Step 250 beat Step 75 by `-0.17 PPL` after exact `8.0%` calibration).**
+- **2-Class Unit-Norm Cosine Router (`[14, 18, 22, 26, 32, 37]`):**
+  - `story`: `99.09%–100.00%` · `none`: `95.10%–97.93%` · `hard_neg`: `98.07%–100.00%` (`cos(none, story) = -0.990 to -0.992`).
+- **F-19 Internal Forensic Check (Step 250 `steer_qwen4_v2_routed_env8.pt`):**
+  - Zero NaNs/Infs, **`0 / 1,536` dead neurons**, exact `||up|| / ||down|| = 1.000` on all 6 layers (per-neuron `u/d ∈ [0.54, 1.34]`), effective rank `13.8–23.1 / 256`, `grad_norm` across 250 steps: `min = 0.0736`, `p50 = 0.3957`, `p95 = 0.6862`, `max = 1.7667` (completely eliminating v1's `11.86` spike).
+  - Calibrated envelope: `7.86%–8.10%` mean (`p95 = 10.95%–14.74%`, cosine to base MLP `-0.03` to `+0.06`).
+- **GGUF `Q8_0` `shexp` Integrity & Speed (`Vulkan`, `-c 300000 -np 1 -ctk q4_0 -ctv q4_0 -fa on`):**
+  - `0` byte diffs on `ffn_gate_inp` / `ffn_gate_inp_shexp`; `0` nonzero entries on non-steered layers; `base_cos = 1.000000` on `0:512`; `inj_cos = 0.99986–0.99999` (`<0.04%` norm error) on `512:768`.
+  - Live speed matched Base with zero overhead: **MoSV v2 `56.3–57.2 tok/s`** vs **Base `55.2–56.2 tok/s`**.
+
+### Key Scientific Finding: Thinking OFF vs. Thinking ON (Why v2 Stopped Here)
+Controlled A/B tests on identical 3-chapter long-form prompts revealed a sharp split:
+1. **With Thinking OFF (`enable_thinking=False`):** **MoSV v2 beat Base** — holding spatial portal logic, the language barrier across all 3 chapters, and grounded stakes cleanly while Base suffered a Ch. 2 spatial-flip bug, language amnesia, and a lyrical-lecture ending.
+2. **With Thinking ON (`enable_thinking=True`):** **Base beat MoSV v2** on editorial/numeric scores (`5,523`w crisp modern craft vs MoSV v2's `7,308`w) for three root reasons:
+   - **Public-domain style drag:** `75%` of `train_v2_allclean.jsonl` (`19.4M / 26.05M` words) came from 1900s–1960s FadedPage novels. Pure NLL SFT pulled Qwen4-35B's sharp modern voice toward heavier, bleaker, 120-word run-on `and... and...` sentences.
+   - **SFT-only ceiling on a strong 35B base:** With Thinking ON, Base `Qwen4-35B-A3B` already resolves plot/continuity inside `<think>` at ~8.5/10 quality. Pure SFT only shifts toward dataset-average prose rather than improving above Base's ceiling.
+   - **Thinking-mode mismatch:** MoSV v2 was trained on prose-only turns (no `<think>` blocks), yet `shexp` fires inside `<think>...</think>` too, slightly perturbing Qwen4's reasoning trace and causing occasional phrasing/object slips.
+
+### Saved Artifacts & Next-Generation (`v3`) Direction
+- **Kept locally (experts only, `~38 MB` each):** `runs/qwen4_35b_v2_allclean/steer_qwen4_v2_routed_env8.pt` (Step 250), `steer_qwen4_v2_best75_routed_env8.pt` (Step 75), `sft_log.jsonl`, `v2_final_sweep.json`. Large `22 GiB` GGUF builds were deleted to free SSD space (reproducible anytime in ~80s via `mosv.gguf_qwen4_shexp`).
+- **For future `v3` to beat Base with Thinking ON:** Replace public-domain NLL SFT with **preference tuning (DPO / KTO)** on Base's own outputs (modern craft `chosen` vs Base's own weak/cliché `rejected`), cap old public-domain prose to `≤15%`, and train/gate MoSV with `<think>` traces so reasoning stays untouched.
