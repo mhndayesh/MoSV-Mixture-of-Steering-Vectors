@@ -9,7 +9,7 @@
 | **[../colab/README.md](../colab/README.md)** | **NVIDIA CUDA / Colab Stack:** A100 Liger-Kernel + FlashAttention-2 Qwen3-4B trainer (`mosv/sft_qwen3_cuda.py`) & Blackwell G4 NVFP4 Qwen4-35B-A3B trainer (`mosv/sft_qwen4.py`) |
 | **[LOCKED_FIXES.md](LOCKED_FIXES.md)** | Mistakes made, what fixed each, and the regression guard that stops it from coming back |
 | **[../paper/mosv.md](../paper/mosv.md)** | **Latest authoritative paper** (earlier drafts in `paper/archive/` are marked **REDACTED BY AUTHOR**) |
-| **[../results/README.md](../results/README.md)** | Latest verified benchmark JSONs (`sft_v5_envelope_sweep.json`, `sft_v6_envelope_sweep.json`) |
+| **[../results/README.md](../results/README.md)** | Latest verified benchmark JSONs (`sft_v5/v6_envelope_sweep.json`, `qwen4_35b_settled.json`, `qwen4_35b_env8_sweep.json`, `qwen4_35b_v2_env8_sweep.json`) |
 | **[../release/README.md](../release/README.md)** | Latest model card (`MoSV-Story-Writer-SFT-v5-Env8`) |
 
 Earlier historical docs (`QUICKSTART.md`, `ROUTER_PIPELINE.md`, `V4_CREATIVE_PIPELINE.md`, `docs/history/`, etc.) are preserved in [`../archive/docs_legacy/`](../archive/docs_legacy/) (see [`../archive/ARCHIVE_MANIFEST.md`](../archive/ARCHIVE_MANIFEST.md)).

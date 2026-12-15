@@ -2,7 +2,7 @@
 
 **Token-routed SwiGLU steering experts (`11.80M` / `0.29%` trainable params) for frozen LLMs — compiled natively into a single standard `llama.cpp` `hy_v3` GGUF with zero LoRA merging and zero runtime hacks.**
 
-**[Latest Paper (`paper/mosv.md`)](paper/mosv.md)** · **[Verified `SFT-v5-Env8` Recipe](docs/RECIPE_SFT_V5_ENV8.md)** · **[Steering Envelope Law](docs/STEERING_ENVELOPE_LAW.md)** · **[NVIDIA CUDA / Colab Stack](colab/README.md)** · **[Archive](archive/ARCHIVE_MANIFEST.md)** · **[Hugging Face Collection](https://huggingface.co/collections/mhndayesh/mosv-mixture-of-steering-vectors-models-6b0741f6d2a1ae60f85f3dbb)**
+**[Latest Paper (`paper/mosv.md`)](paper/mosv.md)** · **[Qwen3-4B `SFT-v5-Env8` Recipe](docs/RECIPE_SFT_V5_ENV8.md)** · **[Qwen4-35B-A3B MoE Recipe](docs/RECIPE_QWEN4_35B_ENV8.md)** · **[Steering Envelope Law](docs/STEERING_ENVELOPE_LAW.md)** · **[NVIDIA CUDA / Colab Stack](colab/README.md)** · **[Archive](archive/ARCHIVE_MANIFEST.md)** · **[Hugging Face Collection](https://huggingface.co/collections/mhndayesh/mosv-mixture-of-steering-vectors-models-6b0741f6d2a1ae60f85f3dbb)**
 
 > [!NOTE]
 > **Now Built & Verified on BOTH AMD ROCm and NVIDIA CUDA:**
@@ -40,16 +40,18 @@
 | Directory / File | Purpose |
 |---|---|
 | [`paper/mosv.md`](paper/mosv.md) | **Latest authoritative paper** (AMD + NVIDIA stack, Envelope Law, `0–10%` sweep, `SFT-v5-Env8`). Earlier drafts in [`paper/archive/`](paper/archive/) are marked **REDACTED BY AUTHOR**. |
-| [`docs/RECIPE_SFT_V5_ENV8.md`](docs/RECIPE_SFT_V5_ENV8.md) | Exact end-to-end training, calibration (`8.0%` flat), GGUF export, and LM Studio settings recipe. |
+| [`docs/RECIPE_SFT_V5_ENV8.md`](docs/RECIPE_SFT_V5_ENV8.md) | Qwen3-4B end-to-end training, calibration (`8.0%` flat), GGUF export, and LM Studio settings recipe. |
+| [`docs/RECIPE_QWEN4_35B_ENV8.md`](docs/RECIPE_QWEN4_35B_ENV8.md) | Qwen4-35B-A3B MoE (`NVFP4` A100 training, F-19 `sqrt(scale)` rebalance, `Q8_0` `shexp 512→768` GGUF export, v1/v2 results & Thinking-ON findings). |
 | [`docs/STEERING_ENVELOPE_LAW.md`](docs/STEERING_ENVELOPE_LAW.md) | Full norm diagnostics, `project_envelope_()` math, and `0% → 10%` sweep breakdown. |
-| [`mosv/experts_qwen3.py`](mosv/experts_qwen3.py) | `Steer` module (`hy_v3`-exact PyTorch SwiGLU experts, `project_envelope_()`, `measure_envelope()`, `calibrate_envelope()`, `to_moe()`). |
+| [`mosv/experts_qwen3.py`](mosv/experts_qwen3.py) | `Steer` module (`hy_v3`-exact PyTorch SwiGLU experts, `project_envelope_()`, `rebalance_()`, `measure_envelope()`, `calibrate_envelope()`, `to_moe()`). |
 | [`mosv/gguf_qwen3.py`](mosv/gguf_qwen3.py) | Native `hy_v3` GGUF builder (`build`), fast `0.04s` in-place patcher (`patch_inplace`), and `scale_moe_layers()`. |
+| [`mosv/gguf_qwen4_shexp.py`](mosv/gguf_qwen4_shexp.py) | Qwen4-35B-A3B `Q8_0` shared-expert (`512→768`) GGUF exporter (`expert_count=256` untouched, Shard 2 hard-linked). |
 | [`mosv/sft_qwen3_cuda.py`](mosv/sft_qwen3_cuda.py) | **NVIDIA CUDA / A100** Liger-Kernel + FlashAttention-2 trainer (single-turn & `100k`-token full-book multi-turn). |
 | [`mosv/sft_experts.py`](mosv/sft_experts.py) | **AMD ROCm Windows** 2-replica zero-offload trainer (`TORCH_BLAS_PREFER_HIPBLASLT=1`, WDDM VRAM safety, streaming CE+KL). |
 | [`mosv/self_settle.py`](mosv/self_settle.py) | Automated layer placement (discovery gates + router audit + spaced top-K). |
-| [`mosv/sft_qwen4.py`](mosv/sft_qwen4.py), [`mosv/nvfp4.py`](mosv/nvfp4.py), [`colab/`](colab/README.md) | **NVIDIA Blackwell G4 (`sm_120`)** NVFP4 Triton grouped-GEMM trainer for `Qwen4-35B-A3B-NVFP4`. |
+| [`mosv/sft_qwen4.py`](mosv/sft_qwen4.py), [`mosv/nvfp4.py`](mosv/nvfp4.py), [`colab/`](colab/README.md) | **NVIDIA A100 / Blackwell G4** NVFP4 Triton grouped-GEMM trainer for `Qwen4-35B-A3B-NVFP4` (3-tier adaptive checkpointing, `--loss cce`, `--ple-device cpu`). |
 | [`mosv/router_story_2cat.py`](mosv/router_story_2cat.py) | 2-class (`none` vs `story`) sequential in-RAM token router trainer. |
-| [`tests/`](tests/) | Active stack unit & parity test suite (`pytest -q` — `14 passed, 1 skipped`). |
+| [`tests/`](tests/) | Active stack unit & parity test suite (`pytest -q` — `15 passed, 1 skipped`). |
 | [`archive/`](archive/ARCHIVE_MANIFEST.md) | Archived earlier code, docs, results, model cards, and tests (preserved with git history). |
 
 ---

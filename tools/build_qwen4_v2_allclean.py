@@ -24,7 +24,7 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parents[1]
 FADEDPAGE = REPO / "data_review" / "qwen4b" / "new_data_2026-12" / "train_fadedpage_fiction_v1.jsonl"
 WP_CURATED = REPO / "data_review" / "qwen4b" / "new_data_2026-12" / "train_wp_curated_v1.jsonl"
-V4_EQ70 = REPO.parent / "creative data" / "v4_suite" / "2_sft" / "sft_creative_human_eq70.jsonl"
+V4_EQ70 = REPO.parent / "data" / "creative_data" / "v4_suite" / "2_sft" / "sft_creative_human_eq70.jsonl"
 R2_MODERN = REPO / "data_review" / "qwen4b" / "sft_v4_r2_modern_craft" / "train_r2_modern_craft.jsonl"
 V6_NOVELS = REPO / "data_review" / "qwen4b" / "sft_v6_full_novels" / "train_full_novels_multiturn.jsonl"
 OUT_DIR = REPO / "data_review" / "qwen4_35b_v2"
