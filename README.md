@@ -35,6 +35,22 @@
 
 ---
 
+## Latest MoE Exploration: `Qwen4-35B-A3B` (`v2 allclean`, 2026-12-15)
+
+- **Setup:** `RadixArk/Qwen4-35B-A3B-NVFP4` (`--ple-device cpu`), `K=6` self-settled GDN layers **`[14, 18, 22, 26, 32, 37]`** (`ff=256`, `9.44M` trainable params = `0.31%` of 3B active), trained `250` steps (`16.38M` tokens) on `26.05M` words of filtered anti-slop human fiction (`results/qwen4_35b_v2_env8_sweep.json`, [`docs/RECIPE_QWEN4_35B_ENV8.md`](docs/RECIPE_QWEN4_35B_ENV8.md)).
+- **What worked cleanly:**
+  - **F-19 gauge stability:** `sqrt(scale)` envelope projection + `Steer.rebalance_()` held exact `||up|| / ||down|| = 1.000`, `0 / 1,536` dead neurons, `grad_norm` median `0.3957` (`max 1.7667`), and exact `7.86%–8.10%` flat runtime envelope.
+  - **Metrics & speed:** Held-out `eval16` dropped `2.4130 (ppl 11.17) → 2.2633 (ppl 9.61, -1.56 PPL)`; 2-class cosine router hit `99.1%–100%` story / `95.1%–97.9%` none / `98.1%–100%` hard-neg; `Q8_0` `shexp 512→768` GGUF matched Base speed at **`56–57 tok/s`** on Vulkan (`300k` ctx, `Q4_0` KV, `-np 1`).
+  - **Thinking OFF:** MoSV v2 beat Base on 3-chapter spatial and language-barrier continuity (zero plot holes vs Base's Ch. 2 tunnel flip & language amnesia).
+
+### Current Limitations & Research Notes (PRs & Fixes Welcome!)
+
+1. **Thinking-ON vs. pure SFT ceiling on strong MoE base models:** With **Thinking ON** (`enable_thinking=True`), Base `Qwen4-35B-A3B` already resolves multi-chapter plot and voice inside `<think>` at high editorial quality. Pure NLL SFT on a corpus heavy in 1900s–1960s public-domain novels (`75%` FadedPage) pulls Base's crisp modern voice toward heavier run-on syntax, and `shexp` fires prose-only vectors inside `<think>...</think>`. **Next direction (`v3`):** DPO/KTO preference tuning on Base's own outputs (modern craft `chosen` vs. Base's own weak/cliché `rejected`) + `<think>`-masked routing/training.
+2. **`llama.cpp` `qwen4exp` `expert_count` constraint (`F-20`):** `llama.cpp` 2.86.1 requires `expert_count = 256` untouched (257/258 corrupts output even with all-zero extra experts). As a result, Qwen4 GGUF export currently uses always-on shared-expert expansion (`shexp 512→768`, `~3–5%` effective influence via Qwen4's native shared-expert sigmoid) rather than the selective PyTorch 2-class router (`99%+` ON/OFF).
+3. **Contributions welcome:** Issues, PRs, and fixes are very welcome — especially `<think>`-aware gating, DPO/KTO MoSV trainers, and native `llama.cpp` dynamic extra-expert routing for `qwen4exp`!
+
+---
+
 ## Repository Map
 
 | Directory / File | Purpose |
