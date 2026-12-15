@@ -441,6 +441,8 @@ def main() -> None:
         steer.clamp_norms_()
         if args.max_mlp_ratio > 0.0:
             steer.project_envelope_()
+        if (step + 1) % 25 == 0:
+            steer.rebalance_()
         step += 1
         torch.cuda.synchronize()
         dt = time.perf_counter() - t0

@@ -51,6 +51,7 @@ class Steer:
         self._envelope_penalties: list[torch.Tensor] = []
         self._last_ratios: dict[int, float] = {}
         self._last_ratios_t: dict[int, torch.Tensor] = {}
+        self._ratio_counts: dict[int, int] = {}
         self.gate_cap = float(GATE_SCALE * math.sqrt(ff * width) if gate_cap is None else gate_cap)
         self.down_cap = float(DOWN_SCALE * math.sqrt(width) if down_cap is None else down_cap)
         self.gate = {l: torch.zeros(len(classes), width, device=device) for l in self.layers}
@@ -122,16 +123,24 @@ class Steer:
                 with torch.no_grad():
                     base_norm = output.detach().float().norm(dim=-1).clamp_min(1e-6)
                     ratio = scaled.detach().float().norm(dim=-1) / base_norm
-                    # Keep on GPU to avoid cudaStreamSynchronize stalls during forward; materialized once per step.
-                    self._last_ratios_t[layer] = ratio.mean()
+                    # Accumulate running mean across all micro-batches on GPU (zero CUDA sync stalls during forward).
+                    m = ratio.mean()
+                    if layer in self._last_ratios_t:
+                        self._last_ratios_t[layer] = self._last_ratios_t[layer] + m
+                        self._ratio_counts[layer] = self._ratio_counts.get(layer, 1) + 1
+                    else:
+                        self._last_ratios_t[layer] = m
+                        self._ratio_counts[layer] = 1
             return output + scaled
         return add_expert
 
     def sync_envelope_ratios(self) -> dict[int, float]:
-        """Materialize GPU-tracked ratios to CPU floats once per optimizer step (zero stalls during forward)."""
+        """Materialize GPU-accumulated mean ratios to CPU floats once per optimizer step (zero stalls during forward)."""
         for l, t in self._last_ratios_t.items():
-            self._last_ratios[l] = float(t.item())
+            cnt = max(self._ratio_counts.get(l, 1), 1)
+            self._last_ratios[l] = float((t / cnt).item())
         self._last_ratios_t.clear()
+        self._ratio_counts.clear()
         return self._last_ratios
 
     @torch.no_grad()
