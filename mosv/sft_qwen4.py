@@ -131,10 +131,10 @@ class CrossEntropy:
         return float(total), int(idx.numel())
 
 
-def set_checkpointing(model, first_layer: int, on: bool) -> None:
-    """Checkpoint only layers that carry gradients (>= first_layer), and only when `on`."""
+def set_checkpointing(model, first_layer: int, on: bool, every: int = 1) -> None:
+    """Checkpoint only layers >= first_layer. every=1 checkpoints all; every=2 checkpoints every 2nd layer."""
     for i, layer in enumerate(model.model.layers):
-        layer.gradient_checkpointing = bool(on and i >= first_layer)
+        layer.gradient_checkpointing = bool(on and i >= first_layer and ((i - first_layer) % max(every, 1) == 0))
 
 
 def enable_checkpointing_support(model) -> None:
@@ -425,7 +425,12 @@ def main() -> None:
             ids_cpu, lbl_cpu, slen, _ = train_ds.get_item(idx)
             ids = ids_cpu.to(device, non_blocking=True)
             lab = shifted_from_token_labels(lbl_cpu.to(device, non_blocking=True))
-            set_checkpointing(model, first, slen > args.ckpt_above)
+            if slen <= args.ckpt_above:
+                set_checkpointing(model, first, False)
+            elif slen <= args.ckpt_above + 1536:
+                set_checkpointing(model, first, True, every=2)
+            else:
+                set_checkpointing(model, first, True, every=1)
             h = forward_hidden(model, ids)
             l, n = ce.backward(h, model.lm_head.weight, lab)
             loss_sum, tok_sum, seq_tok = loss_sum + l, tok_sum + n, seq_tok + slen
